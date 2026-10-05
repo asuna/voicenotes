@@ -1,0 +1,12 @@
+import type { Db } from '@voicenotes/db';
+import type { PasswordHasher } from '@voicenotes/domain';
+import type { Env } from './env.js';
+import type { RedisClient } from './redis.js';
+
+/** Collaborators the application is built with; tests substitute controlled instances. */
+export interface AppDeps {
+  env: Env;
+  db: Db;
+  redis: RedisClient;
+  hasher: PasswordHasher;
+}

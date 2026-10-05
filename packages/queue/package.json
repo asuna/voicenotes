@@ -1,0 +1,20 @@
+{
+  "name": "@voicenotes/queue",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "echo no tests",
+    "lint": "echo no lint"
+  },
+  "dependencies": {
+    "bullmq": "^5.58.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.0",
+    "typescript": "^5.9.3"
+  }
+}

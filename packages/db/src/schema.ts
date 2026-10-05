@@ -1,0 +1,131 @@
+import { relations, sql } from 'drizzle-orm';
+import {
+  boolean,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+/** Singleton row (id = 1) marking one-time instance initialization. */
+export const instanceSettings = pgTable('instance_settings', {
+  id: integer('id').primaryKey(),
+  initializedAt: timestamp('initialized_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey(),
+    email: text('email').notNull(),
+    displayName: text('display_name').notNull(),
+    locale: text('locale').notNull().default('zh'),
+    isSystemAdmin: boolean('is_system_admin').notNull().default(false),
+    disabledAt: timestamp('disabled_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('users_email_key').on(table.email)],
+);
+
+export const authMethodEnum = pgEnum('auth_method', ['password']);
+
+export const authIdentities = pgTable(
+  'auth_identities',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    method: authMethodEnum('method').notNull(),
+    identifier: text('identifier').notNull(),
+    secretHash: text('secret_hash').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('auth_identities_method_identifier_key').on(table.method, table.identifier)],
+);
+
+export const authSessions = pgTable(
+  'auth_sessions',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    purpose: text('purpose').notNull().default('browser'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
+    idleExpiresAt: timestamp('idle_expires_at', { withTimezone: true }).notNull(),
+    absoluteExpiresAt: timestamp('absolute_expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    revokedReason: text('revoked_reason'),
+  },
+  (table) => [
+    uniqueIndex('auth_sessions_token_hash_key').on(table.tokenHash),
+    index('auth_sessions_user_id_idx').on(table.userId),
+  ],
+);
+
+export const workspaceKindEnum = pgEnum('workspace_kind', ['personal', 'team']);
+export const membershipRoleEnum = pgEnum('membership_role', ['owner', 'admin', 'member']);
+
+export const workspaces = pgTable(
+  'workspaces',
+  {
+    id: uuid('id').primaryKey(),
+    kind: workspaceKindEnum('kind').notNull(),
+    name: text('name').notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('workspaces_created_by_idx').on(table.createdBy)],
+);
+
+export const workspaceMemberships = pgTable(
+  'workspace_memberships',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: membershipRoleEnum('role').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('workspace_memberships_workspace_user_key').on(table.workspaceId, table.userId),
+    // A workspace has at most one owner; personal workspaces are owner-only in the MVP.
+    uniqueIndex('workspace_memberships_single_owner_key')
+      .on(table.workspaceId)
+      .where(sql`role = 'owner'`),
+  ],
+);
+
+export const usersRelations = relations(users, ({ many }) => ({
+  identities: many(authIdentities),
+  sessions: many(authSessions),
+  memberships: many(workspaceMemberships),
+}));
+
+export const workspacesRelations = relations(workspaces, ({ many }) => ({
+  memberships: many(workspaceMemberships),
+}));
+
+export const workspaceMembershipsRelations = relations(workspaceMemberships, ({ one }) => ({
+  workspace: one(workspaces, {
+    fields: [workspaceMemberships.workspaceId],
+    references: [workspaces.id],
+  }),
+  user: one(users, { fields: [workspaceMemberships.userId], references: [users.id] }),
+}));

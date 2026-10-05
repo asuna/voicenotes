@@ -1,0 +1,74 @@
+# Voice Notes (语音纪要)
+
+A self-hosted workspace-based product that turns uploaded spoken-media recordings
+into editable transcripts and notes that can be shared safely. See
+`DESIGN.md` for architecture, `CONTEXT.md` for domain vocabulary, and
+`.scratch/voice-notes-mvp/` for the spec and implementation tickets.
+
+## Repository layout
+
+```
+apps/
+  api/      Fastify HTTP API (sessions, init, uploads, processing, …)
+  web/      Next.js App Router web module (proxies /api to the API)
+  worker/   BullMQ worker (processing stages, housekeeping)
+packages/
+  domain/   Pure shared domain module (rules, state machines, stable errors)
+  db/       Drizzle schema + SQL migrations (single migrate task)
+  queue/    Queue topology and job payload contracts
+  testing/  Test containers + HTTP client used by the test suites
+e2e/        Playwright tests driving the deployed app (main test seam)
+docker/     Dockerfiles (api/worker share one image; web builds Next.js)
+```
+
+## Development
+
+Requirements: Node 22+ (25 used), pnpm 12 (via `npm i -g pnpm`), Docker.
+
+```bash
+pnpm install
+pnpm typecheck          # all packages
+pnpm test               # domain + API suites (boots real Postgres/Redis via testcontainers)
+pnpm test:e2e           # Playwright against a locally booted production stack
+```
+
+Run services locally:
+
+```bash
+pnpm --filter @voicenotes/db migrate
+pnpm --filter @voicenotes/api dev      # :8080
+pnpm --filter @voicenotes/worker dev   # :8082
+pnpm --filter @voicenotes/web dev      # :3000 (API_INTERNAL_URL=http://localhost:8080)
+```
+
+## Deployment (Docker Compose)
+
+```bash
+cp .env.example .env   # adjust ports and the PostgreSQL password
+docker compose up -d --build
+```
+
+Services: `web` (:3000), `api` (:8080), `worker`, `postgres`, `redis`, plus a
+one-shot `migrate` task that runs before the API starts. All five long-running
+services expose liveness/readiness healthchecks; `migrate` must complete
+successfully before the API boots.
+
+First visit: `http://localhost:3000` redirects to the one-time initialization
+page. The initializer becomes the single User, System Administrator, and owner
+of the Personal Workspace. Later visits go straight to login.
+
+When serving over HTTPS (e.g. behind Caddy), set `VN_COOKIE_SECURE=true` and
+`VN_TRUST_PROXY=true` in `.env`.
+
+## Conventions
+
+- All content is workspace-scoped; every resource query matches resource ID and
+  `workspace_id` together.
+- Stable error codes live in `@voicenotes/domain` (`ErrorCode`); clients branch
+  on codes, never message text.
+- State-changing API requests require the double-submit CSRF token (`vn_csrf`
+  cookie + `x-csrf-token` header).
+- Migrations run as a single explicit task (`pnpm --filter @voicenotes/db migrate`);
+  never from multiple replicas concurrently.
+- The default test suite never contacts real providers and never uses fixed
+  ports or a developer database.

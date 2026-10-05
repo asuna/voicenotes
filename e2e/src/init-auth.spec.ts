@@ -1,0 +1,133 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Ticket 01 acceptance, driven through the deployed app the way a user sees
+ * it: real browser, real API behind the web origin, real PostgreSQL/Redis.
+ */
+test.describe('initialization, login, and workspace shell', () => {
+  test('uninitialized instance redirects to the one-time initialization page', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/init$/);
+    await expect(page.getByRole('heading', { name: /初始化 Voice Notes|Initialize Voice Notes/ })).toBeVisible();
+  });
+
+  test('initialization creates the account, signs in, and lands in the workspace', async ({
+    page,
+  }) => {
+    await page.goto('/init');
+    await page.getByLabel(/显示名|Display name/).fill('Owner');
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /初始化实例|Initialize instance/ }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    await expect(page.getByTestId('current-user')).toHaveText('Owner');
+    // Shell nav: exactly the four product areas, no workspace switcher.
+    const nav = page.getByRole('navigation');
+    await expect(nav.getByRole('link')).toHaveCount(4);
+    await expect(nav.getByRole('link', { name: '首页' })).toBeVisible();
+  });
+
+  test('initialization cannot run twice', async ({ page }) => {
+    await page.goto('/init');
+    // The one-time page redirects away once the instance exists.
+    await expect(page).toHaveURL(/\/(login|home)/);
+  });
+
+  test('logout revokes the session and protected pages redirect to login', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+    await expect(page).toHaveURL(/\/home$/);
+
+    await page.getByRole('button', { name: /退出登录|Sign out/ }).click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    await page.goto('/home');
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test('wrong password shows a stable error; login succeeds with correct credentials', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码|Password$/).fill('definitely-wrong-password');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+    await expect(page.locator('.error-banner')).toContainText(/不正确|incorrect/);
+
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+    await expect(page).toHaveURL(/\/home$/);
+  });
+
+  test('interface language switches between Chinese and English', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+    await expect(page).toHaveURL(/\/home$/);
+
+    await page.getByRole('group', { name: /界面语言|Interface language/ }).getByRole('button', { name: 'English' }).click();
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Home' })).toBeVisible();
+
+    await page
+      .getByRole('group', { name: /界面语言|Interface language/ })
+      .getByRole('button', { name: '中文' })
+      .click();
+    await expect(page.getByRole('navigation').getByRole('link', { name: '首页' })).toBeVisible();
+  });
+
+  test('theme switch applies dark theme without reload', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+    await expect(page).toHaveURL(/\/home$/);
+
+    await page.getByRole('group', { name: /主题|Theme/ }).getByRole('button', { name: /深色|Dark/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('group', { name: /主题|Theme/ }).getByRole('button', { name: /浅色|Light/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  });
+
+  test('keyboard users can reach the skip link and nav via Tab', async ({ page }) => {
+    await page.goto('/login');
+    // First Tab reveals the skip link.
+    await page.keyboard.press('Tab');
+    await expect(page.locator('.skip-link')).toBeFocused();
+
+    // Log in and verify focus-visible outlines exist in the stylesheet contract.
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    const outline = await page.evaluate(() => {
+      const rules: string[] = [];
+      for (const sheet of document.styleSheets) {
+        try {
+          for (const rule of Array.from(sheet.cssRules)) {
+            rules.push(rule.cssText);
+          }
+        } catch {
+          // cross-origin sheet
+        }
+      }
+      return rules.some((text) => text.includes(':focus-visible'));
+    });
+    expect(outline).toBe(true);
+  });
+
+  test('narrow viewport keeps the shell usable', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/login');
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    const nav = page.getByRole('navigation');
+    await expect(nav.getByRole('link', { name: /首页|Home/ })).toBeVisible();
+  });
+});

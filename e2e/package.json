@@ -1,0 +1,26 @@
+{
+  "name": "@voicenotes/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "lint": "echo no lint"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "@types/node": "^25.0.0",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@voicenotes/api": "workspace:*",
+    "@voicenotes/db": "workspace:*",
+    "@voicenotes/domain": "workspace:*",
+    "@voicenotes/testing": "workspace:*",
+    "drizzle-orm": "^0.44.5",
+    "ioredis": "^5.8.1",
+    "testcontainers": "^11.8.0"
+  }
+}

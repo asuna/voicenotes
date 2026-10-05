@@ -1,0 +1,15 @@
+.git
+.scratch
+node_modules
+**/node_modules
+.next
+**/.next
+dist
+coverage
+data
+media-data
+test-results
+playwright-report
+.env
+*.md
+!README.md

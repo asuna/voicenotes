@@ -1,0 +1,52 @@
+import type { Metadata, Viewport } from 'next';
+import { getDictionary, getLocale, getThemePreference } from '@/lib/prefs';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: {
+    default: 'Voice Notes',
+    template: '%s · Voice Notes',
+  },
+  description:
+    'Self-hosted voice notes: upload recordings, transcribe, edit, and share safely.',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+};
+
+const THEME_COOKIE = 'vn_theme';
+
+/**
+ * Applies the persisted theme before first paint (no flash). 'system' follows
+ * prefers-color-scheme.
+ */
+const themeInitScript = `(function(){try{
+var m=document.cookie.match(/(?:^|; )${THEME_COOKIE}=([^;]*)/);
+var pref=m?decodeURIComponent(m[1]):'system';
+var dark=pref==='dark'||(pref!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+document.documentElement.setAttribute('data-theme',dark?'dark':'light');
+}catch(e){}})();`;
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const [dict, locale, theme] = await Promise.all([
+    getDictionary(),
+    getLocale(),
+    getThemePreference(),
+  ]);
+
+  return (
+    <html lang={locale} data-theme-pref={theme} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body>
+        <a href="#main-content" className="skip-link">
+          {dict.a11y.skipToContent}
+        </a>
+        {children}
+      </body>
+    </html>
+  );
+}

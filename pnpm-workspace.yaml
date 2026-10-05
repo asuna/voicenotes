@@ -1,0 +1,15 @@
+packages:
+  - packages/*
+  - apps/*
+  - e2e
+
+allowBuilds:
+  esbuild: true
+  '@node-rs/argon2': true
+  sharp: true
+  bcrypt: true
+  workerd: true
+  cpu-features: true
+  msgpackr-extract: true
+  protobufjs: true
+  ssh2: true

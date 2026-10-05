@@ -1,0 +1,21 @@
+{
+  "name": "voicenotes",
+  "private": true,
+  "packageManager": "pnpm@12.6.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "test:api": "pnpm --filter @voicenotes/api test",
+    "test:web": "pnpm --filter @voicenotes/web test",
+    "test:e2e": "pnpm --filter @voicenotes/e2e test",
+    "migrate": "pnpm --filter @voicenotes/db migrate"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

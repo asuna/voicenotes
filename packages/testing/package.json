@@ -1,0 +1,28 @@
+{
+  "name": "@voicenotes/testing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "echo no tests",
+    "lint": "echo no lint"
+  },
+  "dependencies": {
+    "@testcontainers/postgresql": "^11.8.0",
+    "@testcontainers/redis": "^11.8.0",
+    "@voicenotes/db": "workspace:*",
+    "@voicenotes/domain": "workspace:*",
+    "drizzle-orm": "^0.44.5",
+    "ioredis": "^5.8.1",
+    "testcontainers": "^11.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "@voicenotes/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./app": "./src/app.ts",
+    "./app-deps": "./src/app-deps.ts",
+    "./env": "./src/env.ts",
+    "./redis": "./src/redis.ts",
+    "./argon2": "./src/argon2.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "echo no lint"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.0.2",
+    "@node-rs/argon2": "^2.0.2",
+    "@voicenotes/db": "workspace:*",
+    "@voicenotes/domain": "workspace:*",
+    "@voicenotes/testing": "workspace:*",
+    "drizzle-orm": "^0.44.5",
+    "fastify": "^5.6.1",
+    "ioredis": "^5.8.1",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
