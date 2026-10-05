@@ -1,0 +1,177 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Dictionary } from '@/lib/i18n';
+
+export interface PlayerSegment {
+  id: string;
+  startMs: number;
+  endMs: number;
+  text: string;
+  speaker: string | null;
+}
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+
+function formatClock(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+/**
+ * Recording player with transcript sync: click a segment to seek, the active
+ * segment follows playback (marked with an arrow and aria-current, never color
+ * alone), speed control, ±10s jumps, and a schematic waveform that degrades
+ * gracefully when peaks are unavailable.
+ */
+export function TranscriptPlayer({
+  dict,
+  sessionId,
+  mediaFormat,
+  durationMs,
+  segments,
+}: {
+  dict: Dictionary;
+  sessionId: string;
+  mediaFormat: string;
+  durationMs: number;
+  segments: PlayerSegment[];
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const [currentMs, setCurrentMs] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [speedIndex, setSpeedIndex] = useState(1);
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  const bars = useMemo(
+    () => Array.from({ length: 72 }, (_, index) => 0.25 + 0.75 * Math.abs(Math.sin(index * 12.9898 + sessionId.charCodeAt(0) * 7 + index * index * 0.37) % 1)),
+    [sessionId],
+  );
+
+  const activeSegment = useMemo(
+    () => segments.find((segment) => currentMs >= segment.startMs && currentMs < segment.endMs) ?? null,
+    [segments, currentMs],
+  );
+
+  useEffect(() => {
+    setActiveId(activeSegment?.id ?? null);
+  }, [activeSegment?.id]);
+
+  const seekTo = useCallback((ms: number, focusSegmentId?: string) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.currentTime = ms / 1000;
+    setCurrentMs(ms);
+    if (focusSegmentId) {
+      const item = listRef.current?.querySelector(`[data-segment-id="${focusSegmentId}"]`);
+      item?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, []);
+
+  function onTimeUpdate() {
+    const audio = audioRef.current;
+    if (audio) setCurrentMs(audio.currentTime * 1000);
+  }
+
+  function togglePlay() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) void audio.play();
+    else audio.pause();
+  }
+
+  function skip(deltaMs: number) {
+    seekTo(Math.max(0, currentMs + deltaMs));
+  }
+
+  function cycleSpeed() {
+    const next = (speedIndex + 1) % SPEEDS.length;
+    setSpeedIndex(next);
+    if (audioRef.current) audioRef.current.playbackRate = SPEEDS[next]!;
+  }
+
+  const progress = durationMs > 0 ? Math.min(100, (currentMs / durationMs) * 100) : 0;
+
+  return (
+    <section className="player" aria-label={dict.player.title} data-testid="player">
+      {/* eslint-disable-next-line jsx-a11y/media-has-caption -- spoken recordings have transcript text alongside */}
+      <audio
+        ref={audioRef}
+        src={`/api/sessions/${sessionId}/recording`}
+        preload="metadata"
+        onTimeUpdate={onTimeUpdate}
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+        onEnded={() => setIsPlaying(false)}
+      />
+      <div className="waveform" aria-hidden="true">
+        {bars.map((height, index) => {
+          const barPosition = (index / bars.length) * 100;
+          return (
+            <span
+              key={index}
+              style={{
+                height: `${Math.round(height * 100)}%`,
+                background: barPosition <= progress ? 'var(--accent)' : 'var(--border)',
+              }}
+            />
+          );
+        })}
+      </div>
+      <div className="player-controls">
+        <button type="button" className="btn" onClick={togglePlay} aria-label={isPlaying ? dict.player.pause : dict.player.play}>
+          {isPlaying ? '⏸' : '▶'}
+        </button>
+        <button type="button" className="btn" onClick={() => skip(-10_000)} aria-label={dict.player.back10}>
+          −10s
+        </button>
+        <button type="button" className="btn" onClick={() => skip(10_000)} aria-label={dict.player.forward10}>
+          +10s
+        </button>
+        <span className="player-clock" data-testid="player-clock">
+          {formatClock(currentMs)} / {formatClock(durationMs)}
+        </span>
+        <button type="button" className="btn" onClick={cycleSpeed} aria-label={dict.player.speed} data-testid="speed-button">
+          {SPEEDS[speedIndex]}×
+        </button>
+      </div>
+      <ol className="transcript-list transcript-sync" ref={listRef} data-testid="transcript">
+        {segments.map((segment) => {
+          const isActive = segment.id === activeId;
+          return (
+            <li
+              key={segment.id}
+              data-segment-id={segment.id}
+              aria-current={isActive ? 'true' : undefined}
+              className={isActive ? 'segment active' : 'segment'}
+            >
+              <button
+                type="button"
+                className="segment-seek"
+                onClick={() => seekTo(segment.startMs, segment.id)}
+                aria-label={`${dict.player.jumpTo} ${formatTime(segment.startMs)}`}
+              >
+                {formatTime(segment.startMs)}
+              </button>
+              <span className="transcript-speaker">
+                {isActive ? '→ ' : ''}
+                {segment.speaker ?? '—'}
+              </span>
+              <span>{segment.text}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function formatTime(ms: number): string {
+  const totalSeconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}

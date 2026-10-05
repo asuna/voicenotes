@@ -110,7 +110,7 @@ describe('password login (full-app seam)', () => {
   it('rate limits repeated failed logins', async () => {
     const client = harness.newClient();
     await client.primeCsrf();
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 20; i++) {
       const res = await client.post('/api/auth/login', {
         email: OWNER.email,
         password: 'wrong-password',

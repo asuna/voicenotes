@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api-server';
 import { AutoRefresh } from '@/components/AutoRefresh';
+import { TranscriptPlayer } from '@/components/TranscriptPlayer';
 import { getDictionary } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
 
@@ -129,20 +130,18 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
 
       <h2 className="section-title">Transcript</h2>
       {detail.transcript ? (
-        <div data-testid="transcript">
+        <div>
           <p className="field-hint">
             {detail.transcript.provider} / {detail.transcript.model} ·{' '}
             {dict.processing.detectedLanguage}: {detail.transcript.language}
           </p>
-          <ol className="transcript-list">
-            {detail.transcript.segments.map((segment) => (
-              <li key={segment.id}>
-                <span className="transcript-time">{formatTime(segment.startMs)}</span>
-                <span className="transcript-speaker">{segment.speaker ?? '—'}</span>
-                <span>{segment.text}</span>
-              </li>
-            ))}
-          </ol>
+          <TranscriptPlayer
+            dict={dict}
+            sessionId={detail.session.id}
+            mediaFormat={detail.recording.mediaFormat}
+            durationMs={detail.recording.durationMs}
+            segments={detail.transcript.segments}
+          />
         </div>
       ) : (
         <p className="empty-state">

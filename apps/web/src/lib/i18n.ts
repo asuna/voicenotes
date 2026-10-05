@@ -100,6 +100,15 @@ interface Dict {
     stored: string;
     notConfigured: string;
   };
+  player: {
+    title: string;
+    play: string;
+    pause: string;
+    back10: string;
+    forward10: string;
+    speed: string;
+    jumpTo: string;
+  };
   processing: {
     stageFailed: string;
     providerUsed: string;
@@ -226,6 +235,15 @@ const zh: Dict = {
     clearedOk: '已清除。',
     stored: '已配置',
     notConfigured: '未配置',
+  },
+  player: {
+    title: '录音播放',
+    play: '播放',
+    pause: '暂停',
+    back10: '后退 10 秒',
+    forward10: '前进 10 秒',
+    speed: '播放速度',
+    jumpTo: '跳转到',
   },
   processing: {
     stageFailed: '处理失败',
@@ -354,6 +372,15 @@ const en: Dict = {
     clearedOk: 'Cleared.',
     stored: 'Configured',
     notConfigured: 'Not configured',
+  },
+  player: {
+    title: 'Recording playback',
+    play: 'Play',
+    pause: 'Pause',
+    back10: 'Back 10 seconds',
+    forward10: 'Forward 10 seconds',
+    speed: 'Playback speed',
+    jumpTo: 'Jump to',
   },
   processing: {
     stageFailed: 'Processing failed',

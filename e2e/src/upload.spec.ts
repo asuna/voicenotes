@@ -77,15 +77,15 @@ test.describe('upload and first recording', () => {
     // The transcription pipeline completes and the transcript appears with
     // provider, model, detected language, and speaker-attributed segments.
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId('transcript')).toContainText(/openai/);
-    await expect(page.getByTestId('transcript')).toContainText('whisper-1');
+    await expect(page.getByText(/openai \/ whisper-1/)).toBeVisible();
+    await expect(page.getByText(/检测语言|Detected language/)).toContainText('en');
     await expect(page.getByTestId('transcript')).toContainText(/Good morning everyone/);
     await expect(page.getByTestId('session-status')).toHaveText(/已完成|Completed/);
 
     // The sessions list reflects the completed status.
     await page.goto('/sessions');
-    await expect(page.getByRole('link', { name: 'meeting-recording' })).toBeVisible();
-    await expect(page.getByText(/已完成|Completed/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'meeting-recording' }).first()).toBeVisible();
+    await expect(page.getByText(/已完成|Completed/).first()).toBeVisible();
 
     // Unknown session IDs land on the not-found page.
     await page.goto('/sessions/00000000-0000-7000-8000-000000000000');
