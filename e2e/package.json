@@ -19,7 +19,9 @@
     "@voicenotes/api": "workspace:*",
     "@voicenotes/db": "workspace:*",
     "@voicenotes/domain": "workspace:*",
+    "@voicenotes/queue": "workspace:*",
     "@voicenotes/testing": "workspace:*",
+    "bullmq": "^5.58.0",
     "drizzle-orm": "^0.44.5",
     "ioredis": "^5.8.1",
     "testcontainers": "^11.8.0"

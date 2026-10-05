@@ -6,6 +6,7 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import {
   AppError,
   ErrorCode,
+  deriveSessionStatusV2,
   detectMediaFormat,
   newId,
   newMediaKey,
@@ -13,13 +14,22 @@ import {
   type MediaFormat,
   type UploadOptions,
 } from '@voicenotes/domain';
-import { recordings, voiceSessions, type Db } from '@voicenotes/db';
+import {
+  processingStages,
+  recordings,
+  speakers as speakersTable,
+  transcriptSegments,
+  transcripts,
+  voiceSessions,
+  type Db,
+} from '@voicenotes/db';
 import { parseBody } from '../../lib/parse.js';
 import { enforceRateLimit, RATE_LIMITS } from '../../lib/rate-limit.js';
 import { MEDIA_FORMAT_SPECS } from '@voicenotes/domain';
 import { assertProbeAllowed, probeMedia } from '../../lib/media/probe.js';
 import { clientKeyOf } from '../instance/instance.routes.js';
 import { resolveProviderConfig } from '../providers/provider.service.js';
+import { enqueueTranscriptionStage, loadStageStatuses } from '../processing/processing.service.js';
 import type { AppDeps } from '../../app-deps.js';
 
 const HEAD_BYTES = 64;
@@ -253,6 +263,8 @@ export function registerUploadRoutes(app: FastifyInstance, deps: AppDeps): void 
       file,
       optionsField,
     });
+    // Completion automatically enters the transcription pipeline.
+    await enqueueTranscriptionStage(deps, result.voiceSessionId, result && request.workspaceContext!.workspaceId);
     return reply.code(201).send(result);
   });
 }
@@ -271,9 +283,18 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
         durationMs: recordings.durationMs,
         mediaFormat: recordings.mediaFormat,
         sizeBytes: recordings.sizeBytes,
+        transcriptionStatus: processingStages.status,
+        transcriptionStage: processingStages.stage,
       })
       .from(voiceSessions)
       .innerJoin(recordings, eq(recordings.voiceSessionId, voiceSessions.id))
+      .leftJoin(
+        processingStages,
+        and(
+          eq(processingStages.voiceSessionId, voiceSessions.id),
+          eq(processingStages.stage, 'transcription'),
+        ),
+      )
       .where(and(eq(voiceSessions.workspaceId, workspaceId), isNull(voiceSessions.deletedAt)))
       .orderBy(desc(voiceSessions.createdAt))
       .limit(100);
@@ -285,7 +306,10 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
         durationMs: row.durationMs,
         mediaFormat: row.mediaFormat,
         sizeBytes: row.sizeBytes,
-        status: 'uploaded',
+        status: deriveSessionStatusV2({
+          transcription: row.transcriptionStage ? { status: row.transcriptionStatus as 'pending' } : null,
+          summary: null,
+        }),
       })),
     };
   });
@@ -310,6 +334,57 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
       });
     }
     const { session, recording } = row;
+    const stageStatuses = await loadStageStatuses(db, session.id);
+    const stageRows = await db
+      .select({
+        stage: processingStages.stage,
+        status: processingStages.status,
+        lastErrorCode: processingStages.lastErrorCode,
+        lastErrorSummary: processingStages.lastErrorSummary,
+        providerSnapshot: processingStages.providerSnapshot,
+        attemptsCount: processingStages.attemptsCount,
+      })
+      .from(processingStages)
+      .where(eq(processingStages.voiceSessionId, session.id));
+
+    const transcriptRows = await db
+      .select()
+      .from(transcripts)
+      .where(eq(transcripts.voiceSessionId, session.id))
+      .limit(1);
+    const transcriptRow = transcriptRows[0];
+    let transcript = null;
+    if (transcriptRow) {
+      const segments = await db
+        .select({
+          id: transcriptSegments.id,
+          seq: transcriptSegments.seq,
+          startMs: transcriptSegments.startMs,
+          endMs: transcriptSegments.endMs,
+          text: transcriptSegments.text,
+          speakerLabel: speakersTable.providerLabel,
+          speakerName: speakersTable.displayName,
+        })
+        .from(transcriptSegments)
+        .leftJoin(speakersTable, eq(speakersTable.id, transcriptSegments.speakerId))
+        .where(eq(transcriptSegments.transcriptId, transcriptRow.id))
+        .orderBy(transcriptSegments.seq);
+      transcript = {
+        id: transcriptRow.id,
+        language: transcriptRow.language,
+        revision: transcriptRow.revision,
+        provider: transcriptRow.provider,
+        model: transcriptRow.model,
+        segments: segments.map((segment) => ({
+          id: segment.id,
+          startMs: segment.startMs,
+          endMs: segment.endMs,
+          text: segment.text,
+          speaker: segment.speakerName ?? segment.speakerLabel,
+        })),
+      };
+    }
+
     return {
       session: {
         id: session.id,
@@ -320,8 +395,19 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
         expectedSpeakers: session.expectedSpeakers,
         noteLanguage: session.noteLanguage,
         autoNote: session.autoNote,
-        status: 'uploaded',
+        status: deriveSessionStatusV2(stageStatuses),
       },
+      stages: stageRows.map((stage) => ({
+        stage: stage.stage,
+        status: stage.status,
+        attempts: stage.attemptsCount,
+        lastErrorCode: stage.lastErrorCode,
+        lastErrorSummary: stage.lastErrorSummary,
+        provider:
+          (stage.providerSnapshot as { provider?: string; model?: string })?.provider ?? null,
+        model: (stage.providerSnapshot as { model?: string })?.model ?? null,
+      })),
+      transcript,
       recording: {
         id: recording.id,
         originalFilename: recording.originalFilename,

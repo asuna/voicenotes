@@ -6,3 +6,4 @@ export * from './workspace-access.js';
 export * from './providers.js';
 export * from './media.js';
 export * from './media-store.js';
+export * from './processing.js';

@@ -12,6 +12,7 @@
     "lint": "echo no lint"
   },
   "dependencies": {
+    "@voicenotes/api": "workspace:*",
     "@voicenotes/db": "workspace:*",
     "@voicenotes/domain": "workspace:*",
     "@voicenotes/queue": "workspace:*",

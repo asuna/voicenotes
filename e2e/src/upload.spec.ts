@@ -74,10 +74,18 @@ test.describe('upload and first recording', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('meeting-recording');
     await expect(page.getByText('meeting-recording.wav')).toBeVisible();
 
-    // The sessions list shows it with the uploaded status.
+    // The transcription pipeline completes and the transcript appears with
+    // provider, model, detected language, and speaker-attributed segments.
+    await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('transcript')).toContainText(/openai/);
+    await expect(page.getByTestId('transcript')).toContainText('whisper-1');
+    await expect(page.getByTestId('transcript')).toContainText(/Good morning everyone/);
+    await expect(page.getByTestId('session-status')).toHaveText(/已完成|Completed/);
+
+    // The sessions list reflects the completed status.
     await page.goto('/sessions');
     await expect(page.getByRole('link', { name: 'meeting-recording' })).toBeVisible();
-    await expect(page.getByText(/已上传|Uploaded/)).toBeVisible();
+    await expect(page.getByText(/已完成|Completed/)).toBeVisible();
 
     // Unknown session IDs land on the not-found page.
     await page.goto('/sessions/00000000-0000-7000-8000-000000000000');

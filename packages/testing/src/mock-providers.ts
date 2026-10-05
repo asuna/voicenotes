@@ -29,27 +29,60 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
     const authorized =
       bearer === 'Bearer good-key' || (xiKey !== '' && xiKey === 'good-key');
 
-    if (url.startsWith('/openai/v1/models')) {
-      if (!authorized) return respond(401, { error: { message: 'bad key' } });
-      return respond(200, { object: 'list', data: [{ id: 'whisper-1' }, { id: 'gpt-4o-mini' }] });
-    }
-    if (url.startsWith('/elevenlabs/v1/user')) {
-      if (!authorized) return respond(401, { detail: { status: 'invalid_api_key' } });
-      return respond(200, { subscription: { tier: 'mock' } });
-    }
-    if (url.startsWith('/slow/')) {
+    if (url.includes('/slow/')) {
       setTimeout(() => respond(200, { ok: true }), 6_000);
       return;
     }
-    if (url.startsWith('/malformed/')) {
+    if (url.includes('/malformed/')) {
       return respond(200, 'this is not json', 'text/plain');
     }
-    if (url.startsWith('/wrongshape/')) {
+    if (url.includes('/wrongshape/')) {
       return respond(200, { unexpected: true });
     }
     if (url.startsWith('/unreachable/')) {
       response.destroy();
       return;
+    }
+    if (url.endsWith('/v1/models')) {
+      if (!authorized) return respond(401, { error: { message: 'bad key' } });
+      return respond(200, { object: 'list', data: [{ id: 'whisper-1' }, { id: 'gpt-4o-mini' }] });
+    }
+    if (url.endsWith('/v1/audio/transcriptions')) {
+      if (!authorized) return respond(401, { error: { message: 'bad key' } });
+      if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
+      if (url.includes('/slow/')) {
+        setTimeout(
+          () =>
+            respond(200, {
+              task: 'transcribe',
+              language: 'en',
+              duration: 4.5,
+              text: 'Good morning everyone. Let us begin the review.',
+              segments: [
+                { id: 0, start: 0, end: 2, text: ' Good morning everyone.', speaker: 'spk_0' },
+                { id: 1, start: 2, end: 4.5, text: " Let's begin the review.", speaker: 'spk_1' },
+              ],
+            }),
+          6_000,
+        );
+        return;
+      }
+      if (url.includes('/malformed/')) return respond(200, 'not json at all', 'text/plain');
+      if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      return respond(200, {
+        task: 'transcribe',
+        language: 'en',
+        duration: 4.5,
+        text: 'Good morning everyone. Let us begin the review.',
+        segments: [
+          { id: 0, start: 0, end: 2, text: ' Good morning everyone.', speaker: 'spk_0' },
+          { id: 1, start: 2, end: 4.5, text: " Let's begin the review.", speaker: 'spk_1' },
+        ],
+      });
+    }
+    if (url.endsWith('/v1/user')) {
+      if (!authorized) return respond(401, { detail: { status: 'invalid_api_key' } });
+      return respond(200, { subscription: { tier: 'mock' } });
     }
     respond(404, { error: 'not found' });
   });

@@ -234,6 +234,132 @@ export const uploadSessions = pgTable(
   ],
 );
 
+export const stageKindEnum = pgEnum('processing_stage_kind', ['transcription', 'summary']);
+export const stageStatusEnum = pgEnum('processing_stage_status', [
+  'pending',
+  'running',
+  'succeeded',
+  'failed',
+  'cancelled',
+]);
+export const attemptStatusEnum = pgEnum('processing_attempt_status', [
+  'running',
+  'succeeded',
+  'failed',
+  'superseded',
+]);
+
+/**
+ * One independently retryable stage per kind per voice session. Stages are the
+ * recovery source of truth; the queue only carries hints.
+ */
+export const processingStages = pgTable(
+  'processing_stages',
+  {
+    id: uuid('id').primaryKey(),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    stage: stageKindEnum('stage').notNull(),
+    status: stageStatusEnum('status').notNull().default('pending'),
+    attemptsCount: integer('attempts_count').notNull().default(0),
+    lastErrorCode: text('last_error_code'),
+    lastErrorSummary: text('last_error_summary'),
+    providerSnapshot: jsonb('provider_snapshot').notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('processing_stages_session_kind_key').on(table.voiceSessionId, table.stage),
+    index('processing_stages_status_idx').on(table.status, table.updatedAt),
+  ],
+);
+
+export const processingAttempts = pgTable(
+  'processing_attempts',
+  {
+    id: uuid('id').primaryKey(),
+    stageId: uuid('stage_id')
+      .notNull()
+      .references(() => processingStages.id, { onDelete: 'cascade' }),
+    attemptNumber: integer('attempt_number').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    status: attemptStatusEnum('status').notNull().default('running'),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    baseUrl: text('base_url'),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }).notNull(),
+    heartbeatAt: timestamp('heartbeat_at', { withTimezone: true }).notNull().defaultNow(),
+    externalRequestId: text('external_request_id'),
+    errorCode: text('error_code'),
+    errorSummary: text('error_summary'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('processing_attempts_idempotency_key').on(table.idempotencyKey),
+    index('processing_attempts_stage_idx').on(table.stageId, table.attemptNumber),
+  ],
+);
+
+export const transcripts = pgTable(
+  'transcripts',
+  {
+    id: uuid('id').primaryKey(),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    language: text('language').notNull(),
+    revision: integer('revision').notNull().default(1),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('transcripts_voice_session_key').on(table.voiceSessionId)],
+);
+
+export const speakers = pgTable(
+  'speakers',
+  {
+    id: uuid('id').primaryKey(),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    providerLabel: text('provider_label').notNull(),
+    displayName: text('display_name'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('speakers_session_provider_label_key').on(table.voiceSessionId, table.providerLabel),
+  ],
+);
+
+export const transcriptSegments = pgTable(
+  'transcript_segments',
+  {
+    id: uuid('id').primaryKey(),
+    transcriptId: uuid('transcript_id')
+      .notNull()
+      .references(() => transcripts.id, { onDelete: 'cascade' }),
+    speakerId: uuid('speaker_id').references(() => speakers.id, { onDelete: 'set null' }),
+    seq: integer('seq').notNull(),
+    startMs: integer('start_ms').notNull(),
+    endMs: integer('end_ms').notNull(),
+    text: text('text').notNull(),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('transcript_segments_transcript_seq_idx').on(table.transcriptId, table.seq)],
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   identities: many(authIdentities),
   sessions: many(authSessions),

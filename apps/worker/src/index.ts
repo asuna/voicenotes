@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { sql } from 'drizzle-orm';
-import { Worker } from 'bullmq';
+import type { Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import {
   createDb,
@@ -8,7 +8,8 @@ import {
   pruneExpiredSessions,
   pruneExpiredUploadSessions,
 } from '@voicenotes/db';
-import { QUEUES, type ProcessingJobData } from '@voicenotes/queue';
+import { createProcessingWorker } from '@voicenotes/api/processing';
+import { createCredentialCipher } from '@voicenotes/api';
 
 const REDIS_URL = process.env.REDIS_URL;
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -21,31 +22,23 @@ if (!REDIS_URL || !DATABASE_URL) {
 const connection = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 const db = createDb(DATABASE_URL);
 const mediaStore = new LocalMediaStore(process.env.MEDIA_ROOT ?? '/data/media');
+const cipher = createCredentialCipher(process.env.VN_CREDENTIAL_MASTER_KEYS);
 
-let healthy = false;
-
-/**
- * Processing jobs. Ticket 05 introduces the real stage executor; until then
- * the worker proves queue plumbing end to end. Queue state is only a hint —
- * persisted Processing Stages remain the recovery source of truth.
- */
-const processingWorker = new Worker<ProcessingJobData>(
-  QUEUES.processing,
-  async (job) => {
-    console.log(JSON.stringify({ event: 'processing_job_received', id: job.id, stage: job.data.stage }));
-    return { acknowledged: true };
-  },
-  { connection, concurrency: 2 },
+const processingWorker: Worker = createProcessingWorker(
+  { db, mediaStore, cipher },
+  REDIS_URL,
 );
 
 processingWorker.on('failed', (job, error) => {
-  console.error(JSON.stringify({ event: 'processing_job_failed', id: job?.id, error: error.message }));
+  console.error(
+    JSON.stringify({ event: 'processing_job_failed', id: job?.id, error: error.message }),
+  );
 });
 
-// Session housekeeping: expired sessions are pruned on a fixed interval.
-const HOUSEKEEPING_INTERVAL_MS = 6 * 60 * 60 * 1000;
+// Housekeeping: expired sessions and stale upload sessions are pruned.
+const HOUSEKEEPING_INTERVAL_MS = 60 * 60 * 1000;
 const housekeeping = setInterval(() => {
-  pruneExpiredSessions(db).catch((error) => {
+  pruneExpiredSessions(db).catch((error: unknown) => {
     console.error(JSON.stringify({ event: 'housekeeping_failed', error: String(error) }));
   });
   pruneExpiredUploadSessions(db, mediaStore).catch((error: unknown) => {
@@ -63,7 +56,6 @@ const server = createServer((request, response) => {
   if (url.startsWith('/health/ready')) {
     Promise.all([connection.ping(), db.execute(sql`select 1`)])
       .then(() => {
-        healthy = true;
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ status: 'ok', checks: { redis: true, database: true } }));
       })
@@ -78,7 +70,6 @@ const server = createServer((request, response) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  healthy = true;
   console.log(JSON.stringify({ event: 'worker_listening', port: PORT }));
 });
 

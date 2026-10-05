@@ -389,6 +389,37 @@ a:hover {
   font-size: 0.95rem;
 }
 
+.transcript-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.transcript-list li {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.9rem;
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+.transcript-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+
+.transcript-speaker {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--accent);
+}
+
 .status-chip {
   display: inline-block;
   padding: 0.05rem 0.5rem;

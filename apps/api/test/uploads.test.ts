@@ -129,7 +129,8 @@ describe('upload and first recording (full-app seam)', () => {
       sessions: Array<{ id: string; title: string; status: string; durationMs: number }>;
     };
     expect(listBody.sessions).toHaveLength(1);
-    expect(listBody.sessions[0]).toMatchObject({ id: body.voiceSessionId, status: 'uploaded' });
+    expect(listBody.sessions[0]).toMatchObject({ id: body.voiceSessionId });
+    expect(['uploaded', 'queued_transcription', 'transcribing', 'completed']).toContain(listBody.sessions[0]!.status);
     expect(listBody.sessions[0]!.durationMs).toBe(body.durationMs);
 
     // Detail exposes recording metadata and processing settings, not storage keys.

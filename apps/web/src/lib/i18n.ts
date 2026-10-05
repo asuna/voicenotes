@@ -100,6 +100,12 @@ interface Dict {
     stored: string;
     notConfigured: string;
   };
+  processing: {
+    stageFailed: string;
+    providerUsed: string;
+    detectedLanguage: string;
+    transcribing: string;
+  };
   logout: string;
 }
 
@@ -220,6 +226,12 @@ const zh: Dict = {
     clearedOk: '已清除。',
     stored: '已配置',
     notConfigured: '未配置',
+  },
+  processing: {
+    stageFailed: '处理失败',
+    providerUsed: '使用的供应商',
+    detectedLanguage: '检测语言',
+    transcribing: '正在转录，稍后刷新查看结果。',
   },
   logout: '退出登录',
 };
@@ -342,6 +354,12 @@ const en: Dict = {
     clearedOk: 'Cleared.',
     stored: 'Configured',
     notConfigured: 'Not configured',
+  },
+  processing: {
+    stageFailed: 'Processing failed',
+    providerUsed: 'Provider used',
+    detectedLanguage: 'Detected language',
+    transcribing: 'Transcribing — refresh in a moment to see the result.',
   },
   logout: 'Sign out',
 };

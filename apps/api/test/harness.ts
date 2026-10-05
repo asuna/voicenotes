@@ -17,6 +17,8 @@ import {
 } from '@voicenotes/api';
 import { startMockProviderServer, type MockProviderServer } from '@voicenotes/testing';
 import { LocalMediaStore } from '../src/lib/media/local-media-store.js';
+import { createProcessingQueue, type ProcessingQueue } from '@voicenotes/queue';
+import { createProcessingWorker } from '../src/modules/processing/worker-entry.js';
 import { startBackendContainers, type BackendContainers } from '@voicenotes/testing';
 import { ApiClient } from '@voicenotes/testing';
 
@@ -28,6 +30,8 @@ export interface ApiHarness extends BackendContainers {
   cipher: ReturnType<typeof createCredentialCipher>;
   mockProviders: MockProviderServer;
   mediaStore: LocalMediaStore;
+  processingQueue: ProcessingQueue;
+  processingWorker: ReturnType<typeof createProcessingWorker>;
   baseUrl: string;
   mediaRoot: string;
   newClient(): ApiClient;
@@ -62,7 +66,20 @@ export function startApiHarness(): Promise<ApiHarness> {
       const cipher = createCredentialCipher('1:fn3zAEUw6AcVxzPOyuUrCa0NK444Qr6x5EZE9YHElIA=') // deterministic per run; test-only; // test-only key
       const mockProviders = await startMockProviderServer();
       const mediaStore = new LocalMediaStore(mediaRoot);
-      const deps: AppDeps = { env, db: backend.db, redis, hasher, cipher, mediaStore };
+      const processingQueue = createProcessingQueue(backend.redisUrl);
+      const processingWorker = createProcessingWorker(
+        { db: backend.db, mediaStore, cipher },
+        backend.redisUrl,
+      );
+      const deps: AppDeps = {
+        env,
+        db: backend.db,
+        redis,
+        hasher,
+        cipher,
+        mediaStore,
+        processingQueue,
+      };
       const app = await buildApp(deps);
       await app.listen({ port: 0, host: '127.0.0.1' });
       const address = app.server.address();
@@ -71,6 +88,8 @@ export function startApiHarness(): Promise<ApiHarness> {
 
       const close = async () => {
         await app.close();
+        await processingWorker.close();
+        await processingQueue.close();
         await closeRedis(redis);
         await mockProviders.close();
         await rm(mediaRoot, { recursive: true, force: true });
@@ -87,6 +106,8 @@ export function startApiHarness(): Promise<ApiHarness> {
         cipher,
         mockProviders,
         mediaStore,
+        processingQueue,
+        processingWorker,
         baseUrl,
         mediaRoot,
         newClient: () => new ApiClient(baseUrl),

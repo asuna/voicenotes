@@ -13,10 +13,11 @@ export interface ProcessingJobData {
   /** Stable idempotency key: retrying or re-delivering the same job is a no-op. */
   idempotencyKey: string;
   voiceSessionId: string;
-  processingStageId: string;
+  stageId: string;
   stage: 'transcription' | 'summary';
 }
 
 export type QueueJobMap = {
   processing: ProcessingJobData;
 };
+export { createProcessingQueue, type ProcessingQueue } from './connection.js';

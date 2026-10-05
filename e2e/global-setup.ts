@@ -13,6 +13,8 @@ import {
   type AppDeps,
 } from '@voicenotes/api';
 import { startMockProviderServer } from '@voicenotes/testing';
+import { createProcessingQueue } from '@voicenotes/queue';
+import { createProcessingWorker } from '@voicenotes/api/processing';
 import { LocalMediaStore } from '../apps/api/src/lib/media/local-media-store.js';
 import { startBackendContainers } from '@voicenotes/testing';
 
@@ -45,6 +47,7 @@ async function waitForHttp(url: string, timeoutMs: number): Promise<void> {
  * server proxying /api to it.
  */
 export async function bootStack(): Promise<Stack> {
+  process.env.VN_DEBUG_PROCESSING = 'true';
   if (!stackPromise) {
     stackPromise = (async () => {
       const backend = await startBackendContainers();
@@ -59,12 +62,18 @@ export async function bootStack(): Promise<Stack> {
         VN_TRUST_PROXY: 'false',
         NODE_ENV: 'test',
         VN_UPLOAD_CHUNK_BYTES: String(16 * 1024),
+        VN_DEBUG_PROCESSING: 'true',
       });
       const redis = createRedis(backend.redisUrl);
       const e2eKey = Buffer.from('e2e-e2e-e2e-e2e-e2e-e2e-e2e-e2e!', 'utf8').toString('base64');
       const cipher = createCredentialCipher(`1:${e2eKey}`);
       const mockProviders = await startMockProviderServer();
       const mediaStore = new LocalMediaStore(mediaRoot);
+      const processingQueue = createProcessingQueue(backend.redisUrl);
+      const processingWorker = createProcessingWorker(
+        { db: backend.db, mediaStore, cipher },
+        backend.redisUrl,
+      );
       const deps: AppDeps = {
         env,
         db: backend.db,
@@ -72,6 +81,7 @@ export async function bootStack(): Promise<Stack> {
         hasher: createPasswordHasher(),
         cipher,
         mediaStore,
+        processingQueue,
       };
       const app = await buildApp(deps);
       await app.listen({ port: 0, host: '127.0.0.1' });
@@ -81,6 +91,26 @@ export async function bootStack(): Promise<Stack> {
 
       // Production build of the web module, served with runtime proxy config.
       const webPort = 4173;
+      // A previous crashed run may have left a server on the port; reclaim it.
+      const net = await import('node:net');
+      const portBusy = await new Promise<boolean>((resolve) => {
+        const probe = net.createConnection({ host: '127.0.0.1', port: webPort });
+        probe.on('connect', () => {
+          probe.destroy();
+          resolve(true);
+        });
+        probe.on('error', () => resolve(false));
+      });
+      if (portBusy) {
+        const { execFile: execFileCb } = await import('node:child_process');
+        const promisified = (cmd: string, args: string[]) =>
+          new Promise<void>((resolve) => {
+            execFileCb(cmd, args, () => resolve());
+          });
+        await promisified('pkill', ['-f', 'next-server']);
+        await promisified('pkill', ['-f', 'next start']);
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+      }
       const exec = async (args: string[]) => {
         await new Promise<void>((resolve, reject) => {
           const child = spawn('pnpm', args, {
@@ -103,6 +133,11 @@ export async function bootStack(): Promise<Stack> {
       });
       web.stdout?.on('data', (chunk) => webLog.push(String(chunk)));
       web.stderr?.on('data', (chunk) => webLog.push(String(chunk)));
+      web.on('exit', (code) => {
+        if (code !== null && code !== 0) {
+          console.error('web process exited early:', webLog.slice(-30).join(''));
+        }
+      });
       const webBaseUrl = `http://127.0.0.1:${webPort}`;
       try {
         await waitForHttp(`${webBaseUrl}/login`, 60_000);
@@ -110,6 +145,22 @@ export async function bootStack(): Promise<Stack> {
         console.error('web server log tail:', webLog.slice(-40).join(''));
         throw error;
       }
+      // Guard against an orphan server on 4173 serving a stale build: the
+      // proxied API must answer through THIS boot's API port.
+      const proxied = await fetch(`${webBaseUrl}/api/instance/status`).catch(() => null);
+      if (!proxied?.ok) {
+        throw new Error(
+          `orphan or broken web server on ${webPort}: proxied API status failed`,
+        );
+      }
+      // The proxy must be able to reach the API in-process; fail fast here.
+      const health = await fetch(`${apiBaseUrl}/health/live`).catch(() => null);
+      if (!health?.ok) {
+        throw new Error(`API app not reachable at ${apiBaseUrl} after boot`);
+      }
+      processingWorker.on('failed', (job: { id?: string }, error: Error) => {
+        console.error('e2e processing job failed', job?.id, error.message);
+      });
 
       const resetData = async () => {
         await backend.db.execute(sql`truncate table
@@ -122,6 +173,8 @@ export async function bootStack(): Promise<Stack> {
       const teardown = async () => {
         web.kill('SIGTERM');
         await app.close().catch(() => undefined);
+        await processingWorker.close().catch(() => undefined);
+        await processingQueue.close().catch(() => undefined);
         await closeRedis(redis).catch(() => undefined);
         await mockProviders.close().catch(() => undefined);
         await rm(mediaRoot, { recursive: true, force: true }).catch(() => undefined);

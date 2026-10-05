@@ -22,6 +22,7 @@ import { parseBody } from '../../lib/parse.js';
 import { assertProbeAllowed, probeMedia } from '../../lib/media/probe.js';
 import { resolveProviderConfig } from '../providers/provider.service.js';
 import { createVoiceSessionWithRecording } from './uploads.routes.js';
+import { enqueueTranscriptionStage } from '../processing/processing.service.js';
 import type { AppDeps } from '../../app-deps.js';
 
 const HEAD_BYTES = 64;
@@ -295,7 +296,10 @@ export function registerUploadSessionRoutes(app: FastifyInstance, deps: AppDeps)
         throw new AppError(ErrorCode.ValidationError, 'Part body is required.');
       }
       if (offset + bodyBuffer.length > deps.env.VN_MAX_UPLOAD_BYTES) {
-        throw new AppError(ErrorCode.MediaTooLarge, 'The file is larger than the upload limit.');
+        throw new AppError(ErrorCode.MediaTooLarge, 'The file is larger than the upload limit.', {
+          limit: deps.env.VN_MAX_UPLOAD_BYTES,
+          received: offset + bodyBuffer.length,
+        });
       }
 
       const result = await mediaStore.appendPart(session.storageKey, bodyBuffer, offset);
@@ -319,6 +323,7 @@ export function registerUploadSessionRoutes(app: FastifyInstance, deps: AppDeps)
       );
       const body = parseBody(request.body ?? {}, CompleteSchema);
       const result = await completeUploadSession(deps, session, body.checksum);
+      await enqueueTranscriptionStage(deps, result.voiceSessionId, session.workspaceId);
       return reply.code(201).send(result);
     },
   );

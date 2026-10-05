@@ -30,7 +30,8 @@ async function proxy(request: NextRequest): Promise<Response> {
       cache: 'no-store',
       redirect: 'manual',
     });
-  } catch {
+  } catch (error) {
+    console.error('proxy fetch failed:', API_INTERNAL_URL, error);
     return Response.json(
       { error: { code: 'network', message: 'API unavailable.' } },
       { status: 502 },

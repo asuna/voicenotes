@@ -187,9 +187,15 @@ importers:
       '@voicenotes/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@voicenotes/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
       '@voicenotes/testing':
         specifier: workspace:*
         version: link:../../packages/testing
+      bullmq:
+        specifier: ^5.58.0
+        version: 5.81.5
       drizzle-orm:
         specifier: ^0.44.5
         version: 0.44.7(postgres@3.4.9)
@@ -246,6 +252,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@voicenotes/api':
+        specifier: workspace:*
+        version: link:../api
       '@voicenotes/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -286,9 +295,15 @@ importers:
       '@voicenotes/domain':
         specifier: workspace:*
         version: link:../packages/domain
+      '@voicenotes/queue':
+        specifier: workspace:*
+        version: link:../packages/queue
       '@voicenotes/testing':
         specifier: workspace:*
         version: link:../packages/testing
+      bullmq:
+        specifier: ^5.58.0
+        version: 5.81.5
       drizzle-orm:
         specifier: ^0.44.5
         version: 0.44.7(postgres@3.4.9)
