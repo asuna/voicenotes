@@ -1,0 +1,115 @@
+# Voice Notes
+
+A workspace-based product that turns uploaded spoken-media recordings into editable transcripts and notes that can be shared safely.
+
+## Language
+
+### Tenancy
+
+**User（用户）**:
+A person who authenticates to the product and may participate in multiple workspaces.
+_Avoid_: Account
+
+**Workspace（工作空间）**:
+The ownership and access boundary for voice sessions, notes, provider settings, and members. Every owned resource belongs to exactly one workspace.
+_Avoid_: Tenant, Organization
+
+**Instance（实例）**:
+One deployed installation of the product, containing users, workspaces, instance-wide policies, and default provider configuration.
+_Avoid_: Workspace, Server
+
+**Personal Workspace（个人工作空间）**:
+A workspace created for one user’s individual work. It uses the same ownership model as a team workspace.
+_Avoid_: Personal Account
+
+**Team Workspace（团队工作空间）**:
+A workspace in which multiple users collaborate through memberships.
+_Avoid_: Organization, Team Account
+
+**Membership（成员关系）**:
+The relationship granting a user access and a role within a workspace.
+_Avoid_: Workspace User
+
+**System Administrator（系统管理员）**:
+A user responsible for the whole deployed instance, including registration policy and instance-wide provider defaults. This authority is separate from workspace ownership.
+_Avoid_: Superuser, Workspace Owner
+
+**Workspace Owner（工作空间所有者）**:
+The membership role with ultimate authority over a workspace, including ownership transfer and workspace deletion.
+_Avoid_: System Administrator
+
+**Workspace Administrator（工作空间管理员）**:
+The membership role that manages workspace members and provider settings without owning the workspace.
+_Avoid_: Workspace Owner
+
+**Workspace Member（工作空间成员）**:
+The membership role that creates and manages shared workspace content without administrative authority.
+_Avoid_: User Role
+
+### Speech content
+
+**Voice Session（语音会话）**:
+The lifecycle container for one uploaded spoken-media event, from its source recording through transcript and note.
+_Avoid_: Meeting, Job
+
+**Recording（录音）**:
+The source audio or video media attached to a voice session.
+_Avoid_: Audio File, Upload
+
+**Transcript（转录稿）**:
+The editable textual representation of a recording, organized into timed segments and attributed to speakers.
+_Avoid_: Raw Text, Captions
+
+**Transcript Segment（转录片段）**:
+A time-bounded portion of a transcript attributed to one speaker.
+_Avoid_: Chunk, Subtitle
+
+**Speaker（说话人）**:
+A participant label assigned to transcript segments and optionally renamed by a user.
+_Avoid_: Voice
+
+**Note（纪要）**:
+An editable summary document generated from a transcript and refined by a user.
+_Avoid_: Summary, Minutes
+
+**Note Preview（纪要预览）**:
+An uncommitted candidate generated from the current transcript for a user to accept or discard without overwriting the current note.
+_Avoid_: Draft, Note Version
+
+**Action Item（待办事项）**:
+A structured commitment associated with a note, carrying text, completion state, optional due date, and either a workspace-member assignee or a free-text name.
+_Avoid_: Checklist Text, Task
+
+**Tag（标签）**:
+A user-defined workspace label applied to voice sessions for organization and filtering.
+_Avoid_: Folder, Project
+
+**Share（分享）**:
+A revocable read-only publication outside normal workspace membership containing a note and, when explicitly selected, its transcript. Each share has independent password, expiry, and revocation settings.
+_Avoid_: Public Note, Shared Session
+
+### Processing and lifecycle
+
+**Transcription Provider（转录供应商）**:
+An external service selected to turn a recording into a transcript.
+_Avoid_: Speech Engine, ASR Vendor
+
+**Summary Provider（摘要供应商）**:
+An external model service selected to produce a note from a transcript.
+_Avoid_: LLM, AI Provider
+
+**Provider Configuration（供应商配置）**:
+A capability-specific selection of provider, model, credentials, and options defined for an instance or workspace. Workspace configuration may override instance defaults without exposing instance credentials.
+_Avoid_: API Key, Integration
+
+**Processing Stage（处理阶段）**:
+One independently retryable part of a voice session’s processing lifecycle: transcription or note generation.
+_Avoid_: Job, Pipeline Task
+
+**Retention Policy（保留策略）**:
+A workspace rule defining when recordings become eligible for automatic permanent deletion while derived text remains.
+_Avoid_: Expiry
+
+**Recycle Bin（回收站）**:
+The temporary state for a deleted voice session before permanent deletion; entering it revokes all associated shares immediately.
+_Avoid_: Archive, Trash Folder
