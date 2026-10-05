@@ -95,10 +95,14 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
     };
 
     // Validate before save; validation uses the provided or stored credential.
-    // An empty credential means "clear" — nothing to probe.
+    // An empty credential means "clear" — nothing to probe. Rate-limited or
+    // slow probes do not invalidate an otherwise well-formed configuration:
+    // the endpoint exists and answered, throttling is per-request.
     if (body.credential !== '') {
       const outcome = await validateProviderConfig(db, cipher, coords, body);
-      if (!outcome.ok) {
+      const nonBlocking =
+        outcome.ok || outcome.reason === 'provider_rate_limited' || outcome.reason === 'provider_timeout';
+      if (!nonBlocking) {
         throw new AppError(ErrorCode.ValidationError, outcome.message, { reason: outcome.reason });
       }
     }

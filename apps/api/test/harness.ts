@@ -117,10 +117,20 @@ export function startApiHarness(): Promise<ApiHarness> {
           return (rows[0] as { id: string }).id;
         },
         resetData: async () => {
-          await backend.db.execute(sql`truncate table
-            auth_sessions, auth_identities, workspace_memberships, workspaces, users, instance_settings,
-            provider_configs, recordings, voice_sessions, upload_sessions
-            cascade`);
+          // Worker activity from a previous test can hold row locks; retry.
+          for (let attempt = 0; ; attempt++) {
+            try {
+              await backend.db.execute(sql`truncate table
+                auth_sessions, auth_identities, workspace_memberships, workspaces, users, instance_settings,
+                provider_configs, recordings, voice_sessions, upload_sessions,
+                processing_stages, processing_attempts, transcripts, speakers, transcript_segments
+                cascade`);
+              break;
+            } catch (error) {
+              if (attempt >= 5) throw error;
+              await new Promise((resolve) => setTimeout(resolve, 400));
+            }
+          }
           await redis.flushdb();
         },
         close,

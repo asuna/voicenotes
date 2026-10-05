@@ -29,6 +29,14 @@ export const DEFAULT_BASE_URLS: Record<string, string> = {
 
 const PROBE_TIMEOUT_MS = 5_000;
 
+function providerRateLimited(): ProviderValidationOutcome {
+  return {
+    ok: false,
+    reason: 'provider_rate_limited',
+    message: 'Provider is rate limiting requests. The configuration can be saved.',
+  };
+}
+
 function providerTimeout(): ProviderValidationOutcome {
   return { ok: false, reason: 'provider_timeout', message: 'Provider did not respond in time.' };
 }
@@ -82,6 +90,9 @@ async function probeJson(
         reason: 'provider_auth_failed',
         message: 'Provider rejected the credential. Check the API key.',
       };
+    }
+    if (response.status === 429) {
+      return providerRateLimited();
     }
     if (response.status >= 500) {
       return {

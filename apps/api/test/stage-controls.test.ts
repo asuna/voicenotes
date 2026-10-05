@@ -39,7 +39,7 @@ async function authedWithProvider(scenario = '') {
     baseUrl: `${harness.mockProviders.baseUrl}${scenario ? `/${scenario}` : ''}/openai/v1`,
     credential: 'good-key',
   });
-  if (save.status !== 200) throw new Error('provider config failed');
+  if (save.status !== 200) throw new Error('provider config failed: ' + (await save.text()));
   return client;
 }
 

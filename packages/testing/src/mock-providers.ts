@@ -5,16 +5,41 @@ export interface MockProviderServer {
   close: () => Promise<void>;
 }
 
+const TRANSCRIPTION_OK = {
+  task: 'transcribe',
+  language: 'en',
+  duration: 4.5,
+  text: 'Good morning everyone. Let us begin the review.',
+  segments: [
+    { id: 0, start: 0, end: 2, text: ' Good morning everyone.', speaker: 'spk_0' },
+    { id: 1, start: 2, end: 4.5, text: " Let's begin the review.", speaker: 'spk_1' },
+  ],
+};
+
+const SCRIBE_OK = {
+  language_code: 'zh',
+  text: '大家好，我们开始吧。',
+  segments: [
+    { start: 0, end: 2.2, text: '大家好。', speaker_id: 'spk_A' },
+    { start: 2.2, end: 4.8, text: '我们开始吧。', speaker_id: 'spk_B' },
+  ],
+};
+
 /**
- * Controlled provider endpoints for contract tests: success, auth failure,
- * timeout (slow), malformed payload, and wrong-shape responses. Routes:
- *   /openai/v1/models          Bearer auth; 200 {data:[…]}
- *   /elevenlabs/v1/user        xi-api-key auth; 200 {…}
- *   /unreachable/...           connection reset
- *   /slow/...                  6s delay (probe timeout is 5s)
- *   /malformed/...             200 non-JSON
- *   /wrongshape/...            200 JSON without expected fields
- * Auth is accepted only for the literal key "good-key".
+ * Controlled provider endpoints for contract tests. Scenario prefixes
+ * (/slowtx/, /slow/, /ratelimited/, /malformed/, /wrongshape/) compose with
+ * provider paths; auth is accepted only for the literal key "good-key".
+ *
+ * Provider paths:
+ *   POST|GET …/v1/models                    Bearer auth; model list
+ *   POST …/v1/audio/transcriptions          OpenAI verbose_json (EN segments)
+ *   POST …/v1/speech-to-text/convert        ElevenLabs scribe JSON (ZH segments)
+ *   GET|POST …/v1/user                      ElevenLabs account probe
+ * Scenario behavior:
+ *   /slowtx/    delays ONLY speech endpoints (8s) — validation stays instant
+ *   /slow/      delays everything 6s (probe timeout is 5s)
+ *   /ratelimited/ 429; /malformed/ non-JSON 200; /wrongshape/ unexpected shape
+ *   /unreachable/  connection reset
  */
 export function startMockProviderServer(): Promise<MockProviderServer> {
   const server: Server = createServer((request, response) => {
@@ -26,78 +51,64 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
 
     const bearer = request.headers.authorization ?? '';
     const xiKey = request.headers['xi-api-key'] ?? '';
-    const authorized =
-      bearer === 'Bearer good-key' || (xiKey !== '' && xiKey === 'good-key');
+    const authorized = bearer === 'Bearer good-key' || xiKey === 'good-key';
 
-    if (url.includes('/slow/')) {
-      setTimeout(() => respond(200, { ok: true }), 6_000);
-      return;
-    }
-    if (url.includes('/malformed/')) {
-      return respond(200, 'this is not json', 'text/plain');
-    }
-    if (url.includes('/wrongshape/')) {
-      return respond(200, { unexpected: true });
-    }
-    if (url.startsWith('/unreachable/')) {
+    const isSlowSpeech = url.includes('/slowtx/');
+    const isSlowAll = url.includes('/slow/');
+    const respondLater = (status: number, body: unknown) => {
+      if (isSlowSpeech || isSlowAll) {
+        setTimeout(() => respond(status, body), 8_000);
+        return;
+      }
+      respond(status, body);
+    };
+
+    if (url.includes('/unreachable/')) {
       response.destroy();
       return;
     }
+
+    // OpenAI-compatible model list (used by config validation probes).
     if (url.endsWith('/v1/models')) {
       if (!authorized) return respond(401, { error: { message: 'bad key' } });
+      if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
+      if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
+      if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      if (isSlowAll) {
+        setTimeout(() => respond(200, { object: 'list', data: [{ id: 'whisper-1' }] }), 6_000);
+        return;
+      }
       return respond(200, { object: 'list', data: [{ id: 'whisper-1' }, { id: 'gpt-4o-mini' }] });
     }
+
+    // OpenAI transcriptions.
     if (url.endsWith('/v1/audio/transcriptions')) {
       if (!authorized) return respond(401, { error: { message: 'bad key' } });
       if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
-      if (url.includes('/slowtx/')) {
-        const successBody = {
-          task: 'transcribe',
-          language: 'en',
-          duration: 4.5,
-          text: 'Good morning everyone. Let us begin the review.',
-          segments: [
-            { id: 0, start: 0, end: 2, text: ' Good morning everyone.', speaker: 'spk_0' },
-            { id: 1, start: 2, end: 4.5, text: " Let's begin the review.", speaker: 'spk_1' },
-          ],
-        };
-        setTimeout(() => respond(200, successBody), 8_000);
-        return;
-      }
-      if (url.includes('/slow/')) {
-        setTimeout(
-          () =>
-            respond(200, {
-              task: 'transcribe',
-              language: 'en',
-              duration: 4.5,
-              text: 'Good morning everyone. Let us begin the review.',
-              segments: [
-                { id: 0, start: 0, end: 2, text: ' Good morning everyone.', speaker: 'spk_0' },
-                { id: 1, start: 2, end: 4.5, text: " Let's begin the review.", speaker: 'spk_1' },
-              ],
-            }),
-          6_000,
-        );
-        return;
-      }
-      if (url.includes('/malformed/')) return respond(200, 'not json at all', 'text/plain');
+      if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
       if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
-      return respond(200, {
-        task: 'transcribe',
-        language: 'en',
-        duration: 4.5,
-        text: 'Good morning everyone. Let us begin the review.',
-        segments: [
-          { id: 0, start: 0, end: 2, text: ' Good morning everyone.', speaker: 'spk_0' },
-          { id: 1, start: 2, end: 4.5, text: " Let's begin the review.", speaker: 'spk_1' },
-        ],
-      });
+      return respondLater(200, TRANSCRIPTION_OK);
     }
+
+    // ElevenLabs scribe.
+    if (url.endsWith('/v1/speech-to-text/convert')) {
+      if (!authorized) return respond(401, { detail: { status: 'invalid_api_key' } });
+      if (url.includes('/ratelimited/')) return respond(429, { detail: { status: 'rate_limit_exceeded' } });
+      if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
+      if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      return respondLater(200, SCRIBE_OK);
+    }
+
+    // ElevenLabs account probe.
     if (url.endsWith('/v1/user')) {
       if (!authorized) return respond(401, { detail: { status: 'invalid_api_key' } });
+      if (isSlowAll) {
+        setTimeout(() => respond(200, { subscription: { tier: 'mock' } }), 6_000);
+        return;
+      }
       return respond(200, { subscription: { tier: 'mock' } });
     }
+
     respond(404, { error: 'not found' });
   });
 
