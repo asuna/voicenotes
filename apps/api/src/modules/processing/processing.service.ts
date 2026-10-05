@@ -10,6 +10,7 @@ import {
   type TranscriptionResult,
 } from '@voicenotes/domain';
 import {
+  notes,
   processingAttempts,
   processingStages,
   recordings,
@@ -21,6 +22,8 @@ import {
 } from '@voicenotes/db';
 import type { AppDeps } from '../../app-deps.js';
 import { getTranscriptionAdapter } from './transcription-adapters.js';
+import { getSummaryAdapter } from './summary-adapters.js';
+import { projectNote, type NoteBlock } from '@voicenotes/domain';
 import type { ProcessingJobData } from '@voicenotes/queue';
 
 const LEASE_MS = 5 * 60 * 1000;
@@ -92,6 +95,7 @@ export interface StageExecutionDeps {
   db: Db;
   mediaStore: AppDeps['mediaStore'];
   cipher: AppDeps['cipher'];
+  processingQueue: AppDeps['processingQueue'];
 }
 
 /**
@@ -100,6 +104,226 @@ export interface StageExecutionDeps {
  * Duplicate deliveries and late results can never double-write a transcript.
  */
 export async function executeProcessingJob(deps: StageExecutionDeps, job: ProcessingJobData): Promise<void> {
+  if (job.stage === 'summary') {
+    return executeSummaryJob(deps, job);
+  }
+  return executeTranscriptionJob(deps, job);
+}
+
+async function executeSummaryJob(deps: StageExecutionDeps, job: ProcessingJobData): Promise<void> {
+  const { db, cipher } = deps;
+  const debugLog = (event: string, extra: Record<string, unknown> = {}): void => {
+    if (process.env.VN_DEBUG_PROCESSING === 'true') {
+      console.log(JSON.stringify({ event, stageId: job.stageId, ...extra }));
+    }
+  };
+
+  const stageRows = await db
+    .select()
+    .from(processingStages)
+    .where(eq(processingStages.id, job.stageId))
+    .limit(1);
+  const stage = stageRows[0];
+  if (!stage) return;
+
+  const claimed = await db
+    .update(processingStages)
+    .set({
+      status: 'running',
+      attemptsCount: sql`${processingStages.attemptsCount} + 1`,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(processingStages.id, stage.id),
+        sql`${processingStages.status} = 'pending'`,
+        sql`${processingStages.cancelRequestedAt} is null`,
+      ),
+    )
+    .returning({ id: processingStages.id, attemptsCount: processingStages.attemptsCount });
+  if (claimed.length === 0) return;
+
+  const attemptNumber = claimed[0]!.attemptsCount;
+  const now = new Date();
+  const idempotencyKey = `${stage.id}:${attemptNumber}`;
+  const snapshot = stage.providerSnapshot as ProviderSnapshot;
+  const insertedAttempt = await db
+    .insert(processingAttempts)
+    .values({
+      id: newId(),
+      stageId: stage.id,
+      attemptNumber,
+      idempotencyKey,
+      status: 'running',
+      provider: snapshot.provider ?? 'unknown',
+      model: snapshot.model ?? 'unknown',
+      baseUrl: snapshot.baseUrl ?? null,
+      leaseExpiresAt: new Date(now.getTime() + LEASE_MS),
+      heartbeatAt: now,
+      startedAt: now,
+    })
+    .onConflictDoNothing()
+    .returning({ id: processingAttempts.id });
+  if (insertedAttempt.length === 0) {
+    await db
+      .update(processingStages)
+      .set({ status: 'pending', updatedAt: new Date() })
+      .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
+    return;
+  }
+
+  const finishAttempt = async (status: 'succeeded' | 'failed' | 'superseded', errorCode?: string, errorSummary?: string) => {
+    await db
+      .update(processingAttempts)
+      .set({
+        status,
+        errorCode: errorCode ?? null,
+        errorSummary: errorSummary ?? null,
+        finishedAt: new Date(),
+      })
+      .where(eq(processingAttempts.idempotencyKey, idempotencyKey));
+  };
+
+  const cancelController = new AbortController();
+  const heartbeat = setInterval(() => {
+    void db
+      .update(processingAttempts)
+      .set({ heartbeatAt: new Date(), leaseExpiresAt: new Date(Date.now() + LEASE_MS) })
+      .where(eq(processingAttempts.idempotencyKey, idempotencyKey))
+      .catch(() => undefined);
+    void db
+      .select({ cancelRequestedAt: processingStages.cancelRequestedAt })
+      .from(processingStages)
+      .where(eq(processingStages.id, stage.id))
+      .limit(1)
+      .then((rows) => {
+        if (rows[0]?.cancelRequestedAt) cancelController.abort();
+      })
+      .catch(() => undefined);
+  }, 2_000);
+  const stopHeartbeat = (): void => clearInterval(heartbeat);
+
+  try {
+    const resolved = await (async () => {
+      const { resolveProviderConfig } = await import('../providers/provider.service.js');
+      return resolveProviderConfig(db, cipher, stage.workspaceId, 'summary');
+    })();
+    if (!resolved) {
+      throw new ProviderStageFailure('provider_not_configured', 'No summary provider is configured.');
+    }
+    const adapter = getSummaryAdapter(resolved.meta.provider);
+    if (!adapter) {
+      throw new ProviderStageFailure('provider_invalid_request', 'Provider has no summary adapter.');
+    }
+
+    // The note summarizes the CURRENT transcript revision.
+    const transcriptRows = await db
+      .select({
+        id: transcripts.id,
+        revision: transcripts.revision,
+        provider: transcripts.provider,
+        model: transcripts.model,
+      })
+      .from(transcripts)
+      .where(eq(transcripts.voiceSessionId, stage.voiceSessionId))
+      .limit(1);
+    const transcript = transcriptRows[0];
+    if (!transcript) {
+      throw new ProviderStageFailure('provider_invalid_request', 'No transcript to summarize.');
+    }
+    const segments = await db
+      .select({ text: transcriptSegments.text, speakerLabel: speakers.providerLabel, speakerName: speakers.displayName })
+      .from(transcriptSegments)
+      .leftJoin(speakers, eq(speakers.id, transcriptSegments.speakerId))
+      .where(eq(transcriptSegments.transcriptId, transcript.id))
+      .orderBy(transcriptSegments.seq);
+    const transcriptText = segments
+      .map((segment) => `[${segment.speakerName ?? segment.speakerLabel ?? 'speaker'}] ${segment.text}`)
+      .join('\n');
+    const sessionRows = await db
+      .select({ noteLanguage: voiceSessions.noteLanguage })
+      .from(voiceSessions)
+      .where(eq(voiceSessions.id, stage.voiceSessionId))
+      .limit(1);
+
+    debugLog('calling_summary_adapter');
+    const draft = await adapter.summarize({
+      transcriptText,
+      noteLanguage: sessionRows[0]?.noteLanguage ?? null,
+      model: resolved.meta.model,
+      baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
+      credential: resolved.credential ?? '',
+      timeoutMs: 10 * 60 * 1000,
+      signal: cancelController.signal,
+    });
+    stopHeartbeat();
+    debugLog('summary_adapter_returned', { blocks: draft.blocks.length });
+
+    let discarded = false;
+    await db.transaction(async (tx) => {
+      const stageNow = await tx
+        .select()
+        .from(processingStages)
+        .where(eq(processingStages.id, stage.id))
+        .for('update')
+        .limit(1);
+      if (!stageNow[0] || stageNow[0].status !== 'running' || stageNow[0].cancelRequestedAt !== null) {
+        discarded = true;
+        return;
+      }
+      const projections = projectNote(draft.blocks as NoteBlock[]);
+      await tx
+        .insert(notes)
+        .values({
+          id: newId(),
+          voiceSessionId: stage.voiceSessionId,
+          workspaceId: stage.workspaceId,
+          title: draft.title,
+          blocks: draft.blocks,
+          markdown: projections.markdown,
+          plaintext: projections.plaintext,
+          generatedFromTranscriptRevision: transcript.revision,
+          provider: resolved.meta.provider,
+          model: resolved.meta.model,
+        })
+        .onConflictDoNothing();
+      await tx
+        .update(processingStages)
+        .set({ status: 'succeeded', updatedAt: new Date() })
+        .where(eq(processingStages.id, stage.id));
+    });
+    if (discarded) {
+      await db
+        .update(processingAttempts)
+        .set({ status: 'superseded', finishedAt: new Date() })
+        .where(eq(processingAttempts.idempotencyKey, idempotencyKey));
+      await db
+        .update(processingStages)
+        .set({ status: 'cancelled', updatedAt: new Date() })
+        .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
+      return;
+    }
+    await finishAttempt('succeeded');
+    debugLog('summary_succeeded');
+  } catch (error) {
+    stopHeartbeat();
+    const stageError = error as { stageErrorCode?: string; message?: string };
+    const errorCode = stageError.stageErrorCode ?? 'internal_error';
+    const summary = stageError.message ?? 'Processing failed.';
+    await finishAttempt('failed', errorCode, summary);
+    await db
+      .update(processingStages)
+      .set({
+        status: 'failed',
+        lastErrorCode: errorCode,
+        lastErrorSummary: summary,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
+  }
+}
+
+async function executeTranscriptionJob(deps: StageExecutionDeps, job: ProcessingJobData): Promise<void> {
   const { db, mediaStore, cipher } = deps;
   const debugLog = (event: string, extra: Record<string, unknown> = {}): void => {
     if (process.env.VN_DEBUG_PROCESSING === 'true') {
@@ -332,6 +556,18 @@ export async function executeProcessingJob(deps: StageExecutionDeps, job: Proces
     });
     await finishAttempt('succeeded');
     debugLog('succeeded');
+
+    // Auto-note: a successful transcription chains into the summary stage.
+    const autoNote = (
+      await db
+        .select({ autoNote: voiceSessions.autoNote })
+        .from(voiceSessions)
+        .where(eq(voiceSessions.id, stage.voiceSessionId))
+        .limit(1)
+    )[0]?.autoNote;
+    if (autoNote) {
+      await enqueueSummaryStage(deps, stage.voiceSessionId, stage.workspaceId);
+    }
   } catch (error) {
     stopHeartbeat();
     debugLog('failed', { code: (error as { stageErrorCode?: string }).stageErrorCode });
@@ -575,4 +811,84 @@ export async function cancelStage(
   if (!rows[0]) throw new AppError(ErrorCode.NotFound, 'Stage not found.');
   const snapshot = rows[0].providerSnapshot as ProviderSnapshot;
   return { stage, status: rows[0].status as StageStatus, provider: snapshot.provider ?? null, model: snapshot.model ?? null };
+}
+
+
+/** Creates (once) the summary stage and enqueues it. Refuses when a note
+ * already exists — regeneration goes through the preview flow (ticket 12). */
+export async function enqueueSummaryStage(
+  deps: StageExecutionDeps & { processingQueue: AppDeps['processingQueue'] },
+  voiceSessionId: string,
+  workspaceId: string,
+): Promise<{ stageId: string } | { conflict: 'note_exists' | 'no_transcript' | 'stage_active' | 'no_provider' }> {
+  const existing = await deps.db
+    .select({ id: processingStages.id, status: processingStages.status })
+    .from(processingStages)
+    .where(
+      and(
+        eq(processingStages.voiceSessionId, voiceSessionId),
+        eq(processingStages.stage, 'summary'),
+      ),
+    )
+    .limit(1);
+  if (existing[0] && ['pending', 'running'].includes(existing[0].status)) {
+    return { conflict: 'stage_active' };
+  }
+
+  const noteRows = await deps.db
+    .select({ id: notes.id })
+    .from(notes)
+    .where(eq(notes.voiceSessionId, voiceSessionId))
+    .limit(1);
+  if (noteRows.length > 0) {
+    return { conflict: 'note_exists' };
+  }
+  const transcriptRows = await deps.db
+    .select({ id: transcripts.id })
+    .from(transcripts)
+    .where(eq(transcripts.voiceSessionId, voiceSessionId))
+    .limit(1);
+  if (transcriptRows.length === 0) {
+    return { conflict: 'no_transcript' };
+  }
+
+  const resolved = await (async () => {
+    const { resolveProviderConfig } = await import('../providers/provider.service.js');
+    return resolveProviderConfig(deps.db, deps.cipher, workspaceId, 'summary');
+  })();
+  if (!resolved) {
+    // No summary provider: auto-note quietly skips; the manual entry point
+    // surfaces a visible conflict through the generate endpoint instead.
+    return { conflict: 'no_provider' as const };
+  }
+  const snapshot: ProviderSnapshot = {
+    provider: resolved.meta.provider,
+    model: resolved.meta.model,
+    baseUrl: resolved.meta.baseUrl,
+  };
+
+  let stageId: string;
+  if (existing[0]) {
+    stageId = existing[0].id;
+    await deps.db
+      .update(processingStages)
+      .set({ status: 'pending', providerSnapshot: snapshot, updatedAt: new Date() })
+      .where(eq(processingStages.id, stageId));
+  } else {
+    stageId = newId();
+    await deps.db.insert(processingStages).values({
+      id: stageId,
+      voiceSessionId,
+      workspaceId,
+      stage: 'summary',
+      status: 'pending',
+      providerSnapshot: snapshot,
+    });
+  }
+  await deps.processingQueue.add(
+    'summary',
+    { idempotencyKey: `${stageId}`, stageId, voiceSessionId, stage: 'summary' },
+    { removeOnComplete: 100, removeOnFail: 100 },
+  );
+  return { stageId };
 }

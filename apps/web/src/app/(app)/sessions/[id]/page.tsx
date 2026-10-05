@@ -2,6 +2,7 @@ import { apiFetch } from '@/lib/api-server';
 import { AutoRefresh } from '@/components/AutoRefresh';
 import { TranscriptPlayer } from '@/components/TranscriptPlayer';
 import { StageControls } from '@/components/StageControls';
+import { NoteEditor } from '@/components/NoteEditor';
 import { getDictionary } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
 
@@ -43,6 +44,16 @@ interface SessionDetail {
     provider: string;
     model: string;
     segments: TranscriptSegmentDto[];
+  } | null;
+  note: {
+    id: string;
+    title: string;
+    blocks: Array<{ type: string; text: string; level?: number }>;
+    markdown: string;
+    version: number;
+    generatedFromTranscriptRevision: number | null;
+    provider: string | null;
+    model: string | null;
   } | null;
   recording: {
     id: string;
@@ -137,6 +148,17 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
         <dt>{dict.home.noteLanguage}</dt>
         <dd>{detail.session.noteLanguage ?? dict.home.noteLanguageNone}</dd>
       </dl>
+
+      <h2 className="section-title">{dict.note.title}</h2>
+      {detail.note ? (
+        <NoteEditor dict={dict} sessionId={detail.session.id} initial={detail.note} />
+      ) : (
+        <p className="empty-state" data-testid="note-empty">
+          {detail.session.status === 'generating_note' || detail.session.status === 'queued_note'
+            ? dict.note.generating
+            : dict.note.empty}
+        </p>
+      )}
 
       <h2 className="section-title">Transcript</h2>
       {detail.transcript ? (

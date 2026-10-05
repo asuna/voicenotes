@@ -361,6 +361,31 @@ export const transcriptSegments = pgTable(
   (table) => [index('transcript_segments_transcript_seq_idx').on(table.transcriptId, table.seq)],
 );
 
+/** One current note per voice session; structured JSON is the authority. */
+export const notes = pgTable(
+  'notes',
+  {
+    id: uuid('id').primaryKey(),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    blocks: jsonb('blocks').notNull().default([]),
+    markdown: text('markdown').notNull().default(''),
+    plaintext: text('plaintext').notNull().default(''),
+    generatedFromTranscriptRevision: integer('generated_from_transcript_revision'),
+    provider: text('provider'),
+    model: text('model'),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('notes_voice_session_key').on(table.voiceSessionId)],
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   identities: many(authIdentities),
   sessions: many(authSessions),

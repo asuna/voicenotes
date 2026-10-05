@@ -90,6 +90,51 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
       return respondLater(200, TRANSCRIPTION_OK);
     }
 
+    // OpenAI chat completions (summary providers).
+    if (url.endsWith('/chat/completions')) {
+      if (!authorized) return respond(401, { error: { message: 'bad key' } });
+      if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
+      if (url.includes('/slowtx/')) {
+        setTimeout(
+          () =>
+            respond(200, {
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      title: '会议纪要',
+                      sections: [
+                        { heading: '概述', items: ['团队审阅了转录链路。'] },
+                        { heading: '待办事项', items: ['确认发布时间。'] },
+                      ],
+                    }),
+                  },
+                },
+              ],
+            }),
+          8_000,
+        );
+        return;
+      }
+      if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
+      if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      return respond(200, {
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                title: 'Meeting Notes',
+                sections: [
+                  { heading: 'Overview', items: ['The team reviewed the transcript pipeline.'] },
+                  { heading: 'Action Items', items: ['Confirm the release window.'] },
+                ],
+              }),
+            },
+          },
+        ],
+      });
+    }
+
     // ElevenLabs scribe.
     if (url.endsWith('/v1/speech-to-text/convert')) {
       if (!authorized) return respond(401, { detail: { status: 'invalid_api_key' } });

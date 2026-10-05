@@ -21,6 +21,7 @@ import { registerSessionRoutes, registerUploadRoutes } from './modules/uploads/u
 import { registerUploadSessionRoutes } from './modules/uploads/upload-sessions.routes.js';
 import { registerMediaRoutes } from './modules/uploads/media.routes.js';
 import { registerStageControlRoutes } from './modules/processing/stage-control.routes.js';
+import { registerNoteRoutes } from './modules/notes/notes.routes.js';
 import { resolveSession } from './modules/instance/instance.service.js';
 import type { AppDeps } from './app-deps.js';
 
@@ -169,6 +170,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerUploadSessionRoutes(app, deps);
   registerMediaRoutes(app, deps);
   registerStageControlRoutes(app, deps);
+  registerNoteRoutes(app, deps);
   registerSessionRoutes(app, deps);
 
   return app;

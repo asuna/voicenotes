@@ -100,6 +100,21 @@ interface Dict {
     stored: string;
     notConfigured: string;
   };
+  note: {
+    title: string;
+    empty: string;
+    generatedFrom: string;
+    edit: string;
+    save: string;
+    saving: string;
+    saved: string;
+    conflict: string;
+    reload: string;
+    generate: string;
+    generating: string;
+    generateHint: string;
+    noteLanguage: string;
+  };
   player: {
     title: string;
     play: string;
@@ -241,6 +256,21 @@ const zh: Dict = {
     clearedOk: '已清除。',
     stored: '已配置',
     notConfigured: '未配置',
+  },
+  note: {
+    title: '纪要',
+    empty: '还没有纪要。',
+    generatedFrom: '生成自转录版本',
+    edit: '编辑',
+    save: '保存',
+    saving: '保存中…',
+    saved: '已保存。',
+    conflict: '纪要已在其他地方修改，请重新加载。',
+    reload: '重新加载',
+    generate: '生成纪要',
+    generating: '正在生成纪要…',
+    generateHint: '需要先完成转录。',
+    noteLanguage: '纪要语言',
   },
   player: {
     title: '录音播放',
@@ -384,6 +414,21 @@ const en: Dict = {
     clearedOk: 'Cleared.',
     stored: 'Configured',
     notConfigured: 'Not configured',
+  },
+  note: {
+    title: 'Note',
+    empty: 'No note yet.',
+    generatedFrom: 'Generated from transcript revision',
+    edit: 'Edit',
+    save: 'Save',
+    saving: 'Saving…',
+    saved: 'Saved.',
+    conflict: 'The note changed elsewhere. Reload to see the current version.',
+    reload: 'Reload',
+    generate: 'Generate note',
+    generating: 'Generating note…',
+    generateHint: 'A completed transcript is required first.',
+    noteLanguage: 'Note language',
   },
   player: {
     title: 'Recording playback',

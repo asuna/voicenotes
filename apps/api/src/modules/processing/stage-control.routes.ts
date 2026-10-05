@@ -20,9 +20,6 @@ export function registerStageControlRoutes(app: FastifyInstance, deps: AppDeps):
     async (request) => {
       const parsed = parseBody(request.params, StageParamsSchema);
       const voiceSessionId = await assertOwnedSession(deps, parsed.id, request.workspaceContext!.workspaceId);
-      if (parsed.stage !== 'transcription') {
-        throw new AppError(ErrorCode.ValidationError, 'Unknown stage for retry.');
-      }
       return retryStage(deps, voiceSessionId, request.workspaceContext!.workspaceId, parsed.stage as StageKind);
     },
   );
@@ -33,9 +30,6 @@ export function registerStageControlRoutes(app: FastifyInstance, deps: AppDeps):
     async (request) => {
       const parsed = parseBody(request.params, StageParamsSchema);
       const voiceSessionId = await assertOwnedSession(deps, parsed.id, request.workspaceContext!.workspaceId);
-      if (parsed.stage !== 'transcription') {
-        throw new AppError(ErrorCode.ValidationError, 'Unknown stage for cancel.');
-      }
       return cancelStage(deps, voiceSessionId, request.workspaceContext!.workspaceId, parsed.stage as StageKind);
     },
   );

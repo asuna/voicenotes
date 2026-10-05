@@ -71,7 +71,7 @@ export async function bootStack(): Promise<Stack> {
       const mediaStore = new LocalMediaStore(mediaRoot);
       const processingQueue = createProcessingQueue(backend.redisUrl);
       const processingWorker = createProcessingWorker(
-        { db: backend.db, mediaStore, cipher },
+        { db: backend.db, mediaStore, cipher, processingQueue },
         backend.redisUrl,
       );
       const deps: AppDeps = {

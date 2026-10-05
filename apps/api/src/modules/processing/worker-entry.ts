@@ -6,7 +6,10 @@ import { executeProcessingJob, type StageExecutionDeps } from './processing.serv
  * The worker deploy unit runs this loop; test harnesses boot the same executor
  * so the full-app seam exercises the real queue path.
  */
-export function createProcessingWorker(deps: StageExecutionDeps, redisUrl: string): Worker<ProcessingJobData> {
+export function createProcessingWorker(
+  deps: StageExecutionDeps,
+  redisUrl: string,
+): Worker<ProcessingJobData> {
   return new Worker<ProcessingJobData>(
     'processing',
     async (job) => {
@@ -16,5 +19,5 @@ export function createProcessingWorker(deps: StageExecutionDeps, redisUrl: strin
   );
 }
 
-export { executeProcessingJob } from './processing.service.js';
-export { ensureTranscriptionStage, enqueueTranscriptionStage } from './processing.service.js';
+export { executeProcessingJob, recoverStalledAttempts } from './processing.service.js';
+export { ensureTranscriptionStage, enqueueTranscriptionStage, enqueueSummaryStage } from './processing.service.js';

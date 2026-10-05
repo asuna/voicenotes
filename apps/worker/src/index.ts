@@ -26,8 +26,9 @@ const db = createDb(DATABASE_URL);
 const mediaStore = new LocalMediaStore(process.env.MEDIA_ROOT ?? '/data/media');
 const cipher = createCredentialCipher(process.env.VN_CREDENTIAL_MASTER_KEYS);
 
+const processingQueue = createProcessingQueue(REDIS_URL);
 const processingWorker: Worker = createProcessingWorker(
-  { db, mediaStore, cipher },
+  { db, mediaStore, cipher, processingQueue },
   REDIS_URL,
 );
 
@@ -49,7 +50,6 @@ const housekeeping = setInterval(() => {
 }, HOUSEKEEPING_INTERVAL_MS);
 
 // Stalled-attempt recovery: expired leases return stages to the queue.
-const processingQueue = createProcessingQueue(REDIS_URL);
 const RECOVERY_INTERVAL_MS = 30 * 1000;
 const recovery = setInterval(() => {
   recoverStalledAttempts({ db, mediaStore, cipher, processingQueue }).catch((error: unknown) => {

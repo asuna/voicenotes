@@ -59,7 +59,21 @@ test.describe('upload and first recording', () => {
         credential: 'good-key',
       },
     });
+    console.log('TX SAVE:', await saveResponse.text());
     expect(await saveResponse.text()).toContain('"hasCredential":true');
+    // Summary provider for auto-note.
+    const summarySave = await page.request.put('/api/settings/provider-configs', {
+      headers: { 'x-csrf-token': await currentCsrf(page) },
+      data: {
+        scope: 'instance',
+        capability: 'summary',
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        baseUrl: `${mockBase}/openai/v1`,
+        credential: 'good-key',
+      },
+    });
+    expect(await summarySave.text()).toContain('"hasCredential":true');
 
     // The home page now advertises the provider and offers the upload action.
     await page.goto('/home');
@@ -71,6 +85,7 @@ test.describe('upload and first recording', () => {
 
     await page.getByRole('button', { name: /上传录音|Upload recording/ }).click();
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
+    const sessionUrl = page.url();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('meeting-recording');
     await expect(page.getByText('meeting-recording.wav')).toBeVisible();
 
@@ -81,6 +96,16 @@ test.describe('upload and first recording', () => {
     await expect(page.getByText(/检测语言|Detected language/)).toContainText('en');
     await expect(page.getByTestId('transcript')).toContainText(/Good morning everyone/);
     await expect(page.getByTestId('session-status')).toHaveText(/已完成|Completed/);
+
+    // Auto-note produced a note with provenance; editing saves explicitly.
+    await page.goto(sessionUrl);
+    await expect(page.getByTestId('note')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('note-title-input')).toHaveValue('Meeting Notes');
+    await page.getByTestId('note-title-input').fill('Reviewed Meeting');
+    await page.getByTestId('note-save').click();
+    await expect(page.getByTestId('note-saved')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('note-title-input')).toHaveValue('Reviewed Meeting');
 
     // The sessions list reflects the completed status.
     await page.goto('/sessions');
@@ -114,6 +139,7 @@ test.describe('upload and first recording', () => {
         credential: 'good-key',
       },
     });
+    console.log('TX SAVE:', await saveResponse.text());
     expect(await saveResponse.text()).toContain('"hasCredential":true');
 
     // Abort every part PUT so the transfer cannot finish; the client records

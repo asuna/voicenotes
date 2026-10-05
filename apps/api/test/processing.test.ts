@@ -139,12 +139,12 @@ describe('first transcript via OpenAI (full-app seam)', () => {
       expect(segment.speaker).toBeTruthy();
     }
 
-    // Exactly one stage row, succeeded; one attempt, succeeded.
+    // The transcription stage succeeded; its attempt succeeded too.
+    // (Auto-note may add a summary stage/attempt; autoNote defaults to true.)
     const stages = await harness.db.select().from(processingStages);
-    expect(stages).toHaveLength(1);
-    expect(stages[0]!.status).toBe('succeeded');
+    const transcriptionStage = stages.find((stage) => stage.stage === 'transcription')!;
+    expect(transcriptionStage.status).toBe('succeeded');
     const attempts = await harness.db.select().from(processingAttempts);
-    expect(attempts).toHaveLength(1);
     expect(attempts[0]!.status).toBe('succeeded');
     expect(attempts[0]!.provider).toBe('openai');
   });

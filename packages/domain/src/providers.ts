@@ -50,6 +50,7 @@ export type ProviderValidationOutcome =
       ok: false;
       reason:
         | 'provider_auth_failed'
+        | 'provider_rate_limited'
         | 'provider_unreachable'
         | 'provider_timeout'
         | 'provider_malformed_response'

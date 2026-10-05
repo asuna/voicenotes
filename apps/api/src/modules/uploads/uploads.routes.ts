@@ -15,6 +15,7 @@ import {
   type UploadOptions,
 } from '@voicenotes/domain';
 import {
+  notes,
   processingStages,
   recordings,
   speakers as speakersTable,
@@ -347,6 +348,22 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
       .from(processingStages)
       .where(eq(processingStages.voiceSessionId, session.id));
 
+    const noteRows = await db
+      .select({
+        id: notes.id,
+        title: notes.title,
+        blocks: notes.blocks,
+        markdown: notes.markdown,
+        version: notes.version,
+        generatedFromTranscriptRevision: notes.generatedFromTranscriptRevision,
+        provider: notes.provider,
+        model: notes.model,
+      })
+      .from(notes)
+      .where(eq(notes.voiceSessionId, session.id))
+      .limit(1);
+    const note = noteRows[0] ?? null;
+
     const transcriptRows = await db
       .select()
       .from(transcripts)
@@ -407,6 +424,18 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
           (stage.providerSnapshot as { provider?: string; model?: string })?.provider ?? null,
         model: (stage.providerSnapshot as { model?: string })?.model ?? null,
       })),
+      note: note
+        ? {
+            id: note.id,
+            title: note.title,
+            blocks: note.blocks as Array<{ type: string; text: string; level?: number }>,
+            markdown: note.markdown,
+            version: note.version,
+            generatedFromTranscriptRevision: note.generatedFromTranscriptRevision,
+            provider: note.provider,
+            model: note.model,
+          }
+        : null,
       transcript,
       recording: {
         id: recording.id,

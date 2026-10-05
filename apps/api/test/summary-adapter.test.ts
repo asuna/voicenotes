@@ -1,0 +1,64 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { startApiHarness, type ApiHarness } from './harness.js';
+import { getSummaryAdapter } from '../src/modules/processing/summary-adapters.js';
+import { ProviderStageError } from '../src/modules/processing/transcription-adapters.js';
+
+let harness: ApiHarness;
+
+beforeAll(async () => {
+  harness = await startApiHarness();
+});
+
+afterAll(async () => {
+  await harness.close();
+});
+
+beforeEach(async () => {
+  await harness.resetData();
+});
+
+describe('OpenAI summary adapter contract', () => {
+  const adapter = getSummaryAdapter('openai')!;
+  const input = (scenario = '', credential = 'good-key') => ({
+    transcriptText: '[spk_0] Good morning everyone.',
+    noteLanguage: null,
+    model: 'gpt-4o-mini',
+    baseUrl: `${harness.mockProviders.baseUrl}${scenario ? `/${scenario}` : ''}/openai/v1`,
+    credential,
+    timeoutMs: 3_000,
+  });
+
+  it('parses the structured note draft from chat completions', async () => {
+    const draft = await adapter.summarize(input());
+    expect(draft.title).toBe('Meeting Notes');
+    expect(draft.blocks[0]).toMatchObject({ type: 'heading', text: 'Overview' });
+    expect(draft.blocks[1]).toMatchObject({ type: 'bullet' });
+  });
+
+  it('maps auth failure, rate limiting, timeout, and malformed shapes to safe codes', async () => {
+    await expect(adapter.summarize(input('', 'bad-key'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_auth_failed',
+    });
+    await expect(adapter.summarize(input('ratelimited'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_rate_limited',
+    });
+    await expect(adapter.summarize(input('slowtx'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_timeout',
+    });
+    await expect(adapter.summarize(input('malformed'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_malformed_response',
+    });
+    await expect(adapter.summarize(input('wrongshape'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_malformed_response',
+    });
+  }, 30_000);
+
+  it('exposes ProviderStageError as the failure boundary', async () => {
+    try {
+      await adapter.summarize(input('', 'bad-key'));
+      expect.unreachable('should have thrown');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ProviderStageError);
+    }
+  });
+});
