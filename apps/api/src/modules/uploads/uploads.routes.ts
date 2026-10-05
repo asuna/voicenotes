@@ -158,8 +158,10 @@ function safeJson(value: string): Record<string, unknown> {
   }
 }
 
+type DbLike = Pick<Db, 'insert' | 'transaction'>;
+
 export async function createVoiceSessionWithRecording(
-  db: Db,
+  db: DbLike,
   input: {
     workspaceId: string;
     userId: string;
@@ -174,7 +176,7 @@ export async function createVoiceSessionWithRecording(
     options: UploadOptions;
   },
 ): Promise<CompletedUpload> {
-  return db.transaction(async (tx) => {
+  return db.transaction(async (tx: DbLike) => {
     const sessionId = newId();
     const recordingId = newId();
     const now = new Date();

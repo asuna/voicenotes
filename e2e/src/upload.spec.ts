@@ -83,4 +83,58 @@ test.describe('upload and first recording', () => {
     await page.goto('/sessions/00000000-0000-7000-8000-000000000000');
     await expect(page.locator('body')).toContainText(/404|not found/i);
   });
+
+  test('network interruption keeps the upload resumable after reload', async ({ page }, testInfo) => {
+    const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+    testInfo.skip(!mockBase, 'mock provider URL not provided');
+
+    await ensureInitialized(page);
+    await page.goto('/login');
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+    await expect(page).toHaveURL(/\/home$/);
+
+    const saveResponse = await page.request.put('/api/settings/provider-configs', {
+      headers: { 'x-csrf-token': await currentCsrf(page) },
+      data: {
+        scope: 'instance',
+        capability: 'transcription',
+        provider: 'openai',
+        model: 'whisper-1',
+        baseUrl: `${mockBase}/openai/v1`,
+        credential: 'good-key',
+      },
+    });
+    expect(await saveResponse.text()).toContain('"hasCredential":true');
+
+    // Abort every part PUT so the transfer cannot finish; the client records
+    // the session in localStorage for the reload-resume path.
+    const abortParts = { on: true };
+    await page.route('**/api/uploads/sessions/*/parts**', async (route) => {
+      if (abortParts.on) {
+        await route.abort('connectionreset');
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto('/home');
+    const wavPath = join(import.meta.dirname, '../fixtures/meeting-recording.wav');
+    await page.getByLabel(/选择文件|Choose file/).setInputFiles(wavPath);
+    await page.getByRole('button', { name: /上传录音|Upload recording/ }).click();
+    // The interrupted transfer surfaces the stable failure message.
+    await expect(page.locator('.error-banner')).toContainText(/上传失败|Upload failed/, { timeout: 15_000 });
+
+    // Reload: the unfinished upload is discovered and can be resumed.
+    abortParts.on = false;
+    await page.reload();
+    await expect(page.getByText(/检测到未完成的上传|unfinished upload can be resumed/)).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByLabel(/选择文件|Choose file/).setInputFiles(wavPath);
+    await page.getByRole('button', { name: /继续上传|Resume upload/ }).click();
+    await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('meeting-recording');
+  });
 });

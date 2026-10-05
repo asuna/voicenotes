@@ -9,6 +9,8 @@ import * as schema from './schema.js';
 export type Db = PostgresJsDatabase<typeof schema>;
 export * from './schema.js';
 export * from './sessions.js';
+export * from './upload-lifecycle.js';
+export { LocalMediaStore } from './local-media-store.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 

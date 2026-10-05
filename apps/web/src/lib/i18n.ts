@@ -57,6 +57,14 @@ interface Dict {
     uploading: string;
     uploadError: string;
     gotoSessions: string;
+    progress: string;
+    pause: string;
+    resume: string;
+    cancelUpload: string;
+    cancelled: string;
+    resumableFound: string;
+    resumeUpload: string;
+    discardUpload: string;
   };
   sessions: {
     title: string;
@@ -154,6 +162,14 @@ const zh: Dict = {
     uploading: '正在上传…',
     uploadError: '上传失败，请重试。',
     gotoSessions: '查看语音会话',
+    progress: '已上传',
+    pause: '暂停',
+    resume: '继续',
+    cancelUpload: '取消上传',
+    cancelled: '已取消。',
+    resumableFound: '检测到未完成的上传，可以继续。',
+    resumeUpload: '继续上传',
+    discardUpload: '放弃',
   },
   sessions: {
     title: '语音会话',
@@ -267,6 +283,14 @@ const en: Dict = {
     uploading: 'Uploading…',
     uploadError: 'Upload failed. Please try again.',
     gotoSessions: 'View voice sessions',
+    progress: 'Uploaded',
+    pause: 'Pause',
+    resume: 'Resume',
+    cancelUpload: 'Cancel upload',
+    cancelled: 'Cancelled.',
+    resumableFound: 'An unfinished upload can be resumed.',
+    resumeUpload: 'Resume upload',
+    discardUpload: 'Discard',
   },
   sessions: {
     title: 'Voice Sessions',

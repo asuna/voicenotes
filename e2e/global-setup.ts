@@ -58,6 +58,7 @@ export async function bootStack(): Promise<Stack> {
         VN_COOKIE_SECURE: 'false',
         VN_TRUST_PROXY: 'false',
         NODE_ENV: 'test',
+        VN_UPLOAD_CHUNK_BYTES: String(16 * 1024),
       });
       const redis = createRedis(backend.redisUrl);
       const e2eKey = Buffer.from('e2e-e2e-e2e-e2e-e2e-e2e-e2e-e2e!', 'utf8').toString('base64');
@@ -113,7 +114,7 @@ export async function bootStack(): Promise<Stack> {
       const resetData = async () => {
         await backend.db.execute(sql`truncate table
           auth_sessions, auth_identities, workspace_memberships, workspaces, users, instance_settings,
-          provider_configs
+          provider_configs, recordings, voice_sessions, upload_sessions
           cascade`);
         await redis.flushdb();
       };

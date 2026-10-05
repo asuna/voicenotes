@@ -2,7 +2,12 @@ import { createServer } from 'node:http';
 import { sql } from 'drizzle-orm';
 import { Worker } from 'bullmq';
 import { Redis } from 'ioredis';
-import { createDb, pruneExpiredSessions } from '@voicenotes/db';
+import {
+  createDb,
+  LocalMediaStore,
+  pruneExpiredSessions,
+  pruneExpiredUploadSessions,
+} from '@voicenotes/db';
 import { QUEUES, type ProcessingJobData } from '@voicenotes/queue';
 
 const REDIS_URL = process.env.REDIS_URL;
@@ -15,6 +20,7 @@ if (!REDIS_URL || !DATABASE_URL) {
 
 const connection = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 const db = createDb(DATABASE_URL);
+const mediaStore = new LocalMediaStore(process.env.MEDIA_ROOT ?? '/data/media');
 
 let healthy = false;
 
@@ -41,6 +47,9 @@ const HOUSEKEEPING_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const housekeeping = setInterval(() => {
   pruneExpiredSessions(db).catch((error) => {
     console.error(JSON.stringify({ event: 'housekeeping_failed', error: String(error) }));
+  });
+  pruneExpiredUploadSessions(db, mediaStore).catch((error: unknown) => {
+    console.error(JSON.stringify({ event: 'upload_housekeeping_failed', error: String(error) }));
   });
 }, HOUSEKEEPING_INTERVAL_MS);
 

@@ -1,5 +1,6 @@
 import { relations, sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -195,6 +196,41 @@ export const recordings = pgTable(
   (table) => [
     uniqueIndex('recordings_voice_session_key').on(table.voiceSessionId),
     index('recordings_workspace_idx').on(table.workspaceId),
+  ],
+);
+
+export const uploadSessionStatusEnum = pgEnum('upload_session_status', [
+  'open',
+  'completed',
+  'cancelled',
+  'expired',
+]);
+
+export const uploadSessions = pgTable(
+  'upload_sessions',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    storageKey: text('storage_key').notNull(),
+    originalFilename: text('original_filename').notNull(),
+    declaredSizeBytes: bigint('declared_size_bytes', { mode: 'number' }),
+    status: uploadSessionStatusEnum('status').notNull().default('open'),
+    chunkSize: integer('chunk_size').notNull(),
+    checksumSha256: text('checksum_sha256'),
+    options: jsonb('options').notNull().default({}),
+    completedVoiceSessionId: uuid('completed_voice_session_id'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('upload_sessions_workspace_idx').on(table.workspaceId, table.createdAt),
+    index('upload_sessions_expiry_idx').on(table.status, table.expiresAt),
   ],
 );
 

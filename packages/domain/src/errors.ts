@@ -18,6 +18,10 @@ export const ErrorCode = {
   MediaCorrupt: 'media_corrupt',
   MediaTooLarge: 'media_too_large',
   MediaTooLong: 'media_too_long',
+  MediaSizeMismatch: 'media_size_mismatch',
+  ChecksumMismatch: 'checksum_mismatch',
+  UploadSessionNotOpen: 'upload_session_not_open',
+  UploadSessionExpired: 'upload_session_expired',
   InternalError: 'internal_error',
 } as const;
 
@@ -39,6 +43,10 @@ const statusByCode: Record<ErrorCodeValue, number> = {
   media_corrupt: 400,
   media_too_large: 400,
   media_too_long: 400,
+  media_size_mismatch: 400,
+  checksum_mismatch: 400,
+  upload_session_not_open: 409,
+  upload_session_expired: 410,
   internal_error: 500,
 };
 

@@ -21,6 +21,7 @@ export const envSchema = z.object({
   /** Upload limits (System-Administrator-adjustable via env in the MVP). */
   VN_MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).default(2 * 1024 * 1024 * 1024),
   VN_MAX_MEDIA_DURATION_MS: z.coerce.number().int().min(1000).default(6 * 60 * 60 * 1000),
+  VN_UPLOAD_CHUNK_BYTES: z.coerce.number().int().min(1024).default(8 * 1024 * 1024),
 });
 
 export type Env = z.infer<typeof envSchema>;

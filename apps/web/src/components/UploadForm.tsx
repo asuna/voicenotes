@@ -1,12 +1,51 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 
 const ACCEPT = '.mp3,.m4a,.wav,.ogg,.flac,.mp4,.mov,.webm';
+const ACTIVE_SESSION_KEY = 'vn_active_upload';
 
+interface ActiveUpload {
+  sessionId: string;
+  filename: string;
+  size: number;
+  options: Record<string, unknown>;
+}
+
+function readActiveUpload(): ActiveUpload | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_SESSION_KEY);
+    return raw ? (JSON.parse(raw) as ActiveUpload) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeActiveUpload(active: ActiveUpload | null): void {
+  try {
+    if (active) localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(active));
+    else localStorage.removeItem(ACTIVE_SESSION_KEY);
+  } catch {
+    // storage unavailable: resume-after-reload degrades gracefully
+  }
+}
+
+async function csrfHeader(): Promise<Record<string, string>> {
+  const csrf = document.cookie
+    .split('; ')
+    .find((row) => row.startsWith('vn_csrf='))
+    ?.split('=')[1];
+  return csrf ? { 'x-csrf-token': decodeURIComponent(csrf) } : {};
+}
+
+/**
+ * Resumable uploader: persists an upload session server-side, sends fixed-size
+ * parts, survives page reloads (resume from server-reported progress), and
+ * supports pause/cancel without losing confirmed bytes.
+ */
 export function UploadForm({
   dict,
   effectiveTranscription,
@@ -17,63 +56,206 @@ export function UploadForm({
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const [fileMeta, setFileMeta] = useState<{ name: string; size: number } | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<{ received: number; total: number } | null>(null);
+  const [paused, setPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [resumable, setResumable] = useState<ActiveUpload | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pauseRef = useRef(false);
+  const configured = effectiveTranscription !== null;
 
-  function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    setFileMeta(file ? { name: file.name, size: file.size } : null);
+  useEffect(() => {
+    const active = readActiveUpload();
+    if (!active) return;
+    // Verify the stored session is still open before offering resume.
+    void apiFetch(`/api/uploads/sessions/${active.sessionId}`)
+      .then(async (response) => {
+        if (!response?.ok) {
+          writeActiveUpload(null);
+          return;
+        }
+        const body = (await response.json()) as { status: string };
+        if (body.status === 'open') setResumable(active);
+        else writeActiveUpload(null);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const uploadChunks = useCallback(
+    async (file: File, sessionId: string, chunkSize: number, options: Record<string, unknown>) => {
+      pauseRef.current = false;
+      let offset = 0;
+      for (;;) {
+        if (pauseRef.current) return 'paused' as const;
+        const end = Math.min(offset + chunkSize, file.size);
+        const part = file.slice(offset, end);
+        let lastError: unknown = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const response = await fetch(`/api/uploads/sessions/${sessionId}/parts?offset=${offset}`, {
+              method: 'PUT',
+              headers: {
+                'content-type': 'application/octet-stream',
+                ...(await csrfHeader()),
+              },
+              body: part,
+            });
+            if (response.ok) {
+              const body = (await response.json()) as { storedBytes: number; duplicate: boolean };
+              offset = body.duplicate ? offset + part.size : body.storedBytes;
+              lastError = null;
+              break;
+            }
+            if (response.status === 409 || response.status === 410) {
+              // Session went away; restart the whole transfer from progress.
+              const progressResponse = await apiFetch(`/api/uploads/sessions/${sessionId}`);
+              const progressBody = progressResponse?.ok
+                ? ((await progressResponse.json()) as { receivedBytes: number | null })
+                : null;
+              offset = progressBody?.receivedBytes ?? 0;
+              lastError = null;
+              break;
+            }
+            lastError = new Error(`part failed: ${response.status}`);
+          } catch (networkError) {
+            lastError = networkError;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+        }
+        if (lastError !== null) throw lastError;
+        setProgress({ received: offset, total: file.size });
+        if (offset >= file.size) break;
+      }
+
+      const complete = await fetch(`/api/uploads/sessions/${sessionId}/complete`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(await csrfHeader()) },
+        body: JSON.stringify({ options }),
+      });
+      if (!complete.ok) {
+        const errorBody = (await complete.json().catch(() => null)) as
+          | { error?: { code?: string } }
+          | null;
+        throw new Error(errorBody?.error?.code ?? 'complete_failed');
+      }
+      writeActiveUpload(null);
+      return (await complete.json()) as { voiceSessionId: string };
+    },
+    [],
+  );
+
+  function collectOptions(form: HTMLFormElement): Record<string, unknown> {
+    const data = new FormData(form);
+    return {
+      transcriptLanguage: data.get('transcriptLanguage'),
+      speakerMode: data.get('speakerMode'),
+      expectedSpeakers: data.get('expectedSpeakers') ? Number(data.get('expectedSpeakers')) : null,
+      noteLanguage: data.get('noteLanguage') || null,
+      autoNote: data.get('autoNote') === 'on',
+    };
   }
 
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function startUpload(file: File, options: Record<string, unknown>, existingSessionId?: string) {
+    setBusy(true);
     setError(null);
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const file = fileInput.current?.files?.[0];
-    if (!file) return;
-
-    const payload = new FormData();
-    payload.append('file', file);
-    payload.append(
-      'options',
-      JSON.stringify({
-        transcriptLanguage: data.get('transcriptLanguage'),
-        speakerMode: data.get('speakerMode'),
-        expectedSpeakers: data.get('expectedSpeakers') ? Number(data.get('expectedSpeakers')) : null,
-        noteLanguage: data.get('noteLanguage') || null,
-        autoNote: data.get('autoNote') === 'on',
-      }),
-    );
-
-    setUploading(true);
     try {
-      const csrf = document.cookie
-        .split('; ')
-        .find((row) => row.startsWith('vn_csrf='))
-        ?.split('=')[1];
-      const response = await fetch('/api/uploads', {
-        method: 'POST',
-        headers: csrf ? { 'x-csrf-token': decodeURIComponent(csrf) } : undefined,
-        body: payload,
-      });
-      if (response.ok) {
-        const body = (await response.json()) as { voiceSessionId: string };
-        router.push(`/sessions/${body.voiceSessionId}`);
-        return;
+      let sessionId = existingSessionId;
+      let chunkSize = 8 * 1024 * 1024;
+      if (!sessionId) {
+        const created = await apiFetch('/api/uploads/sessions', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ filename: file.name, sizeBytes: file.size, options }),
+        });
+        if (!created?.ok) {
+          const errorBody = (await created?.json().catch(() => null)) as
+            | { error?: { code?: string } }
+            | null;
+          throw new Error(errorBody?.error?.code ?? 'session_failed');
+        }
+        const body = (await created.json()) as { id: string; chunkSize: number };
+        sessionId = body.id;
+        chunkSize = body.chunkSize;
+      } else {
+        const progressResponse = await apiFetch(`/api/uploads/sessions/${sessionId}`);
+        const progressBody = progressResponse?.ok
+          ? ((await progressResponse.json()) as { chunkSize: number; receivedBytes: number | null })
+          : null;
+        if (!progressBody) throw new Error('session_lost');
+        chunkSize = progressBody.chunkSize;
       }
-      const errorBody = (await response.json().catch(() => null)) as
-        | { error?: { code?: string } }
-        | null;
-      setError(errorBody?.error?.code === 'media_unsupported' ? dict.home.uploadHint : dict.home.uploadError);
-    } catch {
+
+      writeActiveUpload({ sessionId, filename: file.name, size: file.size, options });
+      const result = await uploadChunks(file, sessionId, chunkSize, options);
+      if (result === 'paused') return;
+      setProgress(null);
+      router.push(`/sessions/${(result as { voiceSessionId: string }).voiceSessionId}`);
+    } catch (uploadError) {
+      const code = uploadError instanceof Error ? uploadError.message : 'error';
+      if (code === 'paused') return;
       setError(dict.home.uploadError);
+      setProgress(null);
     } finally {
-      setUploading(false);
+      setBusy(false);
+      pauseRef.current = false;
     }
   }
 
-  const configured = effectiveTranscription !== null;
+  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const file = fileInput.current?.files?.[0];
+    if (!file) return;
+    void startUpload(file, collectOptions(event.currentTarget));
+  }
+
+  async function onResumeBanner() {
+    if (!resumable) return;
+    const file = fileInput.current?.files?.[0];
+    if (!file || file.name !== resumable.filename || file.size !== resumable.size) {
+      setError(dict.home.resumableFound);
+      return;
+    }
+    await startUpload(file, resumable.options, resumable.sessionId);
+  }
+
+  async function onDiscard() {
+    if (!resumable) return;
+    await apiFetch(`/api/uploads/sessions/${resumable.sessionId}/cancel`, { method: 'POST' });
+    writeActiveUpload(null);
+    setResumable(null);
+    setNotice(dict.home.cancelled);
+  }
+
+  function onCancel() {
+    pauseRef.current = true;
+    setPaused(true);
+    void apiFetch(
+      `/api/uploads/sessions/${readActiveUpload()?.sessionId ?? ''}/cancel`,
+      { method: 'POST' },
+    ).then(() => {
+      writeActiveUpload(null);
+      setResumable(null);
+      setProgress(null);
+      setNotice(dict.home.cancelled);
+    });
+  }
+
+  function onPauseToggle() {
+    if (paused && progress) {
+      // Resume from the last confirmed byte via a fresh progress query.
+      setPaused(false);
+      const file = fileInput.current?.files?.[0];
+      const active = readActiveUpload();
+      if (file && active) void startUpload(file, active.options, active.sessionId);
+      return;
+    }
+    pauseRef.current = true;
+    setPaused(true);
+  }
+
+  const percent =
+    progress && progress.total > 0 ? Math.round((progress.received / progress.total) * 100) : 0;
 
   return (
     <form onSubmit={onSubmit} aria-labelledby="upload-cta-title" className="upload-form">
@@ -94,6 +276,18 @@ export function UploadForm({
         </div>
       )}
 
+      {resumable ? (
+        <div className="resumable-banner" role="status">
+          <span>{dict.home.resumableFound}</span>
+          <button type="button" className="btn" onClick={() => void onResumeBanner()}>
+            {dict.home.resumeUpload}
+          </button>
+          <button type="button" className="btn" onClick={() => void onDiscard()}>
+            {dict.home.discardUpload}
+          </button>
+        </div>
+      ) : null}
+
       <div className="field">
         <label htmlFor="upload-file">{dict.home.fileLabel}</label>
         <input
@@ -102,8 +296,11 @@ export function UploadForm({
           type="file"
           accept={ACCEPT}
           required
-          disabled={!configured || uploading}
-          onChange={onFileChange}
+          disabled={!configured || busy}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            setFileMeta(file ? { name: file.name, size: file.size } : null);
+          }}
         />
         <p className="field-hint">{dict.home.fileHint}</p>
         {fileMeta ? (
@@ -113,9 +310,34 @@ export function UploadForm({
         ) : null}
       </div>
 
+      {progress ? (
+        <div
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          data-testid="upload-progress"
+          style={{ margin: '0.75rem 0' }}
+        >
+          <div
+            style={{
+              height: '0.5rem',
+              borderRadius: 999,
+              background: 'var(--surface-muted)',
+              overflow: 'hidden',
+            }}
+          >
+            <div style={{ width: `${percent}%`, height: '100%', background: 'var(--accent)' }} />
+          </div>
+          <p className="field-hint">
+            {dict.home.progress} {percent}%
+          </p>
+        </div>
+      ) : null}
+
       <fieldset
         style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.75rem 1rem' }}
-        disabled={!configured || uploading}
+        disabled={!configured || busy}
       >
         <legend>{dict.home.optionsTitle}</legend>
         <div className="field">
@@ -169,15 +391,32 @@ export function UploadForm({
           {error}
         </p>
       ) : null}
+      {notice ? (
+        <p className="field-hint" role="status" style={{ marginTop: '0.5rem' }}>
+          {notice}
+        </p>
+      ) : null}
 
-      <button
-        type="submit"
-        className="btn btn-primary btn-busy"
-        disabled={!configured || uploading}
-        style={{ marginTop: '1rem' }}
-      >
-        {uploading ? dict.home.uploading : dict.home.uploadCta}
-      </button>
+      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '1rem' }}>
+        {progress === null ? (
+          <button
+            type="submit"
+            className="btn btn-primary btn-busy"
+            disabled={!configured || busy}
+          >
+            {busy ? dict.home.uploading : dict.home.uploadCta}
+          </button>
+        ) : (
+          <>
+            <button type="button" className="btn" onClick={onPauseToggle}>
+              {paused ? dict.home.resume : dict.home.pause}
+            </button>
+            <button type="button" className="btn" onClick={onCancel}>
+              {dict.home.cancelUpload}
+            </button>
+          </>
+        )}
+      </div>
     </form>
   );
 }

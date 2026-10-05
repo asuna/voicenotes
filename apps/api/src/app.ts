@@ -18,6 +18,7 @@ import { registerInstanceRoutes } from './modules/instance/instance.routes.js';
 import { registerHealthRoutes } from './modules/health/health.routes.js';
 import { registerProviderConfigRoutes } from './modules/providers/provider.routes.js';
 import { registerSessionRoutes, registerUploadRoutes } from './modules/uploads/uploads.routes.js';
+import { registerUploadSessionRoutes } from './modules/uploads/upload-sessions.routes.js';
 import { resolveSession } from './modules/instance/instance.service.js';
 import type { AppDeps } from './app-deps.js';
 
@@ -47,6 +48,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       files: 1,
     },
   });
+  // Raw binary upload parts.
+  app.addContentTypeParser(
+    'application/octet-stream',
+    { parseAs: 'buffer' },
+    (_request, body, done) => {
+      done(null, body as Buffer);
+    },
+  );
 
   app.decorateRequest('currentUser', null);
   app.decorateRequest('workspaceContext', null);
@@ -155,6 +164,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerInstanceRoutes(app, deps);
   registerProviderConfigRoutes(app, deps);
   registerUploadRoutes(app, deps);
+  registerUploadSessionRoutes(app, deps);
   registerSessionRoutes(app, deps);
 
   return app;

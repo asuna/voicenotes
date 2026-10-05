@@ -93,7 +93,7 @@ export function startApiHarness(): Promise<ApiHarness> {
         resetData: async () => {
           await backend.db.execute(sql`truncate table
             auth_sessions, auth_identities, workspace_memberships, workspaces, users, instance_settings,
-            provider_configs, recordings, voice_sessions
+            provider_configs, recordings, voice_sessions, upload_sessions
             cascade`);
           await redis.flushdb();
         },

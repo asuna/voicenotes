@@ -163,6 +163,15 @@ export function deriveSessionStatus(
   return 'uploaded';
 }
 
+/** Upload session lifecycle. Completion is idempotent and one-shot. */
+export const UPLOAD_SESSION_STATUSES = ['open', 'completed', 'cancelled', 'expired'] as const;
+export type UploadSessionStatus = (typeof UPLOAD_SESSION_STATUSES)[number];
+
+/** Default part size for resumable uploads (admin-adjustable via env). */
+export const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024;
+/** Open upload sessions expire after this long without completion. */
+export const UPLOAD_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+
 /** Stable media error codes surfaced to clients. */
 export const MEDIA_ERROR_CODES = [
   'media_unsupported',

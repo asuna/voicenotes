@@ -25,8 +25,11 @@ export interface MediaStat {
  * adapter implements the same contract without changing callers.
  */
 export interface MediaStore {
-  /** Appends bytes at an exact offset. Re-delivery of an identical part is a no-op. */
-  appendPart(key: string, data: Buffer, expectedOffset: number): Promise<void>;
+  /**
+   * Appends bytes at an exact offset. Re-delivery of an identical part is a
+   * no-op reported as 'duplicate'; conflicting bytes are rejected.
+   */
+  appendPart(key: string, data: Buffer, expectedOffset: number): Promise<'appended' | 'duplicate'>;
   /** Completion is atomic: from here on the object is addressable as a whole. */
   finalize(key: string, expectedSize?: number): Promise<MediaStat>;
   stat(key: string): Promise<MediaStat | null>;
