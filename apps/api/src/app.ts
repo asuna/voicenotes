@@ -15,6 +15,7 @@ import { isInstanceInitialized } from './modules/instance/instance.service.js';
 import { getUserWorkspaceContext } from './lib/workspace-context.js';
 import { registerInstanceRoutes } from './modules/instance/instance.routes.js';
 import { registerHealthRoutes } from './modules/health/health.routes.js';
+import { registerProviderConfigRoutes } from './modules/providers/provider.routes.js';
 import { resolveSession } from './modules/instance/instance.service.js';
 import type { AppDeps } from './app-deps.js';
 
@@ -133,6 +134,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   registerHealthRoutes(app, deps);
   registerInstanceRoutes(app, deps);
+  registerProviderConfigRoutes(app, deps);
 
   return app;
 }

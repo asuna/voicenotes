@@ -8,6 +8,13 @@
       "when": 1791220986435,
       "tag": "0000_lowly_dazzler",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1791225061996,
+      "tag": "0001_clumsy_bucky",
+      "breakpoints": true
     }
   ]
 }

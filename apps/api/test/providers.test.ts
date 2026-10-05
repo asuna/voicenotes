@@ -1,0 +1,214 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { providerConfigs } from '@voicenotes/db';
+import { startApiHarness, type ApiHarness } from './harness.js';
+import { errorOf } from '@voicenotes/testing';
+
+let harness: ApiHarness;
+
+const OWNER = { email: 'owner@example.com', password: 'correct-horse-battery', displayName: 'Owner' };
+
+async function authedClient() {
+  const client = harness.newClient();
+  await client.primeCsrf();
+  const init = await client.post('/api/instance/init', OWNER);
+  if (init.status !== 201) throw new Error('init failed in setup');
+  return { client, workspaceId: ((await init.json()) as { workspace: { id: string } }).workspace.id };
+}
+
+beforeAll(async () => {
+  harness = await startApiHarness();
+});
+
+afterAll(async () => {
+  await harness.close();
+});
+
+beforeEach(async () => {
+  await harness.resetData();
+});
+
+describe('provider configuration (full-app seam)', () => {
+  it('saves a validated transcription config without exposing the credential', async () => {
+    const { client, workspaceId } = await authedClient();
+    const save = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(save.status).toBe(200);
+    const meta = (await save.json()) as { hasCredential: boolean; provider: string; model: string };
+    expect(meta.hasCredential).toBe(true);
+    expect(meta.model).toBe('whisper-1');
+    const bodyText = JSON.stringify(meta);
+    expect(bodyText).not.toContain('good-key');
+
+    // At rest: ciphertext only, no plaintext, in AEAD format.
+    const rows = await harness.db.select().from(providerConfigs);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.credentialCiphertext).toMatch(/^v1\./);
+    expect(rows[0]!.credentialCiphertext).not.toContain('good-key');
+
+    // Effective resolution for the personal workspace picks up the instance default.
+    const effective = await client.get('/api/settings/effective');
+    const effectiveBody = (await effective.json()) as {
+      transcription: { scope: string; provider: string } | null;
+    };
+    expect(effectiveBody.transcription).toMatchObject({ scope: 'instance', provider: 'openai' });
+    void workspaceId;
+  });
+
+  it('rejects an invalid credential at validation and at save time', async () => {
+    const { client } = await authedClient();
+    const bad = {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'wrong-key',
+    };
+    const validated = await client.post('/api/settings/provider-configs/validate', bad);
+    expect(validated.status).toBe(200);
+    expect(await validated.json()).toMatchObject({ ok: false, reason: 'provider_auth_failed' });
+
+    const saved = await client.put('/api/settings/provider-configs', bad);
+    expect(saved.status).toBe(400);
+    const error = await errorOf(saved);
+    expect(error.code).toBe('validation_error');
+    expect(error.details).toMatchObject({ reason: 'provider_auth_failed' });
+    expect(JSON.stringify(error)).not.toContain('wrong-key');
+  });
+
+  it('maps unreachable, timeout, and malformed provider responses to safe errors', async () => {
+    const { client } = await authedClient();
+    const base = { scope: 'instance', capability: 'transcription', provider: 'openai', credential: 'good-key' };
+
+    const unreachable = await client.post('/api/settings/provider-configs/validate', {
+      ...base,
+      model: 'whisper-1',
+      baseUrl: 'http://127.0.0.1:9/openai/v1', // nothing listens here
+    });
+    expect(await unreachable.json()).toMatchObject({ ok: false, reason: 'provider_unreachable' });
+
+    const slow = await client.post('/api/settings/provider-configs/validate', {
+      ...base,
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/slow/openai/v1`,
+    });
+    expect(await slow.json()).toMatchObject({ ok: false, reason: 'provider_timeout' });
+
+    const malformed = await client.post('/api/settings/provider-configs/validate', {
+      ...base,
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/malformed/openai/v1`,
+    });
+    expect(await malformed.json()).toMatchObject({ ok: false, reason: 'provider_malformed_response' });
+
+    const wrongShape = await client.post('/api/settings/provider-configs/validate', {
+      ...base,
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/wrongshape/openai/v1`,
+    });
+    expect(await wrongShape.json()).toMatchObject({ ok: false, reason: 'provider_malformed_response' });
+  }, 30_000);
+
+  it('validates provider/capability compatibility', async () => {
+    const { client } = await authedClient();
+    const mismatch = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      provider: 'elevenlabs',
+      model: 'scribe-1',
+    });
+    expect(mismatch.status).toBe(400);
+    expect((await errorOf(mismatch)).code).toBe('validation_error');
+  });
+
+  it('saves summary configs and resolves workspace overrides over instance defaults', async () => {
+    const { client, workspaceId } = await authedClient();
+    const saveInstance = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(saveInstance.status).toBe(200);
+
+    // Workspace override (owner is the workspace admin in the MVP).
+    const saveWorkspace = await client.put('/api/settings/provider-configs', {
+      scope: 'workspace',
+      capability: 'summary',
+      provider: 'openai-compatible',
+      model: 'local-model',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(saveWorkspace.status).toBe(200);
+
+    const effective = await client.get('/api/settings/effective');
+    const body = (await effective.json()) as {
+      transcription: { scope: string } | null;
+      summary: { scope: string; provider: string; model: string } | null;
+    };
+    expect(body.summary).toMatchObject({ scope: 'workspace', provider: 'openai-compatible', model: 'local-model' });
+    expect(body.transcription).toBeNull();
+    void workspaceId;
+  });
+
+  it('requires the saved credential to be replaceable or clearable but never readable', async () => {
+    const { client } = await authedClient();
+    const save = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    if (save.status !== 200) console.log('SAVE FAIL BODY:', JSON.stringify(await save.json()));
+
+    // Re-saving without a credential keeps the stored one.
+    const keep = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+    });
+    if (keep.status !== 200) console.log('KEEP FAIL BODY:', JSON.stringify(await keep.json()));
+    expect(keep.status).toBe(200);
+    expect(((await keep.json()) as { hasCredential: boolean }).hasCredential).toBe(true);
+
+    // Clearing with an empty credential removes it.
+    const cleared = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: '',
+    });
+    expect(cleared.status).toBe(200);
+    expect(((await cleared.json()) as { hasCredential: boolean }).hasCredential).toBe(false);
+  });
+
+  it('deletes a configuration', async () => {
+    const { client } = await authedClient();
+    await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    const removed = await client.delete('/api/settings/provider-configs?scope=instance&capability=transcription');
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toMatchObject({ deleted: true });
+  });
+});

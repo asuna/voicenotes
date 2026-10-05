@@ -1,7 +1,13 @@
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary } from '@/lib/prefs';
+import { ProviderSettings, type ProviderConfigMetaDto } from '@/components/ProviderSettings';
 
 export const metadata = { title: 'Settings' };
+
+interface SettingsPayload {
+  transcription: ProviderConfigMetaDto | null;
+  summary: ProviderConfigMetaDto | null;
+}
 
 interface SessionPayload {
   user: { email: string; displayName: string; locale: string; isSystemAdmin: boolean };
@@ -10,8 +16,14 @@ interface SessionPayload {
 
 export default async function SettingsPage() {
   const dict = await getDictionary();
-  const meResponse = await apiFetch('/api/auth/me');
+  const [meResponse, configsResponse] = await Promise.all([
+    apiFetch('/api/auth/me'),
+    apiFetch('/api/settings/provider-configs?scope=instance'),
+  ]);
   const session = meResponse?.ok ? ((await meResponse.json()) as SessionPayload) : null;
+  const configs: SettingsPayload = configsResponse?.ok
+    ? ((await configsResponse.json()) as SettingsPayload)
+    : { transcription: null, summary: null };
 
   return (
     <>
@@ -29,8 +41,7 @@ export default async function SettingsPage() {
           </dd>
         </dl>
       ) : null}
-      <h2 className="section-title">{dict.settings.appearance}</h2>
-      <p className="empty-state">{dict.theme.label}: header controls</p>
+      <ProviderSettings dict={dict} initial={configs} />
     </>
   );
 }

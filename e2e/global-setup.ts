@@ -5,12 +5,14 @@ import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import {
   buildApp,
+  createCredentialCipher,
   createPasswordHasher,
   createRedis,
   closeRedis,
   loadEnv,
   type AppDeps,
 } from '@voicenotes/api';
+import { startMockProviderServer } from '@voicenotes/testing';
 import { startBackendContainers } from '@voicenotes/testing';
 
 interface Stack {
@@ -57,7 +59,10 @@ export async function bootStack(): Promise<Stack> {
         NODE_ENV: 'test',
       });
       const redis = createRedis(backend.redisUrl);
-      const deps: AppDeps = { env, db: backend.db, redis, hasher: createPasswordHasher() };
+      const e2eKey = Buffer.from('e2e-e2e-e2e-e2e-e2e-e2e-e2e-e2e!', 'utf8').toString('base64');
+      const cipher = createCredentialCipher(`1:${e2eKey}`);
+      const mockProviders = await startMockProviderServer();
+      const deps: AppDeps = { env, db: backend.db, redis, hasher: createPasswordHasher(), cipher };
       const app = await buildApp(deps);
       await app.listen({ port: 0, host: '127.0.0.1' });
       const apiAddress = app.server.address();
@@ -98,7 +103,8 @@ export async function bootStack(): Promise<Stack> {
 
       const resetData = async () => {
         await backend.db.execute(sql`truncate table
-          auth_sessions, auth_identities, workspace_memberships, workspaces, users, instance_settings
+          auth_sessions, auth_identities, workspace_memberships, workspaces, users, instance_settings,
+          provider_configs
           cascade`);
         await redis.flushdb();
       };
@@ -107,6 +113,7 @@ export async function bootStack(): Promise<Stack> {
         web.kill('SIGTERM');
         await app.close().catch(() => undefined);
         await closeRedis(redis).catch(() => undefined);
+        await mockProviders.close().catch(() => undefined);
         await rm(mediaRoot, { recursive: true, force: true }).catch(() => undefined);
         await backend.stop().catch(() => undefined);
         stackPromise = null;
@@ -114,6 +121,7 @@ export async function bootStack(): Promise<Stack> {
 
       // Diagnostics for CI failures.
       await writeFile(join(tmpdir(), 'vn-e2e-urls.json'), JSON.stringify({ apiBaseUrl, webBaseUrl }));
+      process.env.VN_E2E_MOCK_PROVIDERS_URL = mockProviders.baseUrl;
       return { apiBaseUrl, webBaseUrl, resetData, teardown };
     })();
   }

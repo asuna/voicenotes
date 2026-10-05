@@ -1,5 +1,6 @@
 import type { Db } from '@voicenotes/db';
 import type { PasswordHasher } from '@voicenotes/domain';
+import type { CredentialCipher } from './lib/credential-crypto.js';
 import type { Env } from './env.js';
 import type { RedisClient } from './redis.js';
 
@@ -9,4 +10,5 @@ export interface AppDeps {
   db: Db;
   redis: RedisClient;
   hasher: PasswordHasher;
+  cipher: CredentialCipher;
 }

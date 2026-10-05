@@ -40,6 +40,27 @@ interface Dict {
   sessions: { title: string; empty: string };
   todos: { title: string; empty: string };
   settings: { title: string; account: string; appearance: string; admin: string; workspace: string };
+  providers: {
+    title: string;
+    description: string;
+    transcription: string;
+    summary: string;
+    provider: string;
+    model: string;
+    baseUrl: string;
+    credential: string;
+    credentialHint: string;
+    validate: string;
+    save: string;
+    clear: string;
+    saving: string;
+    validating: string;
+    savedOk: string;
+    validatedOk: string;
+    clearedOk: string;
+    stored: string;
+    notConfigured: string;
+  };
   logout: string;
 }
 
@@ -91,6 +112,27 @@ const zh: Dict = {
     admin: '系统管理',
     workspace: '工作空间',
   },
+  providers: {
+    title: '处理供应商',
+    description: '分别为转录与纪要选择默认供应商。凭证加密保存，且不会再次显示。',
+    transcription: '转录（Transcription）',
+    summary: '纪要生成（Summary）',
+    provider: '供应商',
+    model: '模型',
+    baseUrl: '服务地址',
+    credential: 'API 密钥',
+    credentialHint: '留空表示保留已保存的密钥；输入空值即清除。',
+    validate: '验证',
+    save: '保存',
+    clear: '清除配置',
+    saving: '保存中…',
+    validating: '验证中…',
+    savedOk: '已保存。',
+    validatedOk: '验证通过。',
+    clearedOk: '已清除。',
+    stored: '已配置',
+    notConfigured: '未配置',
+  },
   logout: '退出登录',
 };
 
@@ -141,6 +183,28 @@ const en: Dict = {
     appearance: 'Appearance',
     admin: 'System administration',
     workspace: 'Workspace',
+  },
+  providers: {
+    title: 'Processing providers',
+    description:
+      'Choose the default provider for transcription and note generation separately. Credentials are encrypted and never shown again.',
+    transcription: 'Transcription',
+    summary: 'Summary',
+    provider: 'Provider',
+    model: 'Model',
+    baseUrl: 'Service URL',
+    credential: 'API key',
+    credentialHint: 'Leave empty to keep the stored key; submit an empty value to clear it.',
+    validate: 'Validate',
+    save: 'Save',
+    clear: 'Clear configuration',
+    saving: 'Saving…',
+    validating: 'Validating…',
+    savedOk: 'Saved.',
+    validatedOk: 'Validation passed.',
+    clearedOk: 'Cleared.',
+    stored: 'Configured',
+    notConfigured: 'Not configured',
   },
   logout: 'Sign out',
 };

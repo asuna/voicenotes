@@ -16,6 +16,8 @@ export const envSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   NODE_ENV: z.string().default('production'),
+  /** Versioned credential master keys: "1:<base64 32B>,2:<base64 32B>". */
+  VN_CREDENTIAL_MASTER_KEYS: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

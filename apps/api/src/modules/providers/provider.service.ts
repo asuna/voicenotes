@@ -1,0 +1,174 @@
+import { and, eq } from 'drizzle-orm';
+import { providerConfigs, type Db } from '@voicenotes/db';
+import {
+  AppError,
+  ErrorCode,
+  newId,
+  providersForCapability,
+  selectEffectiveConfig,
+  type Capability,
+  type ConfigScope,
+  type ProviderConfigInput,
+  type ProviderConfigMeta,
+  type ProviderValidationOutcome,
+} from '@voicenotes/domain';
+import type { CredentialCipher } from '../../lib/credential-crypto.js';
+import { DEFAULT_BASE_URLS, getAdapter, inputToNormalized } from './adapters.js';
+
+export interface ConfigCoordinates {
+  scope: ConfigScope;
+  /** 'instance' or the workspace id. */
+  configKey: string;
+  capability: Capability;
+}
+
+function rowToMeta(row: typeof providerConfigs.$inferSelect): ProviderConfigMeta {
+  return {
+    scope: row.scope,
+    capability: row.capability,
+    provider: row.provider,
+    model: row.model,
+    baseUrl: row.baseUrl,
+    hasCredential: row.credentialCiphertext !== null,
+    options: (row.options ?? {}) as ProviderConfigMeta['options'],
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function assertProviderRegistered(capability: Capability, provider: string): void {
+  if (!providersForCapability(capability).includes(provider)) {
+    throw new AppError(ErrorCode.ValidationError, `Provider is not available for this capability.`, {
+      capability,
+      provider,
+    });
+  }
+}
+
+export function configKeyForScope(scope: ConfigScope, workspaceId: string | null): string {
+  if (scope === 'instance') return 'instance';
+  if (!workspaceId) throw new AppError(ErrorCode.ValidationError, 'workspace scope requires a workspace');
+  return workspaceId;
+}
+
+export async function upsertProviderConfig(
+  db: Db,
+  cipher: CredentialCipher,
+  coords: ConfigCoordinates,
+  input: ProviderConfigInput,
+): Promise<ProviderConfigMeta> {
+  assertProviderRegistered(coords.capability, input.provider);
+
+  const values = {
+    id: newId(),
+    configKey: coords.configKey,
+    scope: coords.scope,
+    capability: coords.capability,
+    provider: input.provider,
+    model: input.model,
+    baseUrl: input.baseUrl ?? null,
+    options: input.options ?? {},
+    credentialCiphertext:
+      input.credential !== undefined ? (input.credential === '' ? null : cipher.encrypt(input.credential)) : null,
+    updatedAt: new Date(),
+  };
+
+  const [row] = await db
+    .insert(providerConfigs)
+    .values(values)
+    .onConflictDoUpdate({
+      target: [providerConfigs.configKey, providerConfigs.capability],
+      set: {
+        provider: values.provider,
+        model: values.model,
+        baseUrl: values.baseUrl,
+        options: values.options,
+        // credential: undefined keeps the stored one; null clears it.
+        ...(input.credential !== undefined ? { credentialCiphertext: values.credentialCiphertext } : {}),
+        updatedAt: values.updatedAt,
+      },
+    })
+    .returning();
+  return rowToMeta(row!);
+}
+
+export async function getProviderConfigMeta(
+  db: Db,
+  configKey: string,
+  capability: Capability,
+): Promise<ProviderConfigMeta | null> {
+  const rows = await db
+    .select()
+    .from(providerConfigs)
+    .where(and(eq(providerConfigs.configKey, configKey), eq(providerConfigs.capability, capability)))
+    .limit(1);
+  const row = rows[0];
+  return row ? rowToMeta(row) : null;
+}
+
+export async function deleteProviderConfig(
+  db: Db,
+  configKey: string,
+  capability: Capability,
+): Promise<boolean> {
+  const deleted = await db
+    .delete(providerConfigs)
+    .where(and(eq(providerConfigs.configKey, configKey), eq(providerConfigs.capability, capability)))
+    .returning({ id: providerConfigs.id });
+  return deleted.length > 0;
+}
+
+/**
+ * Workspace override first, then instance default. The decrypted credential is
+ * attached for adapter use only and must never cross the API boundary.
+ */
+export async function resolveProviderConfig(
+  db: Db,
+  cipher: CredentialCipher,
+  workspaceId: string,
+  capability: Capability,
+): Promise<{ meta: ProviderConfigMeta; credential?: string } | null> {
+  const workspaceConfig = await getProviderConfigMeta(db, workspaceId, capability);
+  const instanceConfig = await getProviderConfigMeta(db, 'instance', capability);
+  const meta = selectEffectiveConfig(workspaceConfig, instanceConfig);
+  if (!meta) return null;
+  const rows = await db
+    .select({ ciphertext: providerConfigs.credentialCiphertext })
+    .from(providerConfigs)
+    .where(and(eq(providerConfigs.configKey, meta.scope === 'workspace' ? workspaceId : 'instance'), eq(providerConfigs.capability, capability)))
+    .limit(1);
+  const ciphertext = rows[0]?.ciphertext ?? null;
+  return { meta, credential: ciphertext ? cipher.decrypt(ciphertext) : undefined };
+}
+
+export async function validateProviderConfig(
+  db: Db,
+  cipher: CredentialCipher,
+  coords: ConfigCoordinates,
+  input: ProviderConfigInput,
+): Promise<ProviderValidationOutcome> {
+  assertProviderRegistered(coords.capability, input.provider);
+  const adapter = getAdapter(input.provider, coords.capability);
+  if (!adapter) {
+    return { ok: false, reason: 'provider_invalid_config', message: 'Provider is not registered.' };
+  }
+
+  let credential = input.credential;
+  if (credential === undefined) {
+    // Fall back to the stored credential so validation works without re-entry.
+    const rows = await db
+      .select({ ciphertext: providerConfigs.credentialCiphertext })
+      .from(providerConfigs)
+      .where(
+        and(
+          eq(providerConfigs.configKey, coords.configKey),
+          eq(providerConfigs.capability, coords.capability),
+        ),
+      )
+      .limit(1);
+    const ciphertext = rows[0]?.ciphertext;
+    credential = ciphertext ? cipher.decrypt(ciphertext) : undefined;
+  }
+
+  const defaults = { baseUrl: DEFAULT_BASE_URLS[input.provider] ?? '' };
+  return adapter.validate(inputToNormalized({ ...input, credential }, defaults));
+}

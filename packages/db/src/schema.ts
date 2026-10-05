@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -110,6 +111,32 @@ export const workspaceMemberships = pgTable(
       .on(table.workspaceId)
       .where(sql`role = 'owner'`),
   ],
+);
+
+export const configScopeEnum = pgEnum('provider_config_scope', ['instance', 'workspace']);
+export const capabilityEnum = pgEnum('provider_capability', ['transcription', 'summary']);
+
+/**
+ * Capability-specific provider configuration. `configKey` is 'instance' for
+ * instance defaults or the workspace id for workspace overrides; credentials
+ * are stored only as AEAD ciphertext.
+ */
+export const providerConfigs = pgTable(
+  'provider_configs',
+  {
+    id: uuid('id').primaryKey(),
+    configKey: text('config_key').notNull(),
+    scope: configScopeEnum('scope').notNull(),
+    capability: capabilityEnum('capability').notNull(),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    baseUrl: text('base_url'),
+    options: jsonb('options').notNull().default({}),
+    credentialCiphertext: text('credential_ciphertext'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('provider_configs_key_capability_key').on(table.configKey, table.capability)],
 );
 
 export const usersRelations = relations(users, ({ many }) => ({

@@ -52,6 +52,7 @@ services:
       # are refused by browsers on plain HTTP except localhost.
       VN_COOKIE_SECURE: ${VN_COOKIE_SECURE:-false}
       VN_TRUST_PROXY: ${VN_TRUST_PROXY:-false}
+      VN_CREDENTIAL_MASTER_KEYS: ${VN_CREDENTIAL_MASTER_KEYS:-}
       PORT: '8080'
     depends_on:
       migrate:
@@ -78,6 +79,7 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-voicenotes}:${POSTGRES_PASSWORD:-voicenotes}@postgres:5432/${POSTGRES_DB:-voicenotes}
       REDIS_URL: redis://redis:6379
+      VN_CREDENTIAL_MASTER_KEYS: ${VN_CREDENTIAL_MASTER_KEYS:-}
       WORKER_PORT: '8082'
     depends_on:
       migrate:
