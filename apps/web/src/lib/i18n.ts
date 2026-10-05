@@ -114,6 +114,12 @@ interface Dict {
     providerUsed: string;
     detectedLanguage: string;
     transcribing: string;
+    retry: string;
+    cancel: string;
+    cancelNote: string;
+    cancelling: string;
+    cancelled: string;
+    effectiveProvider: string;
   };
   logout: string;
 }
@@ -247,6 +253,12 @@ const zh: Dict = {
   },
   processing: {
     stageFailed: '处理失败',
+    retry: '重试此阶段',
+    cancel: '取消处理',
+    cancelNote: '第三方调用可能无法立即停止，且费用可能已经产生。',
+    cancelling: '已请求取消，正在等待外部调用返回。',
+    cancelled: '已取消。',
+    effectiveProvider: '重试将使用',
     providerUsed: '使用的供应商',
     detectedLanguage: '检测语言',
     transcribing: '正在转录，稍后刷新查看结果。',
@@ -384,6 +396,12 @@ const en: Dict = {
   },
   processing: {
     stageFailed: 'Processing failed',
+    retry: 'Retry this stage',
+    cancel: 'Cancel processing',
+    cancelNote: 'Third-party calls may not stop immediately, and costs may already be incurred.',
+    cancelling: 'Cancellation requested — waiting for the external call to return.',
+    cancelled: 'Cancelled.',
+    effectiveProvider: 'Retry will use',
     providerUsed: 'Provider used',
     detectedLanguage: 'Detected language',
     transcribing: 'Transcribing — refresh in a moment to see the result.',

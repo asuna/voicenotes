@@ -36,6 +36,7 @@ export interface ApiHarness extends BackendContainers {
   mediaRoot: string;
   newClient(): ApiClient;
   resetData(): Promise<void>;
+  workspaceId(): Promise<string>;
   close: () => Promise<void>;
 }
 
@@ -111,6 +112,10 @@ export function startApiHarness(): Promise<ApiHarness> {
         baseUrl,
         mediaRoot,
         newClient: () => new ApiClient(baseUrl),
+                workspaceId: async (): Promise<string> => {
+          const rows = await backend.db.execute(sql`select id from workspaces limit 1`);
+          return (rows[0] as { id: string }).id;
+        },
         resetData: async () => {
           await backend.db.execute(sql`truncate table
             auth_sessions, auth_identities, workspace_memberships, workspaces, users, instance_settings,

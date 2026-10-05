@@ -50,6 +50,20 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
     if (url.endsWith('/v1/audio/transcriptions')) {
       if (!authorized) return respond(401, { error: { message: 'bad key' } });
       if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
+      if (url.includes('/slowtx/')) {
+        const successBody = {
+          task: 'transcribe',
+          language: 'en',
+          duration: 4.5,
+          text: 'Good morning everyone. Let us begin the review.',
+          segments: [
+            { id: 0, start: 0, end: 2, text: ' Good morning everyone.', speaker: 'spk_0' },
+            { id: 1, start: 2, end: 4.5, text: " Let's begin the review.", speaker: 'spk_1' },
+          ],
+        };
+        setTimeout(() => respond(200, successBody), 8_000);
+        return;
+      }
       if (url.includes('/slow/')) {
         setTimeout(
           () =>

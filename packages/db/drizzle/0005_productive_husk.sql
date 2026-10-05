@@ -1,0 +1,1 @@
+ALTER TABLE "processing_stages" ADD COLUMN "cancel_requested_at" timestamp with time zone;

@@ -269,6 +269,7 @@ export const processingStages = pgTable(
     lastErrorCode: text('last_error_code'),
     lastErrorSummary: text('last_error_summary'),
     providerSnapshot: jsonb('provider_snapshot').notNull().default({}),
+    cancelRequestedAt: timestamp('cancel_requested_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

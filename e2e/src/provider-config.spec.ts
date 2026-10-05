@@ -35,14 +35,12 @@ test.describe('provider configuration', () => {
     await transcription.getByRole('button', { name: /保存|Save/ }).click();
     await expect(transcription.getByText(/已保存|Saved\./)).toBeVisible();
 
-    // The credential is never shown back; the stored state is announced instead.
-    const keyValue = await transcription
-      .getByLabel(/API 密钥|API key/, { exact: true })
-      .inputValue();
-    expect(keyValue).toBe('');
-    // A fresh navigation reflects the persisted configuration.
+    // The credential is never shown back: after a fresh navigation the stored
+    // configuration is announced and the key field renders empty.
     await page.goto('/settings');
-    await expect(page.getByRole('form', { name: /转录|Transcription/ }).getByText(/已配置|Configured/)).toBeVisible();
+    const freshForm = page.getByRole('form', { name: /转录|Transcription/ });
+    await expect(freshForm.getByText(/已配置|Configured/)).toBeVisible();
+    await expect(freshForm.getByLabel(/API 密钥|API key/, { exact: true })).toHaveValue('');
 
     // The response surface has no plaintext credential (page HTML is the seam).
     const html = await page.content();

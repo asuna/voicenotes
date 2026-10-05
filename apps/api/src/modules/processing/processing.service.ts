@@ -1,8 +1,9 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Queue } from 'bullmq';
 import {
   AppError,
   ErrorCode,
+  newId,
   type ProviderSnapshot,
   type StageKind,
   type StageStatus,
@@ -41,7 +42,7 @@ export async function ensureTranscriptionStage(
     .limit(1);
   if (existing[0]) return existing[0].id;
 
-  const id = crypto.randomUUID();
+  const id = newId();
   await db
     .insert(processingStages)
     .values({
@@ -115,38 +116,76 @@ export async function executeProcessingJob(deps: StageExecutionDeps, job: Proces
   const stage = stageRows[0];
   if (!stage) return;
 
-  // CAS claim: only a pending/failed stage transitions to running here.
+  // CAS claim: only a pending stage transitions to running here. Cancelled or
+  // cancelled-requested stages are never picked up by a stale queue hint.
   const claimed = await db
     .update(processingStages)
-    .set({ status: 'running', updatedAt: new Date() })
+    .set({
+      status: 'running',
+      attemptsCount: sql`${processingStages.attemptsCount} + 1`,
+      updatedAt: new Date(),
+    })
     .where(
       and(
         eq(processingStages.id, stage.id),
-        sql`${processingStages.status} in ('pending','failed')`,
+        sql`${processingStages.status} = 'pending'`,
+        sql`${processingStages.cancelRequestedAt} is null`,
       ),
     )
-    .returning({ id: processingStages.id });
-  if (claimed.length === 0) return; // already running/finished: duplicate delivery
+    .returning({ id: processingStages.id, attemptsCount: processingStages.attemptsCount });
+  if (claimed.length === 0) return; // already running/finished/cancelled: duplicate delivery
 
-  const attemptNumber = stage.attemptsCount + 1;
+  const attemptNumber = claimed[0]!.attemptsCount;
   const now = new Date();
   const idempotencyKey = `${stage.id}:${attemptNumber}`;
   const snapshot = stage.providerSnapshot as ProviderSnapshot;
   debugLog('claimed', { attemptNumber });
 
-  await db.insert(processingAttempts).values({
-    id: crypto.randomUUID(),
-    stageId: stage.id,
-    attemptNumber,
-    idempotencyKey,
-    status: 'running',
-    provider: snapshot.provider ?? 'unknown',
-    model: snapshot.model ?? 'unknown',
-    baseUrl: snapshot.baseUrl ?? null,
-    leaseExpiresAt: new Date(now.getTime() + LEASE_MS),
-    heartbeatAt: now,
-    startedAt: now,
-  });
+  const insertedAttempt = await db
+    .insert(processingAttempts)
+    .values({
+      id: newId(),
+      stageId: stage.id,
+      attemptNumber,
+      idempotencyKey,
+      status: 'running',
+      provider: snapshot.provider ?? 'unknown',
+      model: snapshot.model ?? 'unknown',
+      baseUrl: snapshot.baseUrl ?? null,
+      leaseExpiresAt: new Date(now.getTime() + LEASE_MS),
+      heartbeatAt: now,
+      startedAt: now,
+    })
+    .onConflictDoNothing()
+    .returning({ id: processingAttempts.id });
+  if (insertedAttempt.length === 0) {
+    // Duplicate delivery of an already-attempted key: leave the stage alone.
+    await db
+      .update(processingStages)
+      .set({ status: 'pending', updatedAt: new Date() })
+      .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
+    return;
+  }
+
+  // Cooperative cancellation + lease heartbeat for the duration of the call.
+  const cancelController = new AbortController();
+  const heartbeat = setInterval(() => {
+    void db
+      .update(processingAttempts)
+      .set({ heartbeatAt: new Date(), leaseExpiresAt: new Date(Date.now() + LEASE_MS) })
+      .where(eq(processingAttempts.idempotencyKey, idempotencyKey))
+      .catch(() => undefined);
+    void db
+      .select({ cancelRequestedAt: processingStages.cancelRequestedAt })
+      .from(processingStages)
+      .where(eq(processingStages.id, stage.id))
+      .limit(1)
+      .then((rows) => {
+        if (rows[0]?.cancelRequestedAt) cancelController.abort();
+      })
+      .catch(() => undefined);
+  }, 2_000);
+  const stopHeartbeat = (): void => clearInterval(heartbeat);
 
   const finishAttempt = async (status: 'succeeded' | 'failed', errorCode?: string, errorSummary?: string) => {
     await db
@@ -191,27 +230,65 @@ export async function executeProcessingJob(deps: StageExecutionDeps, job: Proces
       .limit(1);
 
     debugLog('calling_adapter', { provider: resolved.meta.provider, model: resolved.meta.model });
-    const result: TranscriptionResult = await adapter.transcribe({
-      audioPath: mediaStore.localPath(storageKey),
-      model: resolved.meta.model,
-      baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
-      credential: resolved.credential ?? '',
-      language: sessionRows[0]?.transcriptLanguage ?? 'auto',
-      options: resolved.meta.options,
-      timeoutMs: 10 * 60 * 1000,
-    });
+    let result: TranscriptionResult;
+    try {
+      result = await adapter.transcribe({
+        audioPath: mediaStore.localPath(storageKey),
+        model: resolved.meta.model,
+        baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
+        credential: resolved.credential ?? '',
+        language: sessionRows[0]?.transcriptLanguage ?? 'auto',
+        options: resolved.meta.options,
+        timeoutMs: 10 * 60 * 1000,
+        signal: cancelController.signal,
+      });
+    } catch (error) {
+      // A cancel request converts an in-flight call into stage_cancelled.
+      const stageRowsNow = await db
+        .select({ cancelRequestedAt: processingStages.cancelRequestedAt })
+        .from(processingStages)
+        .where(eq(processingStages.id, stage.id))
+        .limit(1);
+      if (stageRowsNow[0]?.cancelRequestedAt) {
+        stopHeartbeat();
+        await finishAttempt('failed', 'stage_cancelled', 'Processing was cancelled.');
+        await db
+          .update(processingStages)
+          .set({ status: 'cancelled', updatedAt: new Date() })
+          .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
+        debugLog('cancelled_midflight');
+        return;
+      }
+      throw error;
+    }
+    stopHeartbeat();
 
     debugLog('adapter_returned', { segments: result.segments.length });
-    // Idempotent success write: if a transcript already exists (duplicate
-    // delivery racing a completed attempt), keep it and just mark success.
+    // Idempotent success write, serialized against cancellation: lock the
+    // stage row and discard the result entirely if a cancel request landed.
+    let discarded = false;
     await db.transaction(async (tx) => {
+      const stageNow = await tx
+        .select()
+        .from(processingStages)
+        .where(eq(processingStages.id, stage.id))
+        .for('update')
+        .limit(1);
+      if (
+        !stageNow[0] ||
+        stageNow[0].status !== 'running' ||
+        stageNow[0].cancelRequestedAt !== null
+      ) {
+        discarded = true;
+        return;
+      }
       const existing = await tx
         .select({ id: transcripts.id })
         .from(transcripts)
         .where(eq(transcripts.voiceSessionId, stage.voiceSessionId))
         .limit(1);
       if (existing.length === 0) {
-        const transcriptId = crypto.randomUUID();
+        const transcriptId = newId();
         await tx.insert(transcripts).values({
           id: transcriptId,
           voiceSessionId: stage.voiceSessionId,
@@ -224,7 +301,7 @@ export async function executeProcessingJob(deps: StageExecutionDeps, job: Proces
         const speakerLabels = [...new Set(result.segments.map((s) => s.speakerLabel ?? 'speaker_1'))];
         const speakerIds = new Map<string, string>();
         for (const [index, label] of speakerLabels.entries()) {
-          const speakerId = crypto.randomUUID();
+          const speakerId = newId();
           speakerIds.set(label, speakerId);
           await tx.insert(speakers).values({
             id: speakerId,
@@ -235,7 +312,7 @@ export async function executeProcessingJob(deps: StageExecutionDeps, job: Proces
         }
 
         const segmentRows = result.segments.map((segment, index) => ({
-          id: crypto.randomUUID(),
+          id: newId(),
           transcriptId,
           speakerId: segment.speakerLabel ? (speakerIds.get(segment.speakerLabel) ?? null) : null,
           seq: index,
@@ -256,6 +333,7 @@ export async function executeProcessingJob(deps: StageExecutionDeps, job: Proces
     await finishAttempt('succeeded');
     debugLog('succeeded');
   } catch (error) {
+    stopHeartbeat();
     debugLog('failed', { code: (error as { stageErrorCode?: string }).stageErrorCode });
     const stageError = error as { stageErrorCode?: string; message?: string };
     const errorCode = stageError.stageErrorCode ?? 'internal_error';
@@ -268,7 +346,6 @@ export async function executeProcessingJob(deps: StageExecutionDeps, job: Proces
         status: 'failed',
         lastErrorCode: errorCode,
         lastErrorSummary: summary,
-        attemptsCount: attemptNumber,
         updatedAt: new Date(),
       })
       .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
@@ -299,4 +376,203 @@ export async function loadStageStatuses(
     return row ? { status: row.status as StageStatus } : null;
   };
   return { transcription: pick('transcription'), summary: pick('summary') };
+}
+
+/**
+ * Recovery sweep: attempts whose lease expired without completion are failed,
+ * their stages return to pending, and a fresh queue hint is emitted. The
+ * original attempt finishing late cannot overwrite the retry (CAS guards).
+ */
+export async function recoverStalledAttempts(
+  deps: StageExecutionDeps & { processingQueue: AppDeps['processingQueue'] },
+  now: Date = new Date(),
+): Promise<number> {
+  const { db } = deps;
+  const stalled = await db
+    .select({
+      id: processingAttempts.id,
+      stageId: processingAttempts.stageId,
+      attemptNumber: processingAttempts.attemptNumber,
+    })
+    .from(processingAttempts)
+    .where(and(eq(processingAttempts.status, 'running'), lt(processingAttempts.leaseExpiresAt, now)))
+    .limit(50);
+
+  let recovered = 0;
+  for (const attempt of stalled) {
+    const marked = await db
+      .update(processingAttempts)
+      .set({
+        status: 'failed',
+        errorCode: 'lease_expired',
+        errorSummary: 'The worker stopped responding; the stage was recovered.',
+        finishedAt: now,
+      })
+      .where(and(eq(processingAttempts.id, attempt.id), eq(processingAttempts.status, 'running')))
+      .returning({ id: processingAttempts.id });
+    if (marked.length === 0) continue;
+
+    const backToPending = await db
+      .update(processingStages)
+      .set({
+        status: 'pending',
+        attemptsCount: sql`greatest(${processingStages.attemptsCount}, ${attempt.attemptNumber})`,
+        updatedAt: now,
+      })
+      .where(and(eq(processingStages.id, attempt.stageId), sql`${processingStages.status} = 'running'`))
+      .returning({ id: processingStages.id });
+    if (backToPending.length > 0) {
+      recovered += 1;
+      const stageRow = (
+        await db
+          .select({ voiceSessionId: processingStages.voiceSessionId })
+          .from(processingStages)
+          .where(eq(processingStages.id, attempt.stageId))
+          .limit(1)
+      )[0];
+      if (stageRow) {
+        await deps.processingQueue.add(
+          'transcription',
+          {
+            idempotencyKey: `${attempt.stageId}:${attempt.attemptNumber + 1}`,
+            stageId: attempt.stageId,
+            voiceSessionId: stageRow.voiceSessionId,
+            stage: 'transcription',
+          },
+          { removeOnComplete: 100, removeOnFail: 100 },
+        );
+      }
+    }
+  }
+  return recovered;
+}
+
+export interface StageControlResult {
+  stage: 'transcription' | 'summary';
+  status: StageStatus;
+  provider: string | null;
+  model: string | null;
+  cancelRequested?: boolean;
+}
+
+/** Manual retry: only failed stages can retry; the fresh effective provider
+ * configuration is snapshotted so config changes apply to the new attempt. */
+export async function retryStage(
+  deps: AppDeps,
+  voiceSessionId: string,
+  workspaceId: string,
+  stage: StageKind,
+): Promise<StageControlResult> {
+  const { resolveProviderConfig } = await import('../providers/provider.service.js');
+  const resolved = await resolveProviderConfig(deps.db, deps.cipher, workspaceId, 'transcription');
+  if (!resolved) {
+    throw new AppError(ErrorCode.ProviderNotConfigured, 'No transcription provider is configured.');
+  }
+  const snapshot: ProviderSnapshot = {
+    provider: resolved.meta.provider,
+    model: resolved.meta.model,
+    baseUrl: resolved.meta.baseUrl,
+  };
+
+  const updated = await deps.db
+    .update(processingStages)
+    .set({
+      status: 'pending',
+      providerSnapshot: snapshot,
+      cancelRequestedAt: null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(processingStages.voiceSessionId, voiceSessionId),
+        eq(processingStages.workspaceId, workspaceId),
+        eq(processingStages.stage, stage),
+        sql`${processingStages.status} = 'failed'`,
+      ),
+    )
+    .returning({ id: processingStages.id, providerSnapshot: processingStages.providerSnapshot });
+  if (updated.length === 0) {
+    throw new AppError(ErrorCode.Conflict, 'Only failed stages can be retried.');
+  }
+  await deps.processingQueue.add(
+    'transcription',
+    { idempotencyKey: `${updated[0]!.id}:retry`, stageId: updated[0]!.id, voiceSessionId, stage },
+    { removeOnComplete: 100, removeOnFail: 100 },
+  );
+  return { stage, status: 'pending', provider: snapshot.provider, model: snapshot.model };
+}
+
+/** Cooperative cancellation. Pending stages cancel immediately; running ones
+ * are flagged and the executor aborts at the next heartbeat check. */
+export async function cancelStage(
+  deps: AppDeps,
+  voiceSessionId: string,
+  workspaceId: string,
+  stage: StageKind,
+): Promise<StageControlResult> {
+  const now = new Date();
+  const cancelled = await deps.db
+    .update(processingStages)
+    .set({ status: 'cancelled', updatedAt: now })
+    .where(
+      and(
+        eq(processingStages.voiceSessionId, voiceSessionId),
+        eq(processingStages.workspaceId, workspaceId),
+        eq(processingStages.stage, stage),
+        sql`${processingStages.status} = 'pending'`,
+      ),
+    )
+    .returning({
+      id: processingStages.id,
+      providerSnapshot: processingStages.providerSnapshot,
+    });
+
+  if (cancelled.length > 0) {
+    const snapshot = cancelled[0]!.providerSnapshot as ProviderSnapshot;
+    return { stage, status: 'cancelled', provider: snapshot.provider ?? null, model: snapshot.model ?? null };
+  }
+
+  const flagged = await deps.db
+    .update(processingStages)
+    .set({ cancelRequestedAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(processingStages.voiceSessionId, voiceSessionId),
+        eq(processingStages.workspaceId, workspaceId),
+        eq(processingStages.stage, stage),
+        sql`${processingStages.status} = 'running'`,
+        sql`${processingStages.cancelRequestedAt} is null`,
+      ),
+    )
+    .returning({
+      id: processingStages.id,
+      providerSnapshot: processingStages.providerSnapshot,
+      cancelRequestedAt: processingStages.cancelRequestedAt,
+    });
+
+  if (flagged.length > 0) {
+    const snapshot = flagged[0]!.providerSnapshot as ProviderSnapshot;
+    return {
+      stage,
+      status: 'running',
+      provider: snapshot.provider ?? null,
+      model: snapshot.model ?? null,
+      cancelRequested: true,
+    };
+  }
+
+  const rows = await deps.db
+    .select({ status: processingStages.status, providerSnapshot: processingStages.providerSnapshot })
+    .from(processingStages)
+    .where(
+      and(
+        eq(processingStages.voiceSessionId, voiceSessionId),
+        eq(processingStages.workspaceId, workspaceId),
+        eq(processingStages.stage, stage),
+      ),
+    )
+    .limit(1);
+  if (!rows[0]) throw new AppError(ErrorCode.NotFound, 'Stage not found.');
+  const snapshot = rows[0].providerSnapshot as ProviderSnapshot;
+  return { stage, status: rows[0].status as StageStatus, provider: snapshot.provider ?? null, model: snapshot.model ?? null };
 }

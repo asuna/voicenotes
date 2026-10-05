@@ -8,6 +8,8 @@ import {
   pruneExpiredSessions,
   pruneExpiredUploadSessions,
 } from '@voicenotes/db';
+import { createProcessingQueue } from '@voicenotes/queue';
+import { recoverStalledAttempts } from '@voicenotes/api/processing';
 import { createProcessingWorker } from '@voicenotes/api/processing';
 import { createCredentialCipher } from '@voicenotes/api';
 
@@ -46,6 +48,15 @@ const housekeeping = setInterval(() => {
   });
 }, HOUSEKEEPING_INTERVAL_MS);
 
+// Stalled-attempt recovery: expired leases return stages to the queue.
+const processingQueue = createProcessingQueue(REDIS_URL);
+const RECOVERY_INTERVAL_MS = 30 * 1000;
+const recovery = setInterval(() => {
+  recoverStalledAttempts({ db, mediaStore, cipher, processingQueue }).catch((error: unknown) => {
+    console.error(JSON.stringify({ event: 'recovery_failed', error: String(error) }));
+  });
+}, RECOVERY_INTERVAL_MS);
+
 const server = createServer((request, response) => {
   const url = request.url ?? '';
   if (url.startsWith('/health/live')) {
@@ -76,6 +87,8 @@ server.listen(PORT, '0.0.0.0', () => {
 async function shutdown(signal: string) {
   console.log(JSON.stringify({ event: 'worker_shutdown', signal }));
   clearInterval(housekeeping);
+  clearInterval(recovery);
+  await processingQueue.close();
   await processingWorker.close();
   connection.disconnect();
   const client = (db as unknown as { $client: { end: () => Promise<void> } }).$client;

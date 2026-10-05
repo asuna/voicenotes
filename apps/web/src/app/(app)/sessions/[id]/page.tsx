@@ -1,6 +1,7 @@
 import { apiFetch } from '@/lib/api-server';
 import { AutoRefresh } from '@/components/AutoRefresh';
 import { TranscriptPlayer } from '@/components/TranscriptPlayer';
+import { StageControls } from '@/components/StageControls';
 import { getDictionary } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
 
@@ -70,6 +71,21 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
   const detail = (await response.json()) as SessionDetail;
   const statusLabel = dict.sessions.statusLabels[detail.session.status] ?? detail.session.status;
   const transcriptionStage = detail.stages.find((stage) => stage.stage === 'transcription');
+  const effectiveResponse = await apiFetch('/api/settings/effective');
+  const effective = effectiveResponse?.ok
+    ? ((await effectiveResponse.json()) as { transcription: { provider: string; model: string } | null })
+    : { transcription: null };
+  const failed =
+    transcriptionStage?.status === 'failed'
+      ? {
+          code: transcriptionStage.lastErrorCode ?? 'unknown',
+          summary: transcriptionStage.lastErrorSummary ?? '',
+          provider: transcriptionStage.provider,
+          model: transcriptionStage.model,
+        }
+      : null;
+  const running =
+    detail.session.status === 'queued_transcription' || detail.session.status === 'transcribing';
 
   return (
     <>
@@ -81,19 +97,13 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
         </span>
       </p>
 
-      {detail.session.status === 'transcription_failed' && transcriptionStage ? (
-        <div className="error-banner" role="alert" data-testid="stage-error">
-          <strong>
-            {dict.processing.stageFailed} ({transcriptionStage.lastErrorCode})
-          </strong>
-          <br />
-          {transcriptionStage.lastErrorSummary}
-          <br />
-          <span className="field-hint">
-            {dict.processing.providerUsed}: {transcriptionStage.provider} / {transcriptionStage.model}
-          </span>
-        </div>
-      ) : null}
+      <StageControls
+        dict={dict}
+        sessionId={detail.session.id}
+        failed={failed}
+        running={running}
+        effectiveProvider={effective.transcription}
+      />
 
       <h2 className="section-title">{dict.sessions.recording}</h2>
       <dl className="kv-list">
