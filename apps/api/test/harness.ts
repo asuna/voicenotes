@@ -16,6 +16,7 @@ import {
   type PasswordHasher,
 } from '@voicenotes/api';
 import { startMockProviderServer, type MockProviderServer } from '@voicenotes/testing';
+import { LocalMediaStore } from '../src/lib/media/local-media-store.js';
 import { startBackendContainers, type BackendContainers } from '@voicenotes/testing';
 import { ApiClient } from '@voicenotes/testing';
 
@@ -26,6 +27,7 @@ export interface ApiHarness extends BackendContainers {
   hasher: PasswordHasher;
   cipher: ReturnType<typeof createCredentialCipher>;
   mockProviders: MockProviderServer;
+  mediaStore: LocalMediaStore;
   baseUrl: string;
   mediaRoot: string;
   newClient(): ApiClient;
@@ -59,7 +61,8 @@ export function startApiHarness(): Promise<ApiHarness> {
       const hasher = createPasswordHasher();
       const cipher = createCredentialCipher('1:fn3zAEUw6AcVxzPOyuUrCa0NK444Qr6x5EZE9YHElIA=') // deterministic per run; test-only; // test-only key
       const mockProviders = await startMockProviderServer();
-      const deps: AppDeps = { env, db: backend.db, redis, hasher, cipher };
+      const mediaStore = new LocalMediaStore(mediaRoot);
+      const deps: AppDeps = { env, db: backend.db, redis, hasher, cipher, mediaStore };
       const app = await buildApp(deps);
       await app.listen({ port: 0, host: '127.0.0.1' });
       const address = app.server.address();
@@ -83,13 +86,14 @@ export function startApiHarness(): Promise<ApiHarness> {
         hasher,
         cipher,
         mockProviders,
+        mediaStore,
         baseUrl,
         mediaRoot,
         newClient: () => new ApiClient(baseUrl),
         resetData: async () => {
           await backend.db.execute(sql`truncate table
             auth_sessions, auth_identities, workspace_memberships, workspaces, users, instance_settings,
-            provider_configs
+            provider_configs, recordings, voice_sessions
             cascade`);
           await redis.flushdb();
         },

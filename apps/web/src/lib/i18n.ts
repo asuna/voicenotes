@@ -36,8 +36,39 @@ interface Dict {
     uploadHint: string;
     recent: string;
     empty: string;
+    fileLabel: string;
+    fileHint: string;
+    optionsTitle: string;
+    transcriptLanguage: string;
+    languageAuto: string;
+    speakerMode: string;
+    speakerAuto: string;
+    speakerOn: string;
+    speakerOff: string;
+    expectedSpeakers: string;
+    expectedSpeakersHint: string;
+    noteLanguage: string;
+    noteLanguageNone: string;
+    autoNote: string;
+    providerUsing: string;
+    providerMissing: string;
+    providerMissingDetail: string;
+    selectedFile: string;
+    uploading: string;
+    uploadError: string;
+    gotoSessions: string;
   };
-  sessions: { title: string; empty: string };
+  sessions: {
+    title: string;
+    empty: string;
+    statusLabels: Record<string, string>;
+    duration: string;
+    size: string;
+    recording: string;
+    processingSettings: string;
+    transcriptPending: string;
+    open: string;
+  };
   todos: { title: string; empty: string };
   settings: { title: string; account: string; appearance: string; admin: string; workspace: string };
   providers: {
@@ -99,11 +130,52 @@ const zh: Dict = {
   home: {
     title: '首页',
     uploadCta: '上传录音',
-    uploadHint: '上传功能将在下一个版本可用。',
+    uploadHint: '支持 MP3、M4A、WAV、OGG、FLAC、MP4、MOV 和 WebM。',
     recent: '最近的语音会话',
     empty: '还没有语音会话。',
+    fileLabel: '选择文件',
+    fileHint: '最长 6 小时、最大 2 GB。',
+    optionsTitle: '处理选项',
+    transcriptLanguage: '转录语言',
+    languageAuto: '自动检测',
+    speakerMode: '说话人分离',
+    speakerAuto: '自动',
+    speakerOn: '开启',
+    speakerOff: '关闭',
+    expectedSpeakers: '预计说话人数（可选）',
+    expectedSpeakersHint: '仅向支持该能力的供应商提供提示。',
+    noteLanguage: '纪要语言',
+    noteLanguageNone: '跟随转录',
+    autoNote: '转录成功后自动生成纪要',
+    providerUsing: '将使用',
+    providerMissing: '尚未配置转录供应商',
+    providerMissingDetail: '请先在设置中配置转录供应商，再上传录音。',
+    selectedFile: '已选择',
+    uploading: '正在上传…',
+    uploadError: '上传失败，请重试。',
+    gotoSessions: '查看语音会话',
   },
-  sessions: { title: '语音会话', empty: '还没有语音会话。' },
+  sessions: {
+    title: '语音会话',
+    empty: '还没有语音会话。',
+    statusLabels: {
+      uploaded: '已上传',
+      queued_transcription: '等待转录',
+      transcribing: '转录中',
+      transcription_failed: '转录失败',
+      queued_note: '等待生成纪要',
+      generating_note: '生成纪要中',
+      note_failed: '纪要生成失败',
+      completed: '已完成',
+      cancelled: '已取消',
+    },
+    duration: '时长',
+    size: '大小',
+    recording: '录音',
+    processingSettings: '处理设置',
+    transcriptPending: '转录尚未开始。',
+    open: '打开',
+  },
   todos: { title: '待办事项', empty: '还没有待办事项。' },
   settings: {
     title: '设置',
@@ -171,11 +243,52 @@ const en: Dict = {
   home: {
     title: 'Home',
     uploadCta: 'Upload recording',
-    uploadHint: 'Uploading arrives in the next milestone.',
+    uploadHint: 'Supports MP3, M4A, WAV, OGG, FLAC, MP4, MOV, and WebM.',
     recent: 'Recent voice sessions',
     empty: 'No voice sessions yet.',
+    fileLabel: 'Choose file',
+    fileHint: 'Up to 6 hours and 2 GB.',
+    optionsTitle: 'Processing options',
+    transcriptLanguage: 'Transcript language',
+    languageAuto: 'Auto-detect',
+    speakerMode: 'Speaker separation',
+    speakerAuto: 'Auto',
+    speakerOn: 'On',
+    speakerOff: 'Off',
+    expectedSpeakers: 'Expected speakers (optional)',
+    expectedSpeakersHint: 'A hint for providers that support it.',
+    noteLanguage: 'Note language',
+    noteLanguageNone: 'Follow transcript',
+    autoNote: 'Generate note automatically after transcription',
+    providerUsing: 'Will use',
+    providerMissing: 'No transcription provider configured',
+    providerMissingDetail: 'Configure a transcription provider in Settings before uploading.',
+    selectedFile: 'Selected',
+    uploading: 'Uploading…',
+    uploadError: 'Upload failed. Please try again.',
+    gotoSessions: 'View voice sessions',
   },
-  sessions: { title: 'Voice Sessions', empty: 'No voice sessions yet.' },
+  sessions: {
+    title: 'Voice Sessions',
+    empty: 'No voice sessions yet.',
+    statusLabels: {
+      uploaded: 'Uploaded',
+      queued_transcription: 'Waiting for transcription',
+      transcribing: 'Transcribing',
+      transcription_failed: 'Transcription failed',
+      queued_note: 'Waiting for note',
+      generating_note: 'Generating note',
+      note_failed: 'Note generation failed',
+      completed: 'Completed',
+      cancelled: 'Cancelled',
+    },
+    duration: 'Duration',
+    size: 'Size',
+    recording: 'Recording',
+    processingSettings: 'Processing settings',
+    transcriptPending: 'Transcription has not started yet.',
+    open: 'Open',
+  },
   todos: { title: 'Action Items', empty: 'No action items yet.' },
   settings: {
     title: 'Settings',

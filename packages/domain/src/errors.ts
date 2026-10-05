@@ -13,6 +13,11 @@ export const ErrorCode = {
   InstanceAlreadyInitialized: 'instance_already_initialized',
   InstanceNotInitialized: 'instance_not_initialized',
   RateLimited: 'rate_limited',
+  ProviderNotConfigured: 'provider_not_configured',
+  MediaUnsupported: 'media_unsupported',
+  MediaCorrupt: 'media_corrupt',
+  MediaTooLarge: 'media_too_large',
+  MediaTooLong: 'media_too_long',
   InternalError: 'internal_error',
 } as const;
 
@@ -29,6 +34,11 @@ const statusByCode: Record<ErrorCodeValue, number> = {
   instance_already_initialized: 409,
   instance_not_initialized: 409,
   rate_limited: 429,
+  provider_not_configured: 409,
+  media_unsupported: 400,
+  media_corrupt: 400,
+  media_too_large: 400,
+  media_too_long: 400,
   internal_error: 500,
 };
 

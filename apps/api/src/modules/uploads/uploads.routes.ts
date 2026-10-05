@@ -1,0 +1,333 @@
+import { createHash } from 'node:crypto';
+import { basename } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import type { MultipartFile, MultipartValue } from '@fastify/multipart';
+import { and, desc, eq, isNull } from 'drizzle-orm';
+import {
+  AppError,
+  ErrorCode,
+  detectMediaFormat,
+  newId,
+  newMediaKey,
+  UploadOptionsSchema,
+  type MediaFormat,
+  type UploadOptions,
+} from '@voicenotes/domain';
+import { recordings, voiceSessions, type Db } from '@voicenotes/db';
+import { parseBody } from '../../lib/parse.js';
+import { enforceRateLimit, RATE_LIMITS } from '../../lib/rate-limit.js';
+import { MEDIA_FORMAT_SPECS } from '@voicenotes/domain';
+import { assertProbeAllowed, probeMedia } from '../../lib/media/probe.js';
+import { clientKeyOf } from '../instance/instance.routes.js';
+import { resolveProviderConfig } from '../providers/provider.service.js';
+import type { AppDeps } from '../../app-deps.js';
+
+const HEAD_BYTES = 64;
+const CHUNK_SIZE = 1024 * 1024;
+
+export interface CompletedUpload {
+  voiceSessionId: string;
+  recordingId: string;
+  title: string;
+  durationMs: number;
+  sizeBytes: number;
+}
+
+/**
+ * Streams an uploaded file into the MediaStore while hashing, then validates
+ * with real container probing and — only after every check passes — atomically
+ * creates the workspace-scoped Voice Session and its single Recording.
+ */
+export async function processMultipartUpload(
+  deps: AppDeps,
+  request: {
+    workspaceId: string;
+    userId: string;
+    file: MultipartFile;
+    optionsField: MultipartValue<string> | undefined;
+  },
+): Promise<CompletedUpload> {
+  const { file, optionsField } = request;
+  const options: UploadOptions = parseBody(optionsField ? safeJson(optionsField.value) : {}, UploadOptionsSchema);
+
+  const originalFilename = basename(file.filename || 'recording').slice(0, 180);
+  const title = originalFilename.replace(/\.[a-z0-9]+$/i, '').slice(0, 180) || originalFilename || 'Recording';
+
+  const key = newMediaKey();
+  const hash = createHash('sha256');
+  let size = 0;
+  let head: Buffer = Buffer.alloc(0);
+  try {
+    let offset = 0;
+    let remainder = Buffer.alloc(0);
+    for await (const chunk of withTooLargeMapping(file.file)) {
+      const buffer = chunk as Buffer;
+      hash.update(buffer);
+      size += buffer.length;
+      if (head.length < HEAD_BYTES) {
+        head = Buffer.concat([head, buffer]).subarray(0, HEAD_BYTES);
+      }
+      let pending = Buffer.concat([remainder, buffer]);
+      while (pending.length >= CHUNK_SIZE) {
+        const part = pending.subarray(0, CHUNK_SIZE);
+        await deps.mediaStore.appendPart(key, part, offset);
+        offset += part.length;
+        pending = pending.subarray(CHUNK_SIZE);
+      }
+      remainder = pending;
+    }
+    if (remainder.length > 0) {
+      await deps.mediaStore.appendPart(key, remainder, offset);
+      offset += remainder.length;
+    }
+
+    // The multipart plugin signals oversized parts by truncating the stream.
+    const truncated = (file.file as { truncated?: boolean }).truncated === true;
+    if (truncated || size > deps.env.VN_MAX_UPLOAD_BYTES) {
+      throw new AppError(ErrorCode.MediaTooLarge, 'The file is larger than the upload limit.');
+    }
+
+    // Container sniffing from real bytes: extension and client MIME are ignored.
+    const detected = detectMediaFormat(head);
+    if (!detected) {
+      throw new AppError(ErrorCode.MediaUnsupported, 'This media format is not supported.');
+    }
+    const spec = MEDIA_FORMAT_SPECS.find((candidate) => candidate.format === detected)!;
+
+    const stat = await deps.mediaStore.finalize(key);
+    const probe = await probeMedia(deps.mediaStore.localPath(key));
+    assertProbeAllowed(probe, {
+      allowedProbeNames: spec.probeNames,
+      maxDurationMs: deps.env.VN_MAX_MEDIA_DURATION_MS,
+    });
+
+    const result = await createVoiceSessionWithRecording(deps.db, {
+      workspaceId: request.workspaceId,
+      userId: request.userId,
+      title,
+      originalFilename,
+      mediaFormat: detected as MediaFormat,
+      storageKey: key,
+      sizeBytes: stat.size,
+      durationMs: probe.durationMs,
+      checksum: hash.digest('hex'),
+      probe: {
+        formatName: probe.formatName,
+        hasAudio: probe.hasAudio,
+        hasVideo: probe.hasVideo,
+        audioCodec: probe.audioCodec,
+        videoCodec: probe.videoCodec,
+      },
+      options,
+    });
+    return result;
+  } catch (error) {
+    await deps.mediaStore.delete(key);
+    throw error;
+  }
+}
+
+/**
+ * The multipart plugin aborts oversized streams with a Fastify-specific error;
+ * surface it as the stable media_too_large code.
+ */
+async function* withTooLargeMapping(source: AsyncIterable<unknown>): AsyncGenerator<Buffer> {
+  try {
+    for await (const chunk of source) {
+      yield chunk as Buffer;
+    }
+  } catch (error) {
+    const code = (error as { code?: string }).code ?? '';
+    const message = (error as Error).message ?? '';
+    if (
+      code === 'FST_PART_FILE_TOO_LARGE' ||
+      /file too large|request file too large/i.test(message)
+    ) {
+      throw new AppError(ErrorCode.MediaTooLarge, 'The file is larger than the upload limit.');
+    }
+    throw error;
+  }
+}
+
+function safeJson(value: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function createVoiceSessionWithRecording(
+  db: Db,
+  input: {
+    workspaceId: string;
+    userId: string;
+    title: string;
+    originalFilename: string;
+    mediaFormat: MediaFormat;
+    storageKey: string;
+    sizeBytes: number;
+    durationMs: number;
+    checksum: string;
+    probe: Record<string, unknown>;
+    options: UploadOptions;
+  },
+): Promise<CompletedUpload> {
+  return db.transaction(async (tx) => {
+    const sessionId = newId();
+    const recordingId = newId();
+    const now = new Date();
+    await tx.insert(voiceSessions).values({
+      id: sessionId,
+      workspaceId: input.workspaceId,
+      createdBy: input.userId,
+      title: input.title,
+      transcriptLanguage: input.options.transcriptLanguage,
+      speakerMode: input.options.speakerMode,
+      expectedSpeakers: input.options.expectedSpeakers,
+      noteLanguage: input.options.noteLanguage,
+      autoNote: input.options.autoNote,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await tx.insert(recordings).values({
+      id: recordingId,
+      voiceSessionId: sessionId,
+      workspaceId: input.workspaceId,
+      storageKey: input.storageKey,
+      originalFilename: input.originalFilename,
+      mediaFormat: input.mediaFormat,
+      sizeBytes: input.sizeBytes,
+      durationMs: input.durationMs,
+      checksumSha256: input.checksum,
+      probe: input.probe,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return {
+      voiceSessionId: sessionId,
+      recordingId,
+      title: input.title,
+      durationMs: input.durationMs,
+      sizeBytes: input.sizeBytes,
+    };
+  });
+}
+
+export function registerUploadRoutes(app: FastifyInstance, deps: AppDeps): void {
+  const { db, cipher } = deps;
+
+  app.post('/api/uploads', { preHandler: app.requireAuth }, async (request, reply) => {
+    await enforceRateLimit(
+      deps.redis,
+      RATE_LIMITS.uploadCreate,
+      `${request.currentUser!.id}:${clientKeyOf(request)}`,
+    );
+
+    // Never create a processing pipeline that is guaranteed to fail.
+    const resolved = await resolveProviderConfig(
+      db,
+      cipher,
+      request.workspaceContext!.workspaceId,
+      'transcription',
+    );
+    if (!resolved) {
+      throw new AppError(
+        ErrorCode.ProviderNotConfigured,
+        'No transcription provider is configured yet.',
+      );
+    }
+
+    const file = await request.file({ limits: { files: 1, fileSize: deps.env.VN_MAX_UPLOAD_BYTES } });
+    if (!file) {
+      throw new AppError(ErrorCode.ValidationError, 'A media file is required.');
+    }
+    const optionsField = file.fields['options'] as MultipartValue<string> | undefined;
+
+    const result = await processMultipartUpload(deps, {
+      workspaceId: request.workspaceContext!.workspaceId,
+      userId: request.currentUser!.id,
+      file,
+      optionsField,
+    });
+    return reply.code(201).send(result);
+  });
+}
+
+export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void {
+  const { db } = deps;
+
+  app.get('/api/sessions', { preHandler: app.requireAuth }, async (request) => {
+    const workspaceId = request.workspaceContext!.workspaceId;
+    // Listing always matches the workspace: content is workspace-scoped by construction.
+    const rows = await db
+      .select({
+        id: voiceSessions.id,
+        title: voiceSessions.title,
+        createdAt: voiceSessions.createdAt,
+        durationMs: recordings.durationMs,
+        mediaFormat: recordings.mediaFormat,
+        sizeBytes: recordings.sizeBytes,
+      })
+      .from(voiceSessions)
+      .innerJoin(recordings, eq(recordings.voiceSessionId, voiceSessions.id))
+      .where(and(eq(voiceSessions.workspaceId, workspaceId), isNull(voiceSessions.deletedAt)))
+      .orderBy(desc(voiceSessions.createdAt))
+      .limit(100);
+    return {
+      sessions: rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        createdAt: row.createdAt.toISOString(),
+        durationMs: row.durationMs,
+        mediaFormat: row.mediaFormat,
+        sizeBytes: row.sizeBytes,
+        status: 'uploaded',
+      })),
+    };
+  });
+
+  app.get('/api/sessions/:id', { preHandler: app.requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const workspaceId = request.workspaceContext!.workspaceId;
+    // Every load matches id AND workspace_id (authorization never relies on ID alone).
+    const rows = await db
+      .select({
+        session: voiceSessions,
+        recording: recordings,
+      })
+      .from(voiceSessions)
+      .innerJoin(recordings, eq(recordings.voiceSessionId, voiceSessions.id))
+      .where(and(eq(voiceSessions.id, id), eq(voiceSessions.workspaceId, workspaceId)))
+      .limit(1);
+    const row = rows[0];
+    if (!row) {
+      return reply.code(404).send({
+        error: { code: ErrorCode.NotFound, message: 'Voice session not found.' },
+      });
+    }
+    const { session, recording } = row;
+    return {
+      session: {
+        id: session.id,
+        title: session.title,
+        createdAt: session.createdAt.toISOString(),
+        transcriptLanguage: session.transcriptLanguage,
+        speakerMode: session.speakerMode,
+        expectedSpeakers: session.expectedSpeakers,
+        noteLanguage: session.noteLanguage,
+        autoNote: session.autoNote,
+        status: 'uploaded',
+      },
+      recording: {
+        id: recording.id,
+        originalFilename: recording.originalFilename,
+        mediaFormat: recording.mediaFormat,
+        sizeBytes: recording.sizeBytes,
+        durationMs: recording.durationMs,
+        createdAt: recording.createdAt.toISOString(),
+      },
+    };
+  });
+}

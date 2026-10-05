@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
+    "@fastify/multipart": "^9.0.3",
     "@node-rs/argon2": "^2.0.2",
     "@voicenotes/db": "workspace:*",
     "@voicenotes/domain": "workspace:*",

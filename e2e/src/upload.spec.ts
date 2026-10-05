@@ -1,0 +1,86 @@
+import { expect, test } from '@playwright/test';
+import { join } from 'node:path';
+
+/**
+ * Initializes the instance through the API when the suite runs standalone.
+ * Uses the context-scoped request so cookies stay shared with the browser.
+ */
+async function ensureInitialized(page: import('@playwright/test').Page): Promise<void> {
+  // Driven through the real UI so cookies and CSRF handling stay browser-native.
+  await page.goto('/init');
+  if (!page.url().endsWith('/init')) return; // already initialized
+  await page.getByLabel(/显示名|Display name/).fill('Owner');
+  await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+  await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+  await page.getByRole('button', { name: /初始化实例|Initialize instance/ }).click();
+  await page.waitForURL(/\/home$/, { timeout: 15_000 }).catch(() => undefined);
+}
+
+async function currentCsrf(page: import('@playwright/test').Page): Promise<string> {
+  return page.evaluate(
+    () =>
+      decodeURIComponent(
+        document.cookie
+          .split('; ')
+          .find((row) => row.startsWith('vn_csrf='))
+          ?.split('=')[1] ?? '',
+      ),
+  );
+}
+
+/**
+ * Ticket 03: upload a real recording through the browser, see the voice
+ * session appear, and open its detail page.
+ */
+test.describe('upload and first recording', () => {
+  test('uploads a recording and shows the new voice session', async ({ page }, testInfo) => {
+    const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+    testInfo.skip(!mockBase, 'mock provider URL not provided');
+
+    await ensureInitialized(page);
+    // ensureInitialized signs us in when it initializes; otherwise log in.
+    if (!page.url().includes('/home')) {
+      await page.goto('/login');
+      await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+      await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+      await page.getByRole('button', { name: /登录|Sign in/ }).click();
+    }
+    await expect(page).toHaveURL(/\/home$/);
+
+    // Configure the transcription provider via the API (covered in UI elsewhere).
+    const saveResponse = await page.request.put('/api/settings/provider-configs', {
+      headers: { 'x-csrf-token': await currentCsrf(page) },
+      data: {
+        scope: 'instance',
+        capability: 'transcription',
+        provider: 'openai',
+        model: 'whisper-1',
+        baseUrl: `${mockBase}/openai/v1`,
+        credential: 'good-key',
+      },
+    });
+    expect(await saveResponse.text()).toContain('"hasCredential":true');
+
+    // The home page now advertises the provider and offers the upload action.
+    await page.goto('/home');
+    await expect(page.getByText(/将使用|Will use/)).toContainText(/openai/);
+
+    const wavPath = join(import.meta.dirname, '../fixtures/meeting-recording.wav');
+    await page.getByLabel(/选择文件|Choose file/).setInputFiles(wavPath);
+    await expect(page.getByTestId('file-meta')).toContainText('meeting-recording.wav');
+
+    await page.getByRole('button', { name: /上传录音|Upload recording/ }).click();
+    await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('meeting-recording');
+    await expect(page.getByText('meeting-recording.wav')).toBeVisible();
+
+    // The sessions list shows it with the uploaded status.
+    await page.goto('/sessions');
+    await expect(page.getByRole('link', { name: 'meeting-recording' })).toBeVisible();
+    await expect(page.getByText(/已上传|Uploaded/)).toBeVisible();
+
+    // Unknown session IDs land on the not-found page.
+    await page.goto('/sessions/00000000-0000-7000-8000-000000000000');
+    await expect(page.locator('body')).toContainText(/404|not found/i);
+  });
+});

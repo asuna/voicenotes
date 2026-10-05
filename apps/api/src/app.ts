@@ -1,5 +1,6 @@
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
+import multipart from '@fastify/multipart';
 import type { CurrentUser, WorkspaceContext } from '@voicenotes/domain';
 import {
   AppError,
@@ -16,6 +17,7 @@ import { getUserWorkspaceContext } from './lib/workspace-context.js';
 import { registerInstanceRoutes } from './modules/instance/instance.routes.js';
 import { registerHealthRoutes } from './modules/health/health.routes.js';
 import { registerProviderConfigRoutes } from './modules/providers/provider.routes.js';
+import { registerSessionRoutes, registerUploadRoutes } from './modules/uploads/uploads.routes.js';
 import { resolveSession } from './modules/instance/instance.service.js';
 import type { AppDeps } from './app-deps.js';
 
@@ -38,6 +40,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   await app.register(cookie);
+  await app.register(multipart, {
+    limits: {
+      // Per-route limits are set at upload time; this is a coarse backstop.
+      fileSize: 8 * 1024 * 1024 * 1024,
+      files: 1,
+    },
+  });
 
   app.decorateRequest('currentUser', null);
   app.decorateRequest('workspaceContext', null);
@@ -108,6 +117,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         },
       });
     }
+    // Multipart size cap maps to the stable media error, not a generic 413.
+    if (error.code === 'FST_PART_FILE_TOO_LARGE' || error.statusCode === 413) {
+      return reply.code(400).send({
+        error: {
+          code: ErrorCode.MediaTooLarge,
+          message: 'The file is larger than the upload limit.',
+          requestId: request.id,
+        },
+      });
+    }
     if (typeof error.statusCode === 'number') {
       const statusCode = error.statusCode;
       if (statusCode < 500) {
@@ -135,6 +154,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerHealthRoutes(app, deps);
   registerInstanceRoutes(app, deps);
   registerProviderConfigRoutes(app, deps);
+  registerUploadRoutes(app, deps);
+  registerSessionRoutes(app, deps);
 
   return app;
 }

@@ -15,6 +15,13 @@
       "when": 1791225061996,
       "tag": "0001_clumsy_bucky",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791226060622,
+      "tag": "0002_wide_peter_parker",
+      "breakpoints": true
     }
   ]
 }

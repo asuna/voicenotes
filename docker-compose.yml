@@ -100,6 +100,7 @@ services:
       dockerfile: docker/web.Dockerfile
     environment:
       API_INTERNAL_URL: http://api:8080
+      VN_COOKIE_SECURE: ${VN_COOKIE_SECURE:-false}
     depends_on:
       api:
         condition: service_healthy

@@ -4,6 +4,7 @@ import { loadEnv } from './env.js';
 import { createRedis, closeRedis } from './redis.js';
 import { createPasswordHasher } from './argon2.js';
 import { createCredentialCipher } from './lib/credential-crypto.js';
+import { LocalMediaStore } from './lib/media/local-media-store.js';
 import { buildApp } from './app.js';
 
 const env = loadEnv();
@@ -11,10 +12,11 @@ const db = createDb(env.DATABASE_URL);
 const redis = createRedis(env.REDIS_URL);
 const hasher = createPasswordHasher();
 const cipher = createCredentialCipher(env.VN_CREDENTIAL_MASTER_KEYS);
+const mediaStore = new LocalMediaStore(env.MEDIA_ROOT);
 
 await runMigrations(db);
 
-const app = await buildApp({ env, db, redis, hasher, cipher });
+const app = await buildApp({ env, db, redis, hasher, cipher, mediaStore });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {

@@ -13,10 +13,14 @@ export function middleware(request: NextRequest) {
     const bytes = new Uint8Array(32);
     crypto.getRandomValues(bytes);
     const token = Buffer.from(bytes).toString('base64url');
+    const httpsUpgrade =
+      request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() === 'https' ||
+      request.nextUrl.protocol === 'https:';
     response.cookies.set(CSRF_COOKIE, token, {
       httpOnly: false,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      // Mirrors the API's VN_COOKIE_SECURE; HTTPS upgrades always get Secure.
+      secure: process.env.VN_COOKIE_SECURE === 'true' || httpsUpgrade,
       path: '/',
     });
   }

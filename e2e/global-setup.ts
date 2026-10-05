@@ -13,6 +13,7 @@ import {
   type AppDeps,
 } from '@voicenotes/api';
 import { startMockProviderServer } from '@voicenotes/testing';
+import { LocalMediaStore } from '../apps/api/src/lib/media/local-media-store.js';
 import { startBackendContainers } from '@voicenotes/testing';
 
 interface Stack {
@@ -62,7 +63,15 @@ export async function bootStack(): Promise<Stack> {
       const e2eKey = Buffer.from('e2e-e2e-e2e-e2e-e2e-e2e-e2e-e2e!', 'utf8').toString('base64');
       const cipher = createCredentialCipher(`1:${e2eKey}`);
       const mockProviders = await startMockProviderServer();
-      const deps: AppDeps = { env, db: backend.db, redis, hasher: createPasswordHasher(), cipher };
+      const mediaStore = new LocalMediaStore(mediaRoot);
+      const deps: AppDeps = {
+        env,
+        db: backend.db,
+        redis,
+        hasher: createPasswordHasher(),
+        cipher,
+        mediaStore,
+      };
       const app = await buildApp(deps);
       await app.listen({ port: 0, host: '127.0.0.1' });
       const apiAddress = app.server.address();

@@ -139,6 +139,65 @@ export const providerConfigs = pgTable(
   (table) => [uniqueIndex('provider_configs_key_capability_key').on(table.configKey, table.capability)],
 );
 
+export const speakerModeEnum = pgEnum('speaker_mode', ['auto', 'on', 'off']);
+
+export const voiceSessions = pgTable(
+  'voice_sessions',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    title: text('title').notNull(),
+    modelSuggestedTitle: text('model_suggested_title'),
+    titleEditedAt: timestamp('title_edited_at', { withTimezone: true }),
+    transcriptLanguage: text('transcript_language').notNull().default('auto'),
+    speakerMode: speakerModeEnum('speaker_mode').notNull().default('auto'),
+    expectedSpeakers: integer('expected_speakers'),
+    noteLanguage: text('note_language'),
+    autoNote: boolean('auto_note').notNull().default(true),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    purgeAfter: timestamp('purge_after', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('voice_sessions_workspace_created_idx').on(table.workspaceId, table.createdAt),
+    index('voice_sessions_recycle_idx').on(table.workspaceId, table.deletedAt),
+  ],
+);
+
+export const recordings = pgTable(
+  'recordings',
+  {
+    id: uuid('id').primaryKey(),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    storageKey: text('storage_key').notNull(),
+    audioDerivativeKey: text('audio_derivative_key'),
+    originalFilename: text('original_filename').notNull(),
+    mediaFormat: text('media_format').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    checksumSha256: text('checksum_sha256').notNull(),
+    probe: jsonb('probe').notNull().default({}),
+    retentionExpiresAt: timestamp('retention_expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('recordings_voice_session_key').on(table.voiceSessionId),
+    index('recordings_workspace_idx').on(table.workspaceId),
+  ],
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   identities: many(authIdentities),
   sessions: many(authSessions),

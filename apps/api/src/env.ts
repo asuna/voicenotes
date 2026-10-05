@@ -18,6 +18,9 @@ export const envSchema = z.object({
   NODE_ENV: z.string().default('production'),
   /** Versioned credential master keys: "1:<base64 32B>,2:<base64 32B>". */
   VN_CREDENTIAL_MASTER_KEYS: z.string().optional(),
+  /** Upload limits (System-Administrator-adjustable via env in the MVP). */
+  VN_MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).default(2 * 1024 * 1024 * 1024),
+  VN_MAX_MEDIA_DURATION_MS: z.coerce.number().int().min(1000).default(6 * 60 * 60 * 1000),
 });
 
 export type Env = z.infer<typeof envSchema>;
