@@ -419,6 +419,7 @@ export const notePreviews = pgTable(
     candidateTitle: text('candidate_title'),
     candidateBlocks: jsonb('candidate_blocks'),
     candidateMarkdown: text('candidate_markdown'),
+    candidateActionItems: jsonb('candidate_action_items'),
     sourceTranscriptRevision: integer('source_transcript_revision'),
     provider: text('provider'),
     model: text('model'),
@@ -429,6 +430,32 @@ export const notePreviews = pgTable(
   (table) => [
     index('note_previews_session_status_idx').on(table.voiceSessionId, table.status),
     index('note_previews_processed_idx').on(table.status, table.processedAt),
+  ],
+);
+
+export const actionItems = pgTable(
+  'action_items',
+  {
+    id: uuid('id').primaryKey(),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    dueDate: text('due_date').notNull().default(''),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    assigneeUserId: uuid('assignee_user_id').references(() => users.id, { onDelete: 'set null' }),
+    assigneeName: text('assignee_name'),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('action_items_workspace_idx').on(table.workspaceId, table.completedAt),
+    index('action_items_session_idx').on(table.voiceSessionId, table.sortOrder),
   ],
 );
 

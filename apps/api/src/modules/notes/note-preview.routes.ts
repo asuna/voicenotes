@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { AppError, ErrorCode, newId, NoteBlockSchema, projectNote } from '@voicenotes/domain';
 import {
+  actionItems,
   notePreviews,
   notes,
   processingStages,
@@ -189,6 +190,10 @@ export function registerNotePreviewRoutes(app: FastifyInstance, deps: AppDeps): 
           provider: preview.provider,
           model: preview.model,
           suggestedSessionTitle: preview.suggestedSessionTitle,
+          candidateActionItems: (preview.candidateActionItems ?? []) as Array<{
+            text: string;
+            dueDate?: string;
+          }>,
         },
       };
     },
@@ -265,6 +270,10 @@ export function registerNotePreviewRoutes(app: FastifyInstance, deps: AppDeps): 
           );
         }
 
+        const candidateItems = (preview.candidateActionItems ?? []) as Array<{
+          text: string;
+          dueDate?: string;
+        }>;
         if (existing) {
           await tx
             .update(notes)
@@ -293,6 +302,32 @@ export function registerNotePreviewRoutes(app: FastifyInstance, deps: AppDeps): 
             provider: preview.provider,
             model: preview.model,
           });
+        }
+
+        // Action items travel with the note: the candidate set replaces the
+        // current set inside the same transaction. Completion state survives
+        // for items whose text is unchanged.
+        const existingItems = await tx
+          .select({ id: actionItems.id, text: actionItems.text, completedAt: actionItems.completedAt })
+          .from(actionItems)
+          .where(eq(actionItems.voiceSessionId, id));
+        const existingByText = new Map(existingItems.map((item) => [item.text, item]));
+        await tx.delete(actionItems).where(eq(actionItems.voiceSessionId, id));
+        if (candidateItems.length > 0) {
+          await tx.insert(actionItems).values(
+            candidateItems.map((item, index) => {
+              const prior = existingByText.get(item.text);
+              return {
+                id: newId(),
+                voiceSessionId: id,
+                workspaceId,
+                text: item.text,
+                sortOrder: index,
+                dueDate: item.dueDate ?? '',
+                completedAt: prior?.completedAt ?? null,
+              };
+            }),
+          );
         }
 
         // Model title suggestion: only applies when the user never edited it.

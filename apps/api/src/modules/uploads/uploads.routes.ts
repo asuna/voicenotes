@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { MultipartFile, MultipartValue } from '@fastify/multipart';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import {
   AppError,
   ErrorCode,
@@ -15,6 +15,7 @@ import {
   type UploadOptions,
 } from '@voicenotes/domain';
 import {
+  actionItems,
   notes,
   processingStages,
   recordings,
@@ -348,6 +349,18 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
       .from(processingStages)
       .where(eq(processingStages.voiceSessionId, session.id));
 
+    const actionItemRows = await db
+      .select({
+        id: actionItems.id,
+        text: actionItems.text,
+        dueDate: actionItems.dueDate,
+        completedAt: actionItems.completedAt,
+        assigneeName: actionItems.assigneeName,
+      })
+      .from(actionItems)
+      .where(eq(actionItems.voiceSessionId, session.id))
+      .orderBy(asc(actionItems.sortOrder));
+
     const noteRows = await db
       .select({
         id: notes.id,
@@ -431,6 +444,13 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
         provider:
           (stage.providerSnapshot as { provider?: string; model?: string })?.provider ?? null,
         model: (stage.providerSnapshot as { model?: string })?.model ?? null,
+      })),
+      actionItems: actionItemRows.map((item) => ({
+        id: item.id,
+        text: item.text,
+        dueDate: item.dueDate,
+        completed: item.completedAt !== null,
+        assigneeName: item.assigneeName,
       })),
       note: note
         ? {

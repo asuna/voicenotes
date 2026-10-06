@@ -77,7 +77,6 @@ interface Dict {
     transcriptPending: string;
     open: string;
   };
-  todos: { title: string; empty: string };
   settings: { title: string; account: string; appearance: string; admin: string; workspace: string };
   providers: {
     title: string;
@@ -99,6 +98,26 @@ interface Dict {
     clearedOk: string;
     stored: string;
     notConfigured: string;
+  };
+  todos: {
+    title: string;
+    empty: string;
+    open: string;
+    due: string;
+    completed: string;
+    openItems: string;
+    all: string;
+    dueBefore: string;
+    filterAll: string;
+    filterOpen: string;
+    filterDone: string;
+    add: string;
+    addPlaceholder: string;
+    dueDate: string;
+    complete: string;
+    reopen: string;
+    delete: string;
+    session: string;
   };
   transcriptEdit: {
     edit: string;
@@ -239,7 +258,26 @@ const zh: Dict = {
     transcriptPending: '转录尚未开始。',
     open: '打开',
   },
-  todos: { title: '待办事项', empty: '还没有待办事项。' },
+  todos: {
+    title: '待办事项',
+    empty: '还没有待办事项。',
+    open: '打开',
+    due: '截止',
+    completed: '已完成',
+    openItems: '未完成',
+    all: '全部',
+    dueBefore: '截止日期早于',
+    filterAll: '全部',
+    filterOpen: '未完成',
+    filterDone: '已完成',
+    add: '添加待办',
+    addPlaceholder: '新待办…',
+    dueDate: '截止日期',
+    complete: '标记完成',
+    reopen: '重新打开',
+    delete: '删除',
+    session: '来源',
+  },
   settings: {
     title: '设置',
     account: '账号',
@@ -407,7 +445,26 @@ const en: Dict = {
     transcriptPending: 'Transcription has not started yet.',
     open: 'Open',
   },
-  todos: { title: 'Action Items', empty: 'No action items yet.' },
+  todos: {
+    title: 'Action Items',
+    empty: 'No action items yet.',
+    open: 'Open',
+    due: 'Due',
+    completed: 'Completed',
+    openItems: 'Open items',
+    all: 'All',
+    dueBefore: 'Due before',
+    filterAll: 'All',
+    filterOpen: 'Open',
+    filterDone: 'Completed',
+    add: 'Add action item',
+    addPlaceholder: 'New action item…',
+    dueDate: 'Due date',
+    complete: 'Mark complete',
+    reopen: 'Reopen',
+    delete: 'Delete',
+    session: 'From',
+  },
   settings: {
     title: 'Settings',
     account: 'Account',

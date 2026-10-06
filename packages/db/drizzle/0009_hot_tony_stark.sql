@@ -1,0 +1,1 @@
+ALTER TABLE "note_previews" ADD COLUMN "candidate_action_items" jsonb;

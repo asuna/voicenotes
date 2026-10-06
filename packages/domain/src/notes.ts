@@ -11,6 +11,8 @@ export type NoteBlock = z.infer<typeof NoteBlockSchema>;
 export interface NoteDraft {
   title: string;
   blocks: NoteBlock[];
+  /** Structured commitments extracted alongside the prose sections. */
+  actionItems: Array<{ text: string; dueDate?: string }>;
 }
 
 /** SummaryProvider capability: transcript text in, structured note out. */

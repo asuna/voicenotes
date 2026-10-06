@@ -1,5 +1,15 @@
 import { expect, test } from '@playwright/test';
 
+async function ensureInitialized(page: import('@playwright/test').Page): Promise<void> {
+  await page.goto('/init');
+  if (!page.url().endsWith('/init')) return;
+  await page.getByLabel(/显示名|Display name/).fill('Owner');
+  await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+  await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+  await page.getByRole('button', { name: /初始化实例|Initialize instance/ }).click();
+  await page.waitForURL(/\/home$/, { timeout: 15_000 }).catch(() => undefined);
+}
+
 /**
  * Ticket 02: per-capability provider configuration through the settings UI.
  * Requires the mock provider server used by the e2e stack; the base URL is
@@ -12,10 +22,17 @@ test.describe('provider configuration', () => {
     const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
     testInfo.skip(!mockBase, 'mock provider URL not provided');
 
-    await page.goto('/login');
-    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
-    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
-    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+    // Init signs in automatically when it runs; otherwise log in explicitly.
+    await ensureInitialized(page);
+    if (!page.url().includes('/home')) {
+      await page.goto('/login');
+      const loginFormVisible = await page.getByLabel(/邮箱|Email/).isVisible().catch(() => false);
+      if (loginFormVisible) {
+        await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+        await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+        await page.getByRole('button', { name: /登录|Sign in/ }).click();
+      }
+    }
     await expect(page).toHaveURL(/\/home$/);
 
     await page.goto('/settings');
@@ -33,7 +50,7 @@ test.describe('provider configuration', () => {
     await transcription.getByRole('button', { name: /验证|Validate/ }).click();
     await expect(transcription.getByText(/验证通过|Validation passed/)).toBeVisible();
     await transcription.getByRole('button', { name: /保存|Save/ }).click();
-    await expect(transcription.getByText(/已保存|Saved\./)).toBeVisible();
+    await expect(transcription.getByTestId('provider-status')).toHaveText(/已保存|Saved/);
 
     // The credential is never shown back: after a fresh navigation the stored
     // configuration is announced and the key field renders empty.

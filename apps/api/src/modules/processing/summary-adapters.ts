@@ -22,8 +22,8 @@ interface ChatCompletionResponse {
 }
 
 const SYSTEM_PROMPT =
-  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}]}.' +
-  ' Include an overview section, key points, decisions, and action items when present.';
+  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "action_items": [{"text": string, "due"?: string}]}' +
+  ' Include overview, key points, decisions sections when present. "action_items" carries every concrete commitment with an optional ISO due date.';
 
 function parseDraft(content: string): NoteDraft {
   let parsed: unknown;
@@ -40,7 +40,25 @@ function parseDraft(content: string): NoteDraft {
   const payload = parsed as {
     title?: unknown;
     sections?: Array<{ heading?: unknown; items?: unknown }>;
+    action_items?: unknown;
   };
+  const rawItems = Array.isArray(payload.action_items) ? payload.action_items : [];
+  const actionItems: Array<{ text: string; dueDate?: string }> = [];
+  for (const item of rawItems) {
+    const entry = item as { text?: unknown; due?: unknown };
+    if (typeof entry.text !== 'string' || entry.text.trim() === '') {
+      throw new ProviderStageError(
+        'provider_malformed_response',
+        'Provider returned an unexpected response shape.',
+      );
+    }
+    actionItems.push({
+      text: entry.text.trim().slice(0, 2000),
+      ...(typeof entry.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.due)
+        ? { dueDate: entry.due }
+        : {}),
+    });
+  }
   if (
     typeof payload.title !== 'string' ||
     !Array.isArray(payload.sections) ||
@@ -70,7 +88,7 @@ function parseDraft(content: string): NoteDraft {
       blocks.push({ type: 'bullet', text: item.slice(0, 2000) });
     }
   }
-  const draft: NoteDraft = { title: payload.title.slice(0, 180), blocks };
+  const draft: NoteDraft = { title: payload.title.slice(0, 180), blocks, actionItems };
   return draft;
 }
 

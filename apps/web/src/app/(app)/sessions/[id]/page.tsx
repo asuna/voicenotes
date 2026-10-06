@@ -48,6 +48,13 @@ interface SessionDetail {
     model: string;
     segments: TranscriptSegmentDto[];
   } | null;
+  actionItems: Array<{
+    id: string;
+    text: string;
+    dueDate: string;
+    completed: boolean;
+    assigneeName: string | null;
+  }>;
   note: {
     id: string;
     title: string;
@@ -156,6 +163,26 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
         <dt>{dict.home.noteLanguage}</dt>
         <dd>{detail.session.noteLanguage ?? dict.home.noteLanguageNone}</dd>
       </dl>
+
+      {detail.actionItems.length > 0 ? (
+        <>
+          <h2 className="section-title">{dict.todos.title}</h2>
+          <ul className="todo-list" data-testid="session-action-items">
+            {detail.actionItems.map((item) => (
+              <li key={item.id} className={item.completed ? 'todo done' : 'todo'}>
+                <input type="checkbox" checked={item.completed} readOnly aria-label={item.text} />
+                <span className={item.completed ? 'todo-text done' : 'todo-text'}>{item.text}</span>
+                {item.dueDate ? (
+                  <span className="session-meta">
+                    {dict.todos.due}: {item.dueDate}
+                  </span>
+                ) : null}
+                {item.assigneeName ? <span className="session-meta">@{item.assigneeName}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
 
       <h2 className="section-title">{dict.note.title}</h2>
       {detail.note ? (

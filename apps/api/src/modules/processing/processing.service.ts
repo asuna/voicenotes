@@ -10,6 +10,7 @@ import {
   type TranscriptionResult,
 } from '@voicenotes/domain';
 import {
+  actionItems,
   notePreviews,
   notes,
   processingAttempts,
@@ -299,6 +300,7 @@ async function runSummaryStage(
             candidateTitle: draft.title,
             candidateBlocks: draft.blocks,
             candidateMarkdown: projections.markdown,
+            candidateActionItems: draft.actionItems,
             sourceTranscriptRevision: transcript.revision,
             provider: resolved.meta.provider,
             model: resolved.meta.model,
@@ -324,6 +326,20 @@ async function runSummaryStage(
             model: resolved.meta.model,
           })
           .onConflictDoNothing();
+        // First-generation items replace any prior set in the same transaction.
+        await tx.delete(actionItems).where(eq(actionItems.voiceSessionId, stage.voiceSessionId));
+        if (draft.actionItems.length > 0) {
+          await tx.insert(actionItems).values(
+            draft.actionItems.map((item, index) => ({
+              id: newId(),
+              voiceSessionId: stage.voiceSessionId,
+              workspaceId: stage.workspaceId,
+              text: item.text,
+              sortOrder: index,
+              dueDate: item.dueDate ?? '',
+            })),
+          );
+        }
       }
       await tx
         .update(processingStages)

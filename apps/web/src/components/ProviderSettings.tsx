@@ -135,7 +135,11 @@ function CapabilityForm({
         </span>
       </h3>
       {status ? (
-        <p className={status.kind === 'ok' ? 'field-hint' : 'error-banner'} role={status.kind === 'error' ? 'alert' : undefined}>
+        <p
+          className={status.kind === 'ok' ? 'field-hint' : 'error-banner'}
+          role={status.kind === 'error' ? 'alert' : undefined}
+          data-testid="provider-status"
+        >
           {status.text}
         </p>
       ) : null}
