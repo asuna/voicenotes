@@ -12,6 +12,7 @@ import { notes, voiceSessions } from '@voicenotes/db';
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
 import { enqueueSummaryStage } from '../processing/processing.service.js';
+import { reindexSession } from '../discovery/discovery.routes.js';
 
 const UpdateNoteSchema = z.object({
   title: z.string().trim().min(1).max(180).optional(),
@@ -113,6 +114,7 @@ export function registerNoteRoutes(app: FastifyInstance, deps: AppDeps): void {
         .set({ titleEditedAt: new Date() })
         .where(eq(voiceSessions.id, id));
     }
+    await reindexSession(deps.db, id, workspaceId);
     return updated[0];
   });
 }

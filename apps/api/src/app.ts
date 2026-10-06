@@ -17,7 +17,7 @@ import { getUserWorkspaceContext } from './lib/workspace-context.js';
 import { registerInstanceRoutes } from './modules/instance/instance.routes.js';
 import { registerHealthRoutes } from './modules/health/health.routes.js';
 import { registerProviderConfigRoutes } from './modules/providers/provider.routes.js';
-import { registerSessionRoutes, registerUploadRoutes } from './modules/uploads/uploads.routes.js';
+import { registerSessionDetailRoutes, registerUploadRoutes } from './modules/uploads/uploads.routes.js';
 import { registerUploadSessionRoutes } from './modules/uploads/upload-sessions.routes.js';
 import { registerMediaRoutes } from './modules/uploads/media.routes.js';
 import { registerStageControlRoutes } from './modules/processing/stage-control.routes.js';
@@ -25,6 +25,7 @@ import { registerNoteRoutes } from './modules/notes/notes.routes.js';
 import { registerTranscriptRoutes } from './modules/transcripts/transcript.routes.js';
 import { registerNotePreviewRoutes } from './modules/notes/note-preview.routes.js';
 import { registerActionItemRoutes } from './modules/action-items/action-item.routes.js';
+import { registerDiscoveryRoutes } from './modules/discovery/discovery.routes.js';
 import { resolveSession } from './modules/instance/instance.service.js';
 import type { AppDeps } from './app-deps.js';
 
@@ -173,11 +174,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerUploadSessionRoutes(app, deps);
   registerMediaRoutes(app, deps);
   registerStageControlRoutes(app, deps);
+  registerSessionDetailRoutes(app, deps);
   registerNoteRoutes(app, deps);
   registerTranscriptRoutes(app, deps);
   registerNotePreviewRoutes(app, deps);
   registerActionItemRoutes(app, deps);
-  registerSessionRoutes(app, deps);
+  registerDiscoveryRoutes(app, deps);
 
   return app;
 }

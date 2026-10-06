@@ -459,6 +459,59 @@ export const actionItems = pgTable(
   ],
 );
 
+export const tags = pgTable(
+  'tags',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('tags_workspace_name_key').on(table.workspaceId, table.name)],
+);
+
+export const voiceSessionTags = pgTable(
+  'voice_session_tags',
+  {
+    id: uuid('id').primaryKey(),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    tagId: uuid('tag_id')
+      .notNull()
+      .references(() => tags.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('voice_session_tags_pair_key').on(table.voiceSessionId, table.tagId),
+    index('voice_session_tags_tag_idx').on(table.tagId),
+  ],
+);
+
+/**
+ * Rebuildable search projection. Never authoritative: content tables remain
+ * the source of truth and a full rebuild can regenerate every row.
+ */
+export const voiceSessionSearch = pgTable(
+  'voice_session_search',
+  {
+    voiceSessionId: uuid('voice_session_id')
+      .primaryKey()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    title: text('title').notNull().default(''),
+    transcriptText: text('transcript_text').notNull().default(''),
+    noteText: text('note_text').notNull().default(''),
+    searchText: text('search_text').notNull().default(''),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('voice_session_search_workspace_idx').on(table.workspaceId)],
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   identities: many(authIdentities),
   sessions: many(authSessions),

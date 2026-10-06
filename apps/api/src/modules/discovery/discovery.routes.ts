@@ -1,0 +1,312 @@
+import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { FastifyInstance } from 'fastify';
+import { AppError, ErrorCode, newId } from '@voicenotes/domain';
+import {
+  notes,
+  processingStages,
+  recordings,
+  tags,
+  transcriptSegments,
+  transcripts,
+  voiceSessionSearch,
+  voiceSessionTags,
+  voiceSessions,
+  type Db,
+} from '@voicenotes/db';
+import { parseBody } from '../../lib/parse.js';
+import type { AppDeps } from '../../app-deps.js';
+
+/**
+ * Search projection maintenance. Content tables are authoritative; this
+ * projection is a derived cache that can be fully rebuilt.
+ */
+export async function reindexSession(db: Db, voiceSessionId: string, workspaceId: string): Promise<void> {
+  const sessionRows = await db
+    .select({ title: voiceSessions.title })
+    .from(voiceSessions)
+    .where(and(eq(voiceSessions.id, voiceSessionId), eq(voiceSessions.workspaceId, workspaceId)))
+    .limit(1);
+  if (!sessionRows[0]) return;
+
+  const transcriptRows = await db
+    .select({ id: transcripts.id })
+    .from(transcripts)
+    .where(eq(transcripts.voiceSessionId, voiceSessionId))
+    .limit(1);
+  let transcriptText = '';
+  if (transcriptRows[0]) {
+    const segments = await db
+      .select({ text: transcriptSegments.text })
+      .from(transcriptSegments)
+      .where(eq(transcriptSegments.transcriptId, transcriptRows[0].id))
+      .orderBy(transcriptSegments.seq);
+    transcriptText = segments.map((segment) => segment.text).join(' ');
+  }
+
+  const noteRows = await db
+    .select({ plaintext: notes.plaintext })
+    .from(notes)
+    .where(eq(notes.voiceSessionId, voiceSessionId))
+    .limit(1);
+  const noteText = noteRows[0]?.plaintext ?? '';
+
+  const searchText = `${sessionRows[0].title}\n${transcriptText}\n${noteText}`.toLowerCase();
+  await db
+    .insert(voiceSessionSearch)
+    .values({
+      voiceSessionId,
+      workspaceId,
+      title: sessionRows[0].title,
+      transcriptText,
+      noteText,
+      searchText,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: voiceSessionSearch.voiceSessionId,
+      set: {
+        title: sessionRows[0].title,
+        transcriptText,
+        noteText,
+        searchText,
+        updatedAt: new Date(),
+      },
+    });
+}
+
+const TagCreateSchema = z.object({ name: z.string().trim().min(1).max(60) });
+const SessionTagsSchema = z.object({ tagIds: z.array(z.string().uuid()).max(50) });
+const SearchSchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  tagId: z.string().uuid().optional(),
+  status: z.enum(['all', 'completed', 'failed', 'processing']).optional(),
+  dateFrom: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  dateTo: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+});
+
+/** Excluded from normal listing/search: recycle-bin and purged sessions. */
+function aliveCondition() {
+  return sql`${voiceSessions.deletedAt} is null`;
+}
+
+export function registerDiscoveryRoutes(app: FastifyInstance, deps: AppDeps): void {
+  const { db } = deps;
+
+  // Search + filter sessions.
+  app.get('/api/sessions', { preHandler: app.requireAuth }, async (request) => {
+    const workspaceId = request.workspaceContext!.workspaceId;
+    const query = SearchSchema.parse(request.query ?? {});
+
+    const conditions = [eq(voiceSessions.workspaceId, workspaceId), aliveCondition()];
+
+    if (query.q) {
+      const pattern = `%${query.q.toLowerCase()}%`;
+      const matching = await db
+        .select({ voiceSessionId: voiceSessionSearch.voiceSessionId })
+        .from(voiceSessionSearch)
+        .where(
+          and(
+            eq(voiceSessionSearch.workspaceId, workspaceId),
+            or(
+              ilike(voiceSessionSearch.title, pattern),
+              ilike(voiceSessionSearch.searchText, pattern),
+            ),
+          ),
+        );
+      const ids = matching.map((row) => row.voiceSessionId);
+      // Title matches still surface even if the projection lags.
+      conditions.push(
+        or(
+          ids.length > 0 ? inArray(voiceSessions.id, ids) : sql`false`,
+          ilike(voiceSessions.title, pattern),
+        )!,
+      );
+    }
+    if (query.tagId) {
+      const tagged = await db
+        .select({ voiceSessionId: voiceSessionTags.voiceSessionId })
+        .from(voiceSessionTags)
+        .where(eq(voiceSessionTags.tagId, query.tagId));
+      const ids = tagged.map((row) => row.voiceSessionId);
+      conditions.push(ids.length > 0 ? inArray(voiceSessions.id, ids) : sql`false`);
+    }
+    if (query.dateFrom) {
+      conditions.push(sql`${voiceSessions.createdAt} >= ${query.dateFrom}`);
+    }
+    if (query.dateTo) {
+      conditions.push(sql`${voiceSessions.createdAt} < (${query.dateTo}::date + interval '1 day')`);
+    }
+
+    const rows = await db
+      .select({
+        id: voiceSessions.id,
+        title: voiceSessions.title,
+        createdAt: voiceSessions.createdAt,
+        durationMs: recordings.durationMs,
+        mediaFormat: recordings.mediaFormat,
+        sizeBytes: recordings.sizeBytes,
+        transcriptionStatus: processingStages.status,
+        transcriptionStage: processingStages.stage,
+      })
+      .from(voiceSessions)
+      .innerJoin(recordings, eq(recordings.voiceSessionId, voiceSessions.id))
+      .leftJoin(
+        processingStages,
+        and(
+          eq(processingStages.voiceSessionId, voiceSessions.id),
+          eq(processingStages.stage, 'transcription'),
+          eq(processingStages.purpose, 'current'),
+        ),
+      )
+      .where(and(...conditions))
+      .orderBy(desc(voiceSessions.createdAt))
+      .limit(200);
+
+    return {
+      sessions: rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        createdAt: row.createdAt.toISOString(),
+        durationMs: row.durationMs,
+        mediaFormat: row.mediaFormat,
+        sizeBytes: row.sizeBytes,
+        status: deriveSessionStatusSafe(row.transcriptionStage, row.transcriptionStatus),
+      })),
+    };
+  });
+
+  // Tag CRUD + assignment.
+  app.get('/api/tags', { preHandler: app.requireAuth }, async (request) => {
+    const workspaceId = request.workspaceContext!.workspaceId;
+    const rows = await db
+      .select({ id: tags.id, name: tags.name })
+      .from(tags)
+      .where(eq(tags.workspaceId, workspaceId))
+      .orderBy(tags.name);
+    return { tags: rows };
+  });
+
+  app.post('/api/tags', { preHandler: app.requireAuth }, async (request, reply) => {
+    const workspaceId = request.workspaceContext!.workspaceId;
+    const input = parseBody(request.body, TagCreateSchema);
+    const inserted = await db
+      .insert(tags)
+      .values({ id: newId(), workspaceId, name: input.name })
+      .onConflictDoNothing()
+      .returning({ id: tags.id, name: tags.name });
+    if (inserted.length === 0) {
+      throw new AppError(ErrorCode.Conflict, 'A tag with this name already exists.');
+    }
+    return reply.code(201).send({ tag: inserted[0] });
+  });
+
+  app.patch('/api/tags/:tagId', { preHandler: app.requireAuth }, async (request, reply) => {
+    const { tagId } = request.params as { tagId: string };
+    const workspaceId = request.workspaceContext!.workspaceId;
+    const input = parseBody(request.body, TagCreateSchema);
+    const updated = await db
+      .update(tags)
+      .set({ name: input.name })
+      .where(and(eq(tags.id, tagId), eq(tags.workspaceId, workspaceId)))
+      .returning({ id: tags.id, name: tags.name });
+    if (updated.length === 0) throw new AppError(ErrorCode.NotFound, 'Tag not found.');
+    return { tag: updated[0] };
+  });
+
+  app.delete('/api/tags/:tagId', { preHandler: app.requireAuth }, async (request) => {
+    const { tagId } = request.params as { tagId: string };
+    const workspaceId = request.workspaceContext!.workspaceId;
+    const deleted = await db
+      .delete(tags)
+      .where(and(eq(tags.id, tagId), eq(tags.workspaceId, workspaceId)))
+      .returning({ id: tags.id });
+    return { deleted: deleted.length > 0 };
+  });
+
+  app.put('/api/sessions/:id/tags', { preHandler: app.requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const workspaceId = request.workspaceContext!.workspaceId;
+    const input = parseBody(request.body, SessionTagsSchema);
+
+    const owned = await db
+      .select({ id: voiceSessions.id })
+      .from(voiceSessions)
+      .where(and(eq(voiceSessions.id, id), eq(voiceSessions.workspaceId, workspaceId)))
+      .limit(1);
+    if (!owned[0]) throw new AppError(ErrorCode.NotFound, 'Voice session not found.');
+
+    // Cross-workspace assignment is structurally refused: tags are validated
+    // against the caller's workspace before linking.
+    const validTags = input.tagIds.length
+      ? await db
+          .select({ id: tags.id })
+          .from(tags)
+          .where(and(eq(tags.workspaceId, workspaceId), inArray(tags.id, input.tagIds)))
+      : [];
+    if (validTags.length !== input.tagIds.length) {
+      throw new AppError(ErrorCode.ValidationError, 'All tags must belong to your workspace.');
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.delete(voiceSessionTags).where(eq(voiceSessionTags.voiceSessionId, id));
+      if (validTags.length > 0) {
+        await tx.insert(voiceSessionTags).values(
+          validTags.map((tag) => ({
+            id: newId(),
+            voiceSessionId: id,
+            tagId: tag.id,
+          })),
+        );
+      }
+    });
+    return { tagIds: validTags.map((tag) => tag.id) };
+  });
+
+  app.get('/api/sessions/:id/tags', { preHandler: app.requireAuth }, async (request) => {
+    const { id } = request.params as { id: string };
+    const workspaceId = request.workspaceContext!.workspaceId;
+    const rows = await db
+      .select({ id: tags.id, name: tags.name })
+      .from(voiceSessionTags)
+      .innerJoin(tags, eq(tags.id, voiceSessionTags.tagId))
+      .where(
+        and(
+          eq(voiceSessionTags.voiceSessionId, id),
+          eq(tags.workspaceId, workspaceId),
+        ),
+      );
+    return { tags: rows };
+  });
+
+  // Projection rebuild: regenerates every row for the workspace.
+  app.post('/api/settings/rebuild-search', { preHandler: app.requireAuth }, async (request) => {
+    const workspaceId = request.workspaceContext!.workspaceId;
+    if (!request.currentUser!.isSystemAdmin) {
+      throw new AppError(ErrorCode.Forbidden, 'Rebuilding search requires the System Administrator.');
+    }
+    const sessions = await db
+      .select({ id: voiceSessions.id })
+      .from(voiceSessions)
+      .where(and(eq(voiceSessions.workspaceId, workspaceId), aliveCondition()));
+    for (const session of sessions) {
+      await reindexSession(db, session.id, workspaceId);
+    }
+    return { reindexed: sessions.length };
+  });
+}
+
+import { deriveSessionStatusV2, type StageStatus } from '@voicenotes/domain';
+function deriveSessionStatusSafe(stage: string | null, status: string | null): string {
+  if (!stage) return 'uploaded';
+  return deriveSessionStatusV2({
+    transcription: { status: status as StageStatus },
+    summary: null,
+  });
+}

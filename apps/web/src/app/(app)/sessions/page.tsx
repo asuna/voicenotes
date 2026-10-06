@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary } from '@/lib/prefs';
+import { SessionsFilterBar } from '@/components/SessionsFilterBar';
 
 export const metadata = { title: 'Voice Sessions' };
 
@@ -20,9 +21,23 @@ function formatDuration(ms: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-export default async function SessionsPage() {
+export default async function SessionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; tagId?: string; dateFrom?: string; dateTo?: string }>;
+}) {
   const dict = await getDictionary();
-  const response = await apiFetch('/api/sessions');
+  const filters = await searchParams;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value);
+  }
+  const query = params.toString();
+  const tagsResponse = await apiFetch('/api/tags');
+  const tagList = tagsResponse?.ok
+    ? ((await tagsResponse.json()) as { tags: Array<{ id: string; name: string }> }).tags
+    : [];
+  const response = await apiFetch(`/api/sessions${query ? `?${query}` : ''}`);
   const sessions: SessionListItem[] = response?.ok
     ? ((await response.json()) as { sessions: SessionListItem[] }).sessions
     : [];
@@ -30,6 +45,7 @@ export default async function SessionsPage() {
   return (
     <>
       <h1 className="page-title">{dict.sessions.title}</h1>
+      <SessionsFilterBar dict={dict} tags={tagList} current={filters} />
       {sessions.length === 0 ? (
         <p className="empty-state">{dict.sessions.empty}</p>
       ) : (

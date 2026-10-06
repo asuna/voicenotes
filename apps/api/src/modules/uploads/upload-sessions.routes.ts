@@ -23,6 +23,7 @@ import { assertProbeAllowed, probeMedia } from '../../lib/media/probe.js';
 import { resolveProviderConfig } from '../providers/provider.service.js';
 import { createVoiceSessionWithRecording } from './uploads.routes.js';
 import { enqueueTranscriptionStage } from '../processing/processing.service.js';
+import { reindexSession } from '../discovery/discovery.routes.js';
 import type { AppDeps } from '../../app-deps.js';
 
 const HEAD_BYTES = 64;
@@ -324,6 +325,7 @@ export function registerUploadSessionRoutes(app: FastifyInstance, deps: AppDeps)
       const body = parseBody(request.body ?? {}, CompleteSchema);
       const result = await completeUploadSession(deps, session, body.checksum);
       await enqueueTranscriptionStage(deps, result.voiceSessionId, session.workspaceId);
+      await reindexSession(db, result.voiceSessionId, session.workspaceId);
       return reply.code(201).send(result);
     },
   );

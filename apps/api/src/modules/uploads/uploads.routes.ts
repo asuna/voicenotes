@@ -19,7 +19,7 @@ import {
   notes,
   processingStages,
   recordings,
-  speakers as speakersTable,
+  speakers,
   transcriptSegments,
   transcripts,
   voiceSessions,
@@ -32,6 +32,7 @@ import { assertProbeAllowed, probeMedia } from '../../lib/media/probe.js';
 import { clientKeyOf } from '../instance/instance.routes.js';
 import { resolveProviderConfig } from '../providers/provider.service.js';
 import { enqueueTranscriptionStage, loadStageStatuses } from '../processing/processing.service.js';
+import { reindexSession } from '../discovery/discovery.routes.js';
 import type { AppDeps } from '../../app-deps.js';
 
 const HEAD_BYTES = 64;
@@ -266,55 +267,14 @@ export function registerUploadRoutes(app: FastifyInstance, deps: AppDeps): void 
       optionsField,
     });
     // Completion automatically enters the transcription pipeline.
-    await enqueueTranscriptionStage(deps, result.voiceSessionId, result && request.workspaceContext!.workspaceId);
+    await enqueueTranscriptionStage(deps, result.voiceSessionId, request.workspaceContext!.workspaceId);
+    await reindexSession(db, result.voiceSessionId, request.workspaceContext!.workspaceId);
     return reply.code(201).send(result);
   });
 }
 
-export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void {
+export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps): void {
   const { db } = deps;
-
-  app.get('/api/sessions', { preHandler: app.requireAuth }, async (request) => {
-    const workspaceId = request.workspaceContext!.workspaceId;
-    // Listing always matches the workspace: content is workspace-scoped by construction.
-    const rows = await db
-      .select({
-        id: voiceSessions.id,
-        title: voiceSessions.title,
-        createdAt: voiceSessions.createdAt,
-        durationMs: recordings.durationMs,
-        mediaFormat: recordings.mediaFormat,
-        sizeBytes: recordings.sizeBytes,
-        transcriptionStatus: processingStages.status,
-        transcriptionStage: processingStages.stage,
-      })
-      .from(voiceSessions)
-      .innerJoin(recordings, eq(recordings.voiceSessionId, voiceSessions.id))
-      .leftJoin(
-        processingStages,
-        and(
-          eq(processingStages.voiceSessionId, voiceSessions.id),
-          eq(processingStages.stage, 'transcription'),
-        ),
-      )
-      .where(and(eq(voiceSessions.workspaceId, workspaceId), isNull(voiceSessions.deletedAt)))
-      .orderBy(desc(voiceSessions.createdAt))
-      .limit(100);
-    return {
-      sessions: rows.map((row) => ({
-        id: row.id,
-        title: row.title,
-        createdAt: row.createdAt.toISOString(),
-        durationMs: row.durationMs,
-        mediaFormat: row.mediaFormat,
-        sizeBytes: row.sizeBytes,
-        status: deriveSessionStatusV2({
-          transcription: row.transcriptionStage ? { status: row.transcriptionStatus as 'pending' } : null,
-          summary: null,
-        }),
-      })),
-    };
-  });
 
   app.get('/api/sessions/:id', { preHandler: app.requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
@@ -399,11 +359,11 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
           endMs: transcriptSegments.endMs,
           text: transcriptSegments.text,
           speakerId: transcriptSegments.speakerId,
-          speakerLabel: speakersTable.providerLabel,
-          speakerName: speakersTable.displayName,
+          speakerLabel: speakers.providerLabel,
+          speakerName: speakers.displayName,
         })
         .from(transcriptSegments)
-        .leftJoin(speakersTable, eq(speakersTable.id, transcriptSegments.speakerId))
+        .leftJoin(speakers, eq(speakers.id, transcriptSegments.speakerId))
         .where(eq(transcriptSegments.transcriptId, transcriptRow.id))
         .orderBy(transcriptSegments.seq);
       transcript = {
@@ -452,6 +412,7 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
         completed: item.completedAt !== null,
         assigneeName: item.assigneeName,
       })),
+      staleNote: noteStale,
       note: note
         ? {
             id: note.id,
@@ -464,7 +425,6 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
             model: note.model,
           }
         : null,
-      staleNote: noteStale,
       transcript,
       recording: {
         id: recording.id,

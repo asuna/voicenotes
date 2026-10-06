@@ -1,6 +1,7 @@
 import { apiFetch } from '@/lib/api-server';
 import { AutoRefresh } from '@/components/AutoRefresh';
 import { TranscriptPlayer } from '@/components/TranscriptPlayer';
+import { SessionTags } from '@/components/SessionTags';
 import { StageControls } from '@/components/StageControls';
 import { NoteEditor } from '@/components/NoteEditor';
 import { TranscriptEditBar, SegmentEditControls } from '@/components/TranscriptEdit';
@@ -65,6 +66,7 @@ interface SessionDetail {
     provider: string | null;
     model: string | null;
   } | null;
+  tags: Array<{ id: string; name: string }>;
   recording: {
     id: string;
     originalFilename: string;
@@ -92,6 +94,14 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
   const detail = (await response.json()) as SessionDetail;
   const statusLabel = dict.sessions.statusLabels[detail.session.status] ?? detail.session.status;
   const transcriptionStage = detail.stages.find((stage) => stage.stage === 'transcription');
+  const tagsResponse = await apiFetch(`/api/sessions/${id}/tags`);
+  const sessionTagIds = tagsResponse?.ok
+    ? ((await tagsResponse.json()) as { tags: Array<{ id: string }> }).tags.map((tag) => tag.id)
+    : [];
+  const allTagsResponse = await apiFetch('/api/tags');
+  const allTags = allTagsResponse?.ok
+    ? ((await allTagsResponse.json()) as { tags: Array<{ id: string; name: string }> }).tags
+    : [];
   const effectiveResponse = await apiFetch('/api/settings/effective');
   const effective = effectiveResponse?.ok
     ? ((await effectiveResponse.json()) as { transcription: { provider: string; model: string } | null })
@@ -122,6 +132,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
           {statusLabel}
         </span>
       </p>
+      <SessionTags dict={dict} sessionId={detail.session.id} allTags={allTags} currentTagIds={sessionTagIds} />
 
       <StageControls
         dict={dict}

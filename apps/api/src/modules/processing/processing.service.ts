@@ -25,6 +25,7 @@ import {
 import type { AppDeps } from '../../app-deps.js';
 import { getTranscriptionAdapter } from './transcription-adapters.js';
 import { getSummaryAdapter } from './summary-adapters.js';
+import { reindexSession } from '../discovery/discovery.routes.js';
 import { projectNote, type NoteBlock } from '@voicenotes/domain';
 import type { ProcessingJobData } from '@voicenotes/queue';
 
@@ -358,6 +359,7 @@ async function runSummaryStage(
       return;
     }
     await finishAttempt('succeeded');
+    await reindexSession(db, stage.voiceSessionId, stage.workspaceId);
     debugLog('summary_succeeded');
   } catch (error) {
     stopHeartbeat();
@@ -610,6 +612,7 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
     });
     await finishAttempt('succeeded');
     debugLog('succeeded');
+    await reindexSession(db, stage.voiceSessionId, stage.workspaceId);
 
     // Auto-note: a successful transcription chains into the summary stage.
     const autoNote = (
