@@ -72,3 +72,21 @@ When serving over HTTPS (e.g. behind Caddy), set `VN_COOKIE_SECURE=true` and
   never from multiple replicas concurrently.
 - The default test suite never contacts real providers and never uses fixed
   ports or a developer database.
+
+## Release notes (MVP)
+
+**Included**: single-login user + Personal Workspace; resumable chunked
+uploads (2 GB / 6 h caps); OpenAI + ElevenLabs transcription; OpenAI +
+OpenAI-compatible notes; transcript revision with stale-note detection; note
+preview regeneration; action items; full-text search + workspace tags;
+read-only shares (password/expiry/revocation); markdown/transcript/print-pdf
+exports; retention policies + 30-day recycle bin; in-app notifications +
+SMTP-gated email; admin health/usage/audit surface; Docker Compose deployment
+with optional Caddy HTTPS.
+
+**Explicitly excluded (first release)**: multiple login users and public
+signup; team workspaces/invitations; S3-compatible MediaStore (local volume
+only); local speech recognition; public API/external tokens; browser recording,
+real-time captions, meeting bots; segment splitting/manual timeline editing;
+billing/quota enforcement; enterprise OIDC/SAML. See the spec's
+"Out of Scope" for the full list.
