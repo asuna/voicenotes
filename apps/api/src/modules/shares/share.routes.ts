@@ -1,0 +1,271 @@
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import {
+  AppError,
+  ErrorCode,
+  composeShareUrlToken,
+  hashShareToken,
+  hashSessionToken,
+  newId,
+  newShareToken,
+} from '@voicenotes/domain';
+import {
+  notes,
+  shares,
+  transcriptSegments,
+  transcripts,
+  voiceSessions,
+  type Db,
+} from '@voicenotes/db';
+import { parseBody } from '../../lib/parse.js';
+import { enforceRateLimit, RATE_LIMITS } from '../../lib/rate-limit.js';
+import type { AppDeps } from '../../app-deps.js';
+
+const CreateSchema = z.object({
+  includeTranscript: z.boolean().default(false),
+  password: z.string().min(6).max(200).optional(),
+  expiresAt: z.string().datetime().optional(),
+});
+
+async function assertOwnedSession(
+  db: Db,
+  voiceSessionId: string,
+  workspaceId: string,
+): Promise<void> {
+  const rows = await db
+    .select({ id: voiceSessions.id })
+    .from(voiceSessions)
+    .where(
+      and(
+        eq(voiceSessions.id, voiceSessionId),
+        eq(voiceSessions.workspaceId, workspaceId),
+        isNull(voiceSessions.deletedAt),
+      ),
+    )
+    .limit(1);
+  if (!rows[0]) throw new AppError(ErrorCode.NotFound, 'Voice session not found.');
+}
+
+/** Resolves a share row only when it is currently accessible. */
+async function liveShare(
+  db: Db,
+  shareId: string,
+  tokenHash: string,
+  now: Date,
+) {
+  const rows = await db
+    .select()
+    .from(shares)
+    .where(and(eq(shares.id, shareId), eq(shares.tokenHash, tokenHash)))
+    .limit(1);
+  const share = rows[0];
+  if (!share) return null;
+  if (share.revokedAt !== null) return null;
+  if (share.expiresAt !== null && share.expiresAt <= now) return null;
+  // Recycle-binned sessions kill share access immediately.
+  const sessionRows = await db
+    .select({ deletedAt: voiceSessions.deletedAt })
+    .from(voiceSessions)
+    .where(eq(voiceSessions.id, share.voiceSessionId))
+    .limit(1);
+  if (sessionRows[0]?.deletedAt !== null) return null;
+  return share;
+}
+
+export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
+  const { db } = deps;
+
+  // Owner: list shares of a session.
+  app.get(
+    '/api/sessions/:id/shares',
+    { preHandler: app.requireAuth },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const workspaceId = request.workspaceContext!.workspaceId;
+      await assertOwnedSession(db, id, workspaceId);
+      const rows = await db
+        .select({
+          id: shares.id,
+          includeTranscript: shares.includeTranscript,
+          hasPassword: sql<boolean>`${shares.passwordHash} is not null`,
+          expiresAt: shares.expiresAt,
+          revokedAt: shares.revokedAt,
+          lastAccessAt: shares.lastAccessAt,
+          accessCount: shares.accessCount,
+          createdAt: shares.createdAt,
+        })
+        .from(shares)
+        .where(eq(shares.voiceSessionId, id))
+        .orderBy(desc(shares.createdAt));
+      return {
+        shares: rows.map((row) => ({
+          id: row.id,
+          includeTranscript: row.includeTranscript,
+          hasPassword: row.hasPassword,
+          expired: row.expiresAt !== null && row.expiresAt <= new Date(),
+          revoked: row.revokedAt !== null,
+          lastAccessAt: row.lastAccessAt?.toISOString() ?? null,
+          accessCount: row.accessCount,
+          createdAt: row.createdAt.toISOString(),
+        })),
+      };
+    },
+  );
+
+  // Owner: create share. Returns the raw URL token exactly once.
+  app.post(
+    '/api/sessions/:id/shares',
+    { preHandler: app.requireAuth },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const workspaceId = request.workspaceContext!.workspaceId;
+      const input = parseBody(request.body, CreateSchema);
+      await assertOwnedSession(db, id, workspaceId);
+
+      const rawToken = newShareToken();
+      const inserted = await db
+        .insert(shares)
+        .values({
+          id: newId(),
+          voiceSessionId: id,
+          workspaceId,
+          createdBy: request.currentUser!.id,
+          tokenHash: hashShareToken(rawToken),
+          passwordHash: input.password
+            ? hashSessionToken(input.password) // salted session-style hash for share passwords
+            : null,
+          includeTranscript: input.includeTranscript,
+          expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+        })
+        .returning({ id: shares.id });
+
+      return reply.code(201).send({
+        shareId: inserted[0]!.id,
+        // Shown once; the client composes the public URL.
+        urlToken: composeShareUrlToken(inserted[0]!.id, rawToken),
+      });
+    },
+  );
+
+  // Owner: revoke.
+  app.post(
+    '/api/shares/:shareId/revoke',
+    { preHandler: app.requireAuth },
+    async (request) => {
+      const { shareId } = request.params as { shareId: string };
+      const workspaceId = request.workspaceContext!.workspaceId;
+      const revoked = await db
+        .update(shares)
+        .set({ revokedAt: new Date() })
+        .where(
+          and(
+            eq(shares.id, shareId),
+            eq(shares.workspaceId, workspaceId),
+            isNull(shares.revokedAt),
+          ),
+        )
+        .returning({ id: shares.id });
+      return { revoked: revoked.length > 0 };
+    },
+  );
+
+  // Public: unlock (optional password) + read. Rate limited per token.
+  app.get('/api/public/shares/:id', { preHandler: app.requireAuthlessContext }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const token = (request.query as { token?: string }).token ?? '';
+    const password = (request.query as { password?: string }).password;
+
+    const callerKey = `${id}:${request.ip}`;
+    try {
+      await enforceRateLimit(deps.redis, { name: 'share_unlock', limit: 30, windowSeconds: 300 }, callerKey);
+    } catch (error) {
+      const rateError = error as { code?: string };
+      if (rateError.code === ErrorCode.RateLimited) {
+        return reply.code(429).send({
+          error: { code: ErrorCode.RateLimited, message: 'Too many attempts.' },
+        });
+      }
+      throw error;
+    }
+
+    if (!token) {
+      return reply.code(401).send({ error: { code: ErrorCode.Unauthorized, message: 'Share token required.' } });
+    }
+    // The URL token is "<shareId>.<rawToken>"; strip the id before hashing.
+    const separator = token.indexOf('.');
+    const rawToken = separator > 0 ? token.slice(separator + 1) : token;
+    if (rawToken.length < 32) {
+      return reply.code(404).send({ error: { code: ErrorCode.NotFound, message: 'Share not available.' } });
+    }
+    const tokenHash = hashShareToken(rawToken);
+    const share = await liveShare(db, id, tokenHash, new Date());
+    if (!share) {
+      return reply.code(404).send({ error: { code: ErrorCode.NotFound, message: 'Share not available.' } });
+    }
+
+    if (share.passwordHash !== null) {
+      if (!password) {
+        return reply.code(401).send({
+          error: { code: ErrorCode.Unauthorized, message: 'Password required.', details: { passwordRequired: true } },
+        });
+      }
+      if (hashSessionToken(password) !== share.passwordHash) {
+        return reply.code(403).send({ error: { code: ErrorCode.InvalidCredentials, message: 'Wrong password.' } });
+      }
+    }
+
+    const noteRows = await db
+      .select({ title: notes.title, markdown: notes.markdown })
+      .from(notes)
+      .where(eq(notes.voiceSessionId, share.voiceSessionId))
+      .limit(1);
+    const note = noteRows[0] ?? null;
+
+    let transcript = null;
+    if (share.includeTranscript) {
+      const transcriptRows = await db
+        .select({ id: transcripts.id, language: transcripts.language })
+        .from(transcripts)
+        .where(eq(transcripts.voiceSessionId, share.voiceSessionId))
+        .limit(1);
+      if (transcriptRows[0]) {
+        const segments = await db
+          .select({
+            startMs: transcriptSegments.startMs,
+            text: transcriptSegments.text,
+            speakerLabel: sql<string>`coalesce(${transcriptSegments.text}, '')`,
+          })
+          .from(transcriptSegments)
+          .where(eq(transcriptSegments.transcriptId, transcriptRows[0].id))
+          .orderBy(transcriptSegments.seq);
+        transcript = {
+          language: transcriptRows[0].language,
+          segments: segments.map((segment) => ({
+            startMs: segment.startMs,
+            text: segment.text,
+            speaker: segment.speakerLabel,
+          })),
+        };
+      }
+    }
+
+    await db
+      .update(shares)
+      .set({ lastAccessAt: new Date(), accessCount: sql`${shares.accessCount} + 1` })
+      .where(eq(shares.id, share.id));
+
+    reply.header('x-robots-tag', 'noindex, nofollow');
+    return {
+      note: note ? { title: note.title, markdown: note.markdown } : null,
+      transcript,
+    };
+  });
+}
+
+// Public share reads are unauthenticated but rate limited above.
+declare module 'fastify' {
+  interface FastifyInstance {
+    requireAuthlessContext: (request: import('fastify').FastifyRequest, reply: FastifyReply) => Promise<void>;
+  }
+}

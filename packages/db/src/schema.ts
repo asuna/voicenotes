@@ -512,6 +512,34 @@ export const voiceSessionSearch = pgTable(
   (table) => [index('voice_session_search_workspace_idx').on(table.workspaceId)],
 );
 
+export const shares = pgTable(
+  'shares',
+  {
+    id: uuid('id').primaryKey(),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    tokenHash: text('token_hash').notNull(),
+    passwordHash: text('password_hash'),
+    includeTranscript: boolean('include_transcript').notNull().default(false),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    lastAccessAt: timestamp('last_access_at', { withTimezone: true }),
+    accessCount: integer('access_count').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('shares_token_hash_key').on(table.tokenHash),
+    index('shares_session_idx').on(table.voiceSessionId),
+  ],
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   identities: many(authIdentities),
   sessions: many(authSessions),

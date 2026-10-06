@@ -8,3 +8,4 @@ export * from './media.js';
 export * from './media-store.js';
 export * from './processing.js';
 export * from './notes.js';
+export * from './shares.js';

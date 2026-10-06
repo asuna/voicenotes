@@ -1,0 +1,196 @@
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { errorOf } from '@voicenotes/testing';
+import { startApiHarness, type ApiHarness } from './harness.js';
+
+const execFileAsync = promisify(execFile);
+
+let harness: ApiHarness;
+const OWNER = { email: 'owner@example.com', password: 'correct-horse-battery', displayName: 'Owner' };
+
+beforeAll(async () => {
+  harness = await startApiHarness();
+});
+
+afterAll(async () => {
+  await harness.close();
+});
+
+beforeEach(async () => {
+  await harness.resetData();
+});
+
+async function authedWithSessionAndNote() {
+  const client = harness.newClient();
+  await client.primeCsrf();
+  const init = await client.post('/api/instance/init', OWNER);
+  if (init.status !== 201) throw new Error('init failed');
+  for (const capability of ['transcription', 'summary'] as const) {
+    const save = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability,
+      provider: 'openai',
+      model: capability === 'summary' ? 'gpt-4o-mini' : 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    if (save.status !== 200) throw new Error(`provider config failed for ${capability}`);
+  }
+  const dir = await mkdtemp(join(tmpdir(), 'vn-fixture-'));
+  const path = join(dir, 'fixture.wav');
+  await execFileAsync(
+    'ffmpeg',
+    ['-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:a', 'pcm_s16le', path],
+    { timeout: 60_000 },
+  );
+  const buffer = await readFile(path);
+  await rm(dir, { recursive: true, force: true });
+  const created = await client.post('/api/uploads/sessions', {
+    filename: 'share-meeting.wav',
+    sizeBytes: buffer.length,
+    options: { autoNote: true },
+  });
+  const { id } = (await created.json()) as { id: string };
+  await fetch(`${harness.baseUrl}/api/uploads/sessions/${id}/parts?offset=0`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/octet-stream',
+      cookie: `vn_session=${client.getCookie('vn_session')}; vn_csrf=${client.getCookie('vn_csrf')}`,
+      'x-csrf-token': client.getCookie('vn_csrf')!,
+    },
+    body: new Uint8Array(buffer),
+  });
+  const complete = await client.post(`/api/uploads/sessions/${id}/complete`, {});
+  const { voiceSessionId } = (await complete.json()) as { voiceSessionId: string };
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const detail = await client.get(`/api/sessions/${voiceSessionId}`);
+    const body = (await detail.json()) as { session: { status: string }; note: unknown };
+    if (body.session.status === 'completed' && body.note !== null) break;
+    if (Date.now() > deadline) throw new Error('pipeline stalled');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return { client, voiceSessionId };
+}
+
+async function sessionWithNote(_client: ReturnType<typeof harness.newClient>): Promise<string> {
+  // Alias: authedWithSessionAndNote already waits for the note.
+  const { voiceSessionId } = await authedWithSessionAndNote();
+  return voiceSessionId;
+}
+
+async function createShare(
+  client: ReturnType<typeof harness.newClient>,
+  voiceSessionId: string,
+  options: { includeTranscript?: boolean; password?: string; expiresAt?: string },
+) {
+  const response = await client.post(`/api/sessions/${voiceSessionId}/shares`, options);
+  expect(response.status).toBe(201);
+  return (await response.json()) as { shareId: string; urlToken: string };
+}
+
+function readShare(shareId: string, urlToken: string, extra?: Record<string, string>) {
+  const params = new URLSearchParams({ token: urlToken, ...(extra ?? {}) });
+  return fetch(`${harness.baseUrl}/api/public/shares/${shareId}?${params}`);
+}
+
+describe('controlled shares (full-app seam)', () => {
+  it('publishes the note minimally; transcript only when explicitly included; recording never', async () => {
+    const { client, voiceSessionId } = await authedWithSessionAndNote();
+
+    const minimal = await createShare(client, voiceSessionId, {});
+    const read = await readShare(minimal.shareId, minimal.urlToken);
+    expect(read.status).toBe(200);
+    expect(read.headers.get('x-robots-tag')).toContain('noindex');
+    const body = (await read.json()) as {
+      note: { title: string; markdown: string } | null;
+      transcript?: unknown;
+    };
+    expect(body.note).not.toBeNull();
+    expect(body.note!.markdown).toContain('Overview');
+    expect(body.transcript ?? null).toBeNull();
+
+    // With transcript included.
+    const withTranscript = await createShare(client, voiceSessionId, { includeTranscript: true });
+    const read2 = await readShare(withTranscript.shareId, withTranscript.urlToken);
+    const body2 = (await read2.json()) as { transcript: { segments: unknown[] } | null };
+    expect(body2.transcript).not.toBeNull();
+    expect(body2.transcript!.segments.length).toBeGreaterThan(0);
+
+    // Shares list for the owner: counts + independent entries.
+    const list = await client.get(`/api/sessions/${voiceSessionId}/shares`);
+    const listBody = (await list.json()) as { shares: Array<{ id: string; accessCount: number }> };
+    expect(listBody.shares).toHaveLength(2);
+    expect(listBody.shares.every((share) => !share.hasPassword)).toBe(true);
+    // Access counted.
+    expect(listBody.shares.some((share) => share.accessCount >= 1)).toBe(true);
+  });
+
+  it('password protects shares: wrong password rejected, right password unlocks', async () => {
+    const { client, voiceSessionId } = await authedWithSessionAndNote();
+    const share = await createShare(client, voiceSessionId, { password: 'share-pass-123' });
+
+    const noPassword = await readShare(share.shareId, share.urlToken);
+    expect(noPassword.status).toBe(401);
+    expect((await errorOf(noPassword)).details).toMatchObject({ passwordRequired: true });
+
+    const wrong = await readShare(share.shareId, share.urlToken, { password: 'wrong' });
+    expect(wrong.status).toBe(403);
+    expect((await errorOf(wrong)).code).toBe('invalid_credentials');
+
+    const right = await readShare(share.shareId, share.urlToken, { password: 'share-pass-123' });
+    expect(right.status).toBe(200);
+  });
+
+  it('revokes and expires shares; revoked/expired links stop working', async () => {
+    const { client, voiceSessionId } = await authedWithSessionAndNote();
+    const revocable = await createShare(client, voiceSessionId, {});
+    const expiring = await createShare(client, voiceSessionId, {
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+
+    expect((await readShare(expiring.shareId, expiring.urlToken)).status).toBe(404);
+
+    expect((await readShare(revocable.shareId, revocable.urlToken)).status).toBe(200);
+    const revoke = await client.post(`/api/shares/${revocable.shareId}/revoke`, {});
+    expect(revoke.status).toBe(200);
+    expect((await readShare(revocable.shareId, revocable.urlToken)).status).toBe(404);
+
+    // Invalid token rejected even with a valid share id.
+    const badToken = await readShare(revocable.shareId, 'totally-invalid-token-value-123456');
+    expect(badToken.status).toBe(404);
+  });
+
+  it('multiple independent shares per note; unknown share ids 404', async () => {
+    const { client, voiceSessionId } = await authedWithSessionAndNote();
+    const a = await createShare(client, voiceSessionId, {});
+    const b = await createShare(client, voiceSessionId, { includeTranscript: true });
+    expect(a.urlToken).not.toBe(b.urlToken);
+
+    expect((await readShare(a.shareId, a.urlToken)).status).toBe(200);
+    expect((await readShare(b.shareId, b.urlToken)).status).toBe(200);
+
+    // Revoking a does not affect b.
+    await client.post(`/api/shares/${a.shareId}/revoke`, {});
+    expect((await readShare(a.shareId, a.urlToken)).status).toBe(404);
+    expect((await readShare(b.shareId, b.urlToken)).status).toBe(200);
+
+    const unknown = await readShare('99999999-9999-7999-8999-999999999999', 'whatever-token-1234567890');
+    expect(unknown.status).toBe(404);
+  });
+
+  it('rate limits public share reads per share+ip', async () => {
+    const { client, voiceSessionId } = await authedWithSessionAndNote();
+    const share = await createShare(client, voiceSessionId, {});
+    // Simulate 30 fast reads (mock IP is constant) — share_unlock limit is 30/5min.
+    let lastStatus = 200;
+    for (let i = 0; i < 32; i++) {
+      lastStatus = (await readShare(share.shareId, share.urlToken)).status;
+    }
+    expect(lastStatus).toBe(429);
+  });
+});

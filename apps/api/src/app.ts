@@ -26,6 +26,7 @@ import { registerTranscriptRoutes } from './modules/transcripts/transcript.route
 import { registerNotePreviewRoutes } from './modules/notes/note-preview.routes.js';
 import { registerActionItemRoutes } from './modules/action-items/action-item.routes.js';
 import { registerDiscoveryRoutes } from './modules/discovery/discovery.routes.js';
+import { registerShareRoutes } from './modules/shares/share.routes.js';
 import { resolveSession } from './modules/instance/instance.service.js';
 import type { AppDeps } from './app-deps.js';
 
@@ -82,6 +83,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       });
     }
   });
+
+  // Public routes (share reads) are unauthenticated: the CSRF GET default and
+  // rate limits still apply; this decorator only marks the route as public.
+  app.decorate('requireAuthlessContext', async () => {});
 
   app.decorate('requireAuth', async (request: FastifyRequest) => {
     const identity = await resolveSession(db, request.cookies[SESSION_COOKIE]);
@@ -180,6 +185,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerNotePreviewRoutes(app, deps);
   registerActionItemRoutes(app, deps);
   registerDiscoveryRoutes(app, deps);
+  registerShareRoutes(app, deps);
 
   return app;
 }
