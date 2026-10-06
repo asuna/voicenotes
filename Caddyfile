@@ -1,0 +1,6 @@
+# Optional HTTPS reverse proxy (docker compose --profile https up).
+# Set DOMAIN in .env; Caddy provisions Let's Encrypt certificates automatically.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy web:3000
+}

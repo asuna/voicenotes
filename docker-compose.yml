@@ -61,6 +61,9 @@ services:
         condition: service_healthy
     volumes:
       - mediadata:/data/media
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 256
     ports:
       - '${API_PORT:-8080}:8080'
     healthcheck:
@@ -86,6 +89,9 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 256
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8082/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
@@ -114,7 +120,22 @@ services:
       start_period: 15s
     restart: unless-stopped
 
+  caddy:
+    image: caddy:2-alpine
+    profiles: ['https']
+    ports:
+      - '${HTTPS_PORT:-443}:443'
+      - '${HTTPS_PORT:-443}:443/udp'
+    volumes:
+      - caddydata:/data
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
+  caddydata:
   pgdata:
   redisdata:
   mediadata:
