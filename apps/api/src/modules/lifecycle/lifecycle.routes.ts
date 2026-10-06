@@ -15,6 +15,7 @@ import {
 } from '@voicenotes/db';
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
+import { recordAudit } from '../../lib/audit.js';
 
 const RETENTION_DAYS = [7, 30, 90, 180] as const;
 
@@ -86,6 +87,15 @@ export function registerLifecycleRoutes(app: FastifyInstance, deps: AppDeps): vo
       })
       .where(and(eq(voiceSessions.workspaceId, workspaceId), isNull(voiceSessions.deletedAt)));
 
+    await recordAudit(deps.db, {
+      workspaceId,
+      actorUserId: request.currentUser!.id,
+      action: 'workspace.retention_policy',
+      resourceKind: 'workspace',
+      resourceId: workspaceId,
+      summary: `retentionDays=${input.retentionDays}`,
+    });
+
     const interval = sql`now() + (${input.retentionDays} || ' days')::interval`;
     await deps.db.execute(
       sql`update recordings set retention_expires_at = ${input.retentionDays > 0 ? interval : sql`null`}
@@ -112,6 +122,14 @@ export function registerLifecycleRoutes(app: FastifyInstance, deps: AppDeps): vo
       )
       .returning({ id: voiceSessions.id });
     if (updated.length === 0) throw new AppError(ErrorCode.NotFound, 'Voice session not found.');
+    await recordAudit(db, {
+      workspaceId,
+      actorUserId: request.currentUser!.id,
+      action: 'session.delete',
+      resourceKind: 'voice_session',
+      resourceId: id,
+      summary: 'moved to recycle bin; shares revoked',
+    });
 
     // All shares die with the session.
     await db
@@ -137,6 +155,13 @@ export function registerLifecycleRoutes(app: FastifyInstance, deps: AppDeps): vo
       )
       .returning({ id: voiceSessions.id });
     if (restored.length === 0) throw new AppError(ErrorCode.NotFound, 'Session is not in the recycle bin.');
+    await recordAudit(db, {
+      workspaceId,
+      actorUserId: request.currentUser!.id,
+      action: 'session.restore',
+      resourceKind: 'voice_session',
+      resourceId: id,
+    });
     return { restored: true };
   });
 

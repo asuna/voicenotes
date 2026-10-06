@@ -99,6 +99,12 @@ interface Dict {
     stored: string;
     notConfigured: string;
   };
+  ops: {
+    health: string;
+    usage: string;
+    queue: string;
+    recordings: string;
+  };
   notifications: {
     title: string;
     empty: string;
@@ -262,6 +268,12 @@ const zh: Dict = {
     processingSettings: '处理设置',
     transcriptPending: '转录尚未开始。',
     open: '打开',
+  },
+  ops: {
+    health: '服务健康',
+    usage: '用量',
+    queue: '处理队列',
+    recordings: '录音数',
   },
   notifications: {
     title: '通知',
@@ -454,6 +466,12 @@ const en: Dict = {
     processingSettings: 'Processing settings',
     transcriptPending: 'Transcription has not started yet.',
     open: 'Open',
+  },
+  ops: {
+    health: 'Service health',
+    usage: 'Usage',
+    queue: 'Processing queue',
+    recordings: 'Recordings',
   },
   notifications: {
     title: 'Notifications',

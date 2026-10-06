@@ -30,6 +30,7 @@ import { registerShareRoutes } from './modules/shares/share.routes.js';
 import { registerExportRoutes } from './modules/exports/export.routes.js';
 import { registerLifecycleRoutes } from './modules/lifecycle/lifecycle.routes.js';
 import { registerNotificationRoutes } from './modules/notifications/notification.routes.js';
+import { registerOpsRoutes } from './modules/ops/ops.routes.js';
 import { resolveSession } from './modules/instance/instance.service.js';
 import type { AppDeps } from './app-deps.js';
 
@@ -192,6 +193,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerExportRoutes(app, deps);
   registerLifecycleRoutes(app, deps);
   registerNotificationRoutes(app, deps);
+  registerOpsRoutes(app, deps);
 
   return app;
 }

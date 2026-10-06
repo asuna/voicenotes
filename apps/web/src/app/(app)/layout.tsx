@@ -34,6 +34,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {dict.appName}
         </a>
         <AppNav dict={dict} />
+        {session.user.isSystemAdmin ? (
+          <a href="/ops" className="user-chip">
+            {dict.settings.admin}
+          </a>
+        ) : null}
         <div className="header-actions">
           <span className="user-chip" data-testid="current-user">
             {session.user.displayName}

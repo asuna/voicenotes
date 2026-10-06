@@ -21,6 +21,7 @@ import {
 import { parseBody } from '../../lib/parse.js';
 import { enforceRateLimit, RATE_LIMITS } from '../../lib/rate-limit.js';
 import type { AppDeps } from '../../app-deps.js';
+import { recordAudit } from '../../lib/audit.js';
 
 const CreateSchema = z.object({
   includeTranscript: z.boolean().default(false),
@@ -140,6 +141,14 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
         })
         .returning({ id: shares.id });
 
+      await recordAudit(db, {
+        workspaceId,
+        actorUserId: request.currentUser!.id,
+        action: 'share.create',
+        resourceKind: 'share',
+        resourceId: inserted[0]!.id,
+        summary: `includeTranscript=${input.includeTranscript ? 'true' : 'false'}`,
+      });
       return reply.code(201).send({
         shareId: inserted[0]!.id,
         // Shown once; the client composes the public URL.
@@ -166,6 +175,15 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
           ),
         )
         .returning({ id: shares.id });
+      if (revoked.length > 0) {
+        await recordAudit(db, {
+          workspaceId,
+          actorUserId: request.currentUser!.id,
+          action: 'share.revoke',
+          resourceKind: 'share',
+          resourceId: shareId,
+        });
+      }
       return { revoked: revoked.length > 0 };
     },
   );
