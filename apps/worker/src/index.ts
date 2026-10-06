@@ -8,7 +8,7 @@ import {
   pruneExpiredSessions,
   pruneExpiredUploadSessions,
 } from '@voicenotes/db';
-import { pruneNotePreviews } from '@voicenotes/api/processing';
+import { pruneNotePreviews, runLifecycleSweep } from '@voicenotes/api/processing';
 import { createProcessingQueue } from '@voicenotes/queue';
 import { recoverStalledAttempts } from '@voicenotes/api/processing';
 import { createProcessingWorker } from '@voicenotes/api/processing';
@@ -50,6 +50,9 @@ const housekeeping = setInterval(() => {
   });
   pruneNotePreviews(db).catch((error: unknown) => {
     console.error(JSON.stringify({ event: 'preview_housekeeping_failed', error: String(error) }));
+  });
+  runLifecycleSweep({ db, mediaStore }).catch((error: unknown) => {
+    console.error(JSON.stringify({ event: 'lifecycle_sweep_failed', error: String(error) }));
   });
 }, HOUSEKEEPING_INTERVAL_MS);
 

@@ -28,6 +28,7 @@ import { registerActionItemRoutes } from './modules/action-items/action-item.rou
 import { registerDiscoveryRoutes } from './modules/discovery/discovery.routes.js';
 import { registerShareRoutes } from './modules/shares/share.routes.js';
 import { registerExportRoutes } from './modules/exports/export.routes.js';
+import { registerLifecycleRoutes } from './modules/lifecycle/lifecycle.routes.js';
 import { resolveSession } from './modules/instance/instance.service.js';
 import type { AppDeps } from './app-deps.js';
 
@@ -188,6 +189,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerDiscoveryRoutes(app, deps);
   registerShareRoutes(app, deps);
   registerExportRoutes(app, deps);
+  registerLifecycleRoutes(app, deps);
 
   return app;
 }

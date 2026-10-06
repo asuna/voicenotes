@@ -1,4 +1,6 @@
 import { Worker } from 'bullmq';
+import { runLifecycleSweep } from '../lifecycle/lifecycle.routes.js';
+export { runLifecycleSweep };
 import type { ProcessingJobData } from '@voicenotes/queue';
 import { executeProcessingJob, type StageExecutionDeps } from './processing.service.js';
 
