@@ -138,9 +138,10 @@ describe('ElevenLabs transcription via the full pipeline (full-app seam)', () =>
     for (;;) {
       const detail = await client.get(`/api/sessions/${voiceSessionId}`);
       body = (await detail.json()) as typeof body;
-      const stages = (body as unknown as { stages: Array<{ status: string }> }).stages;
-      if (stages?.[0]?.status === 'failed' || body!.transcript !== null) break;
-      if (Date.now() > deadline) throw new Error(`pipeline stalled: ${JSON.stringify(stages)}`);
+      // Poll on the derived status: the detail handler reads transcript and
+      // stages in two queries, so transcript presence alone can race a commit.
+      if (body!.session.status === 'completed' || body!.session.status === 'transcription_failed') break;
+      if (Date.now() > deadline) throw new Error(`pipeline stalled: ${body!.session.status}`);
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
 
