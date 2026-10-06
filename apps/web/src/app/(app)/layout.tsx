@@ -4,6 +4,7 @@ import { getDictionary, getLocale, getThemePreference } from '@/lib/prefs';
 import { LogoutButton, LanguageSwitch, ThemeSwitch } from '@/components/ShellControls';
 import type { ThemePreference } from '@/lib/i18n';
 import { AppNav } from '@/components/AppNav';
+import { NotificationCenter } from '@/components/NotificationCenter';
 
 interface SessionPayload {
   user: { id: string; email: string; displayName: string; locale: string; isSystemAdmin: boolean };
@@ -37,6 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <span className="user-chip" data-testid="current-user">
             {session.user.displayName}
           </span>
+          <NotificationCenter dict={dict} />
           <LanguageSwitch dict={dict} current={locale} />
           <ThemeSwitch dict={dict} current={theme as ThemePreference} />
           <LogoutButton dict={dict} />

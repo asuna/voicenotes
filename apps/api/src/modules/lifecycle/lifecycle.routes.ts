@@ -2,6 +2,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { AppError, ErrorCode } from '@voicenotes/domain';
+import { createNotification } from '../notifications/notification.routes.js';
 import {
   actionItems,
   notes,
@@ -219,6 +220,33 @@ export async function runLifecycleSweep(deps: LifecycleSweepDeps, now: Date = ne
     await mediaStore.delete(`${recording.storageKey}-audio`);
     await db.delete(recordings).where(eq(recordings.id, recording.id));
     expiredRecordings += 1;
+  }
+
+  // Expiry warnings: once per recording, 24h before deletion.
+  const expiringSoon = await db
+    .select({
+      id: recordings.id,
+      voiceSessionId: recordings.voiceSessionId,
+      workspaceId: recordings.workspaceId,
+    })
+    .from(recordings)
+    .where(
+      and(
+        isNotNull(recordings.retentionExpiresAt),
+        sql`${recordings.retentionExpiresAt} <= ${new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString()}`,
+        sql`${recordings.retentionExpiresAt} > ${now.toISOString()}`,
+      ),
+    )
+    .limit(100);
+  for (const recording of expiringSoon) {
+    await createNotification(db, {
+      workspaceId: recording.workspaceId,
+      voiceSessionId: recording.voiceSessionId,
+      kind: 'recording_expiring',
+      dedupeKey: `recording_expiring:${recording.id}`,
+      title: '录音即将到期',
+      summary: '录音媒体将在 24 小时内按保留策略删除，文字成果会保留。',
+    });
   }
 
   // 2) Purge recycle-bin sessions past purge_after.

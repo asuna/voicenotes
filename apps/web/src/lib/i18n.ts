@@ -99,6 +99,11 @@ interface Dict {
     stored: string;
     notConfigured: string;
   };
+  notifications: {
+    title: string;
+    empty: string;
+    markRead: string;
+  };
   todos: {
     title: string;
     empty: string;
@@ -257,6 +262,11 @@ const zh: Dict = {
     processingSettings: '处理设置',
     transcriptPending: '转录尚未开始。',
     open: '打开',
+  },
+  notifications: {
+    title: '通知',
+    empty: '暂无未读通知。',
+    markRead: '标为已读',
   },
   todos: {
     title: '待办事项',
@@ -444,6 +454,11 @@ const en: Dict = {
     processingSettings: 'Processing settings',
     transcriptPending: 'Transcription has not started yet.',
     open: 'Open',
+  },
+  notifications: {
+    title: 'Notifications',
+    empty: 'No unread notifications.',
+    markRead: 'Mark read',
   },
   todos: {
     title: 'Action Items',

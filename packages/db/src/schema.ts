@@ -540,6 +540,40 @@ export const shares = pgTable(
   ],
 );
 
+export const notificationKindEnum = pgEnum('notification_kind', [
+  'transcription_failed',
+  'note_failed',
+  'recording_expiring',
+  'export_done',
+]);
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    kind: notificationKindEnum('kind').notNull(),
+    /** Stable dedupe key: retrying a stage never duplicates a notification. */
+    dedupeKey: text('dedupe_key').notNull(),
+    resourceVoiceSessionId: uuid('resource_voice_session_id').references(() => voiceSessions.id, {
+      onDelete: 'cascade',
+    }),
+    title: text('title').notNull(),
+    summary: text('summary').notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('notifications_dedupe_key').on(table.dedupeKey),
+    index('notifications_user_idx').on(table.userId, table.createdAt),
+  ],
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   identities: many(authIdentities),
   sessions: many(authSessions),

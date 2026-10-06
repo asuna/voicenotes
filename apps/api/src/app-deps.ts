@@ -14,4 +14,5 @@ export interface AppDeps {
   cipher: CredentialCipher;
   mediaStore: MediaStore;
   processingQueue: ProcessingQueue;
+  appLog?: { info: (obj: Record<string, unknown>, msg?: string) => void };
 }

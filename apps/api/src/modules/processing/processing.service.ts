@@ -26,6 +26,7 @@ import type { AppDeps } from '../../app-deps.js';
 import { getTranscriptionAdapter } from './transcription-adapters.js';
 import { getSummaryAdapter } from './summary-adapters.js';
 import { reindexSession } from '../discovery/discovery.routes.js';
+import { createNotification } from '../notifications/notification.routes.js';
 import { projectNote, type NoteBlock } from '@voicenotes/domain';
 import type { ProcessingJobData } from '@voicenotes/queue';
 
@@ -376,6 +377,15 @@ async function runSummaryStage(
         updatedAt: new Date(),
       })
       .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
+
+    await createNotification(db, {
+      workspaceId: stage.workspaceId,
+      voiceSessionId: stage.voiceSessionId,
+      kind: 'note_failed',
+      dedupeKey: `stage_failed:${stage.id}:${attemptNumber}`,
+      title: '纪要生成失败',
+      summary: `${errorCode}: ${summary}`,
+    });
   }
 }
 
@@ -642,6 +652,15 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
         updatedAt: new Date(),
       })
       .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
+
+    await createNotification(db, {
+      workspaceId: stage.workspaceId,
+      voiceSessionId: stage.voiceSessionId,
+      kind: 'transcription_failed',
+      dedupeKey: `stage_failed:${stage.id}:${attemptNumber}`,
+      title: '转录失败',
+      summary: `${errorCode}: ${summary}`,
+    });
   }
 }
 
