@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import type { Dictionary } from '@/lib/i18n';
+import { SegmentEditControls } from '@/components/TranscriptEdit';
 
 export interface PlayerSegment {
   id: string;
@@ -9,6 +11,12 @@ export interface PlayerSegment {
   endMs: number;
   text: string;
   speaker: string | null;
+  speakerId: string | null;
+}
+
+export interface TranscriptRevisionState {
+  revision: number;
+  segments: PlayerSegment[];
 }
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
@@ -31,14 +39,24 @@ export function TranscriptPlayer({
   sessionId,
   mediaFormat,
   durationMs,
-  segments,
+  initialRevision,
+  initialSegments,
 }: {
   dict: Dictionary;
   sessionId: string;
   mediaFormat: string;
   durationMs: number;
-  segments: PlayerSegment[];
+  initialRevision: number;
+  initialSegments: PlayerSegment[];
 }) {
+  const router = useRouter();
+  // Local revision state so edits re-render without a full reload.
+  const [revision, setRevision] = useState(initialRevision);
+  const [segments, setSegments] = useState(initialSegments);
+  useEffect(() => {
+    setRevision(initialRevision);
+    setSegments(initialSegments);
+  }, [initialRevision, initialSegments]);
   const audioRef = useRef<HTMLAudioElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const [currentMs, setCurrentMs] = useState(0);
@@ -139,8 +157,9 @@ export function TranscriptPlayer({
         </button>
       </div>
       <ol className="transcript-list transcript-sync" ref={listRef} data-testid="transcript">
-        {segments.map((segment) => {
+        {segments.map((segment, index) => {
           const isActive = segment.id === activeId;
+          const previous = segments[index - 1];
           return (
             <li
               key={segment.id}
@@ -161,6 +180,18 @@ export function TranscriptPlayer({
                 {segment.speaker ?? '—'}
               </span>
               <span>{segment.text}</span>
+              <SegmentEditControls
+                dict={dict}
+                sessionId={sessionId}
+                revision={revision}
+                segment={segment}
+                previousSegmentId={previous?.id ?? null}
+                onSaved={(newRevision) => {
+                  setRevision(newRevision);
+                  // Re-render with server truth: merges change the segment list.
+                  router.refresh();
+                }}
+              />
             </li>
           );
         })}

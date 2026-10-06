@@ -100,6 +100,17 @@ interface Dict {
     stored: string;
     notConfigured: string;
   };
+  transcriptEdit: {
+    edit: string;
+    save: string;
+    cancel: string;
+    merge: string;
+    renameSpeaker: string;
+    staleNote: string;
+    regenerateNote: string;
+    regenerateNoteHint: string;
+    conflict: string;
+  };
   note: {
     title: string;
     empty: string;
@@ -256,6 +267,17 @@ const zh: Dict = {
     clearedOk: '已清除。',
     stored: '已配置',
     notConfigured: '未配置',
+  },
+  transcriptEdit: {
+    edit: '编辑',
+    save: '保存',
+    cancel: '取消',
+    merge: '合并',
+    renameSpeaker: '重命名说话人',
+    staleNote: '纪要可能已过期：转录内容在生成后被修改过。',
+    regenerateNote: '基于最新转录重新生成纪要',
+    regenerateNoteHint: '重新生成不会自动覆盖当前纪要。',
+    conflict: '转录已被其他修改更新，请重新加载。',
   },
   note: {
     title: '纪要',
@@ -414,6 +436,17 @@ const en: Dict = {
     clearedOk: 'Cleared.',
     stored: 'Configured',
     notConfigured: 'Not configured',
+  },
+  transcriptEdit: {
+    edit: 'Edit',
+    save: 'Save',
+    cancel: 'Cancel',
+    merge: 'Merge',
+    renameSpeaker: 'Rename speaker',
+    staleNote: 'This note may be out of date: the transcript changed after it was generated.',
+    regenerateNote: 'Regenerate note from the latest transcript',
+    regenerateNoteHint: 'Regenerating never overwrites the current note automatically.',
+    conflict: 'The transcript was updated by another edit. Please reload.',
   },
   note: {
     title: 'Note',

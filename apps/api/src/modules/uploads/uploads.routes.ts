@@ -370,6 +370,12 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
       .where(eq(transcripts.voiceSessionId, session.id))
       .limit(1);
     const transcriptRow = transcriptRows[0];
+    const noteStale =
+      note !== null &&
+      transcriptRow !== undefined &&
+      note.generatedFromTranscriptRevision !== null &&
+      note.generatedFromTranscriptRevision < transcriptRow.revision;
+
     let transcript = null;
     if (transcriptRow) {
       const segments = await db
@@ -379,6 +385,7 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
           startMs: transcriptSegments.startMs,
           endMs: transcriptSegments.endMs,
           text: transcriptSegments.text,
+          speakerId: transcriptSegments.speakerId,
           speakerLabel: speakersTable.providerLabel,
           speakerName: speakersTable.displayName,
         })
@@ -398,6 +405,7 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
           endMs: segment.endMs,
           text: segment.text,
           speaker: segment.speakerName ?? segment.speakerLabel,
+          speakerId: segment.speakerId,
         })),
       };
     }
@@ -436,6 +444,7 @@ export function registerSessionRoutes(app: FastifyInstance, deps: AppDeps): void
             model: note.model,
           }
         : null,
+      staleNote: noteStale,
       transcript,
       recording: {
         id: recording.id,

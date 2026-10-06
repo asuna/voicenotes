@@ -3,6 +3,7 @@ import { AutoRefresh } from '@/components/AutoRefresh';
 import { TranscriptPlayer } from '@/components/TranscriptPlayer';
 import { StageControls } from '@/components/StageControls';
 import { NoteEditor } from '@/components/NoteEditor';
+import { TranscriptEditBar, SegmentEditControls } from '@/components/TranscriptEdit';
 import { getDictionary } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
 
@@ -14,6 +15,7 @@ interface TranscriptSegmentDto {
   endMs: number;
   text: string;
   speaker: string | null;
+  speakerId: string | null;
 }
 
 interface SessionDetail {
@@ -37,6 +39,7 @@ interface SessionDetail {
     provider: string | null;
     model: string | null;
   }>;
+  staleNote: boolean;
   transcript: {
     id: string;
     language: string;
@@ -101,6 +104,11 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
   return (
     <>
       <AutoRefresh status={detail.session.status} />
+      {detail.staleNote ? (
+        <div className="error-banner" role="status" data-testid="stale-note">
+          {dict.transcriptEdit.staleNote} {dict.transcriptEdit.regenerateNoteHint}
+        </div>
+      ) : null}
       <h1 className="page-title">{detail.session.title}</h1>
       <p className="field-hint">
         <span className={`status-chip status-${detail.session.status}`} data-testid="session-status">
@@ -172,7 +180,8 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
             sessionId={detail.session.id}
             mediaFormat={detail.recording.mediaFormat}
             durationMs={detail.recording.durationMs}
-            segments={detail.transcript.segments}
+            initialRevision={detail.transcript.revision}
+            initialSegments={detail.transcript.segments}
           />
         </div>
       ) : (
