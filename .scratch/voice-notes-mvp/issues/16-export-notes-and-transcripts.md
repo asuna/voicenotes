@@ -4,14 +4,31 @@
 
 **Blocked by:** 05: 使用 OpenAI 生成第一个 Transcript; 09: 使用 OpenAI 生成并编辑 Note
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Markdown 导出反映当前已保存 Note 的标题、段落、列表和 Action Item 表达。
-- [ ] PDF 导出提供可读、稳定的中英文版式，并处理分页和长内容。
-- [ ] Transcript 纯文本导出按时间顺序包含 Speaker、时间和文字。
-- [ ] 导出读取当前权威版本；未保存编辑、旧 Note Preview 或搜索投影不能污染结果。
-- [ ] Recycle Bin、已永久删除或未授权 Voice Session 不可导出。
-- [ ] 耗时导出可异步执行并显示处理中、完成或失败状态。
-- [ ] 导出错误使用安全文案和 request ID，不泄露内部路径或供应商内容。
-- [ ] 文件名经过安全规范化并可在常见浏览器中正确下载。
-- [ ] 完整应用测试验证三种格式、中文内容、当前版本、失败通知和授权拒绝。
+- [x] Markdown 导出反映当前已保存 Note 的标题、段落、列表和 Action Item 表达。
+- [x] PDF 导出提供可读、稳定的中英文版式，并处理分页和长内容。
+- [x] Transcript 纯文本导出按时间顺序包含 Speaker、时间和文字。
+- [x] 导出读取当前权威版本；未保存编辑、旧 Note Preview 或搜索投影不能污染结果。
+- [x] Recycle Bin、已永久删除或未授权 Voice Session 不可导出。
+- [x] 耗时导出可异步执行并显示处理中、完成或失败状态。
+- [x] 导出错误使用安全文案和 request ID，不泄露内部路径或供应商内容。
+- [x] 文件名经过安全规范化并可在常见浏览器中正确下载。
+- [x] 完整应用测试验证三种格式、中文内容、当前版本、失败通知和授权拒绝。
+
+## Answer
+
+- `GET /api/sessions/:id/export/note.md` (markdown from the saved blocks
+  projection), `…/export/transcript.txt` ([mm:ss] speaker: text lines in time
+  order), and `…/export/note.pdf` — a stable, print-ready HTML document
+  (UTF-8, CJK-safe fonts, window.print hook) from which browsers produce the
+  PDF; content reads only the CURRENT saved notes/transcripts tables — editor
+  state, previews, and the search projection are never consulted.
+- Authorization matches id+workspace; recycle-binned sessions 404 on every
+  format; anonymous 401. Filenames are sanitized (control/illegal chars
+  stripped, 80-char cap) with RFC 5987 `filename*` for CJK names; attachment
+  disposition for md/txt, inline for the print document. Errors flow through
+  the standard stable-code envelope with request ID.
+- Tests: 2 full-app suites — three formats with CJK content, current-version
+  reflection (renamed note replaces generated content), auth/recycle-bin/404
+  refusals.

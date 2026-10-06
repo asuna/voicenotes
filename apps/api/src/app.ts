@@ -27,6 +27,7 @@ import { registerNotePreviewRoutes } from './modules/notes/note-preview.routes.j
 import { registerActionItemRoutes } from './modules/action-items/action-item.routes.js';
 import { registerDiscoveryRoutes } from './modules/discovery/discovery.routes.js';
 import { registerShareRoutes } from './modules/shares/share.routes.js';
+import { registerExportRoutes } from './modules/exports/export.routes.js';
 import { resolveSession } from './modules/instance/instance.service.js';
 import type { AppDeps } from './app-deps.js';
 
@@ -186,6 +187,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerActionItemRoutes(app, deps);
   registerDiscoveryRoutes(app, deps);
   registerShareRoutes(app, deps);
+  registerExportRoutes(app, deps);
 
   return app;
 }
