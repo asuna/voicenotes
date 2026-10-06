@@ -235,6 +235,7 @@ export const uploadSessions = pgTable(
 );
 
 export const stageKindEnum = pgEnum('processing_stage_kind', ['transcription', 'summary']);
+export const stagePurposeEnum = pgEnum('processing_stage_purpose', ['current', 'preview']);
 export const stageStatusEnum = pgEnum('processing_stage_status', [
   'pending',
   'running',
@@ -264,6 +265,7 @@ export const processingStages = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
     stage: stageKindEnum('stage').notNull(),
+    purpose: stagePurposeEnum('purpose').notNull().default('current'),
     status: stageStatusEnum('status').notNull().default('pending'),
     attemptsCount: integer('attempts_count').notNull().default(0),
     lastErrorCode: text('last_error_code'),
@@ -274,7 +276,11 @@ export const processingStages = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex('processing_stages_session_kind_key').on(table.voiceSessionId, table.stage),
+    uniqueIndex('processing_stages_session_kind_key').on(
+      table.voiceSessionId,
+      table.stage,
+      table.purpose,
+    ),
     index('processing_stages_status_idx').on(table.status, table.updatedAt),
   ],
 );
@@ -384,6 +390,46 @@ export const notes = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [uniqueIndex('notes_voice_session_key').on(table.voiceSessionId)],
+);
+
+export const previewStatusEnum = pgEnum('note_preview_status', [
+  'generating',
+  'ready',
+  'accepted',
+  'rejected',
+  'expired',
+]);
+
+/**
+ * Candidate note produced for comparison. At most one unprocessed preview per
+ * voice session; acceptance replaces the current note atomically.
+ */
+export const notePreviews = pgTable(
+  'note_previews',
+  {
+    id: uuid('id').primaryKey(),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    stageId: uuid('stage_id').references(() => processingStages.id, { onDelete: 'set null' }),
+    status: previewStatusEnum('status').notNull().default('generating'),
+    candidateTitle: text('candidate_title'),
+    candidateBlocks: jsonb('candidate_blocks'),
+    candidateMarkdown: text('candidate_markdown'),
+    sourceTranscriptRevision: integer('source_transcript_revision'),
+    provider: text('provider'),
+    model: text('model'),
+    suggestedSessionTitle: text('suggested_session_title'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    processedAt: timestamp('processed_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('note_previews_session_status_idx').on(table.voiceSessionId, table.status),
+    index('note_previews_processed_idx').on(table.status, table.processedAt),
+  ],
 );
 
 export const usersRelations = relations(users, ({ many }) => ({

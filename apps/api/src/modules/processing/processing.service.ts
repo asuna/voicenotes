@@ -10,6 +10,7 @@ import {
   type TranscriptionResult,
 } from '@voicenotes/domain';
 import {
+  notePreviews,
   notes,
   processingAttempts,
   processingStages,
@@ -111,6 +112,22 @@ export async function executeProcessingJob(deps: StageExecutionDeps, job: Proces
 }
 
 async function executeSummaryJob(deps: StageExecutionDeps, job: ProcessingJobData): Promise<void> {
+  // The stage row's purpose decides the destination: preview-purpose stages
+  // write a note_previews candidate; current-purpose stages write the note.
+  const stageRows = await deps.db
+    .select({ purpose: processingStages.purpose })
+    .from(processingStages)
+    .where(eq(processingStages.id, job.stageId))
+    .limit(1);
+  const purpose = stageRows[0]?.purpose === 'preview' ? 'preview' : 'current';
+  return runSummaryStage(deps, job, purpose);
+}
+
+async function runSummaryStage(
+  deps: StageExecutionDeps,
+  job: ProcessingJobData,
+  purpose: 'current' | 'preview',
+): Promise<void> {
   const { db, cipher } = deps;
   const debugLog = (event: string, extra: Record<string, unknown> = {}): void => {
     if (process.env.VN_DEBUG_PROCESSING === 'true') {
@@ -272,21 +289,42 @@ async function executeSummaryJob(deps: StageExecutionDeps, job: ProcessingJobDat
         return;
       }
       const projections = projectNote(draft.blocks as NoteBlock[]);
-      await tx
-        .insert(notes)
-        .values({
-          id: newId(),
-          voiceSessionId: stage.voiceSessionId,
-          workspaceId: stage.workspaceId,
-          title: draft.title,
-          blocks: draft.blocks,
-          markdown: projections.markdown,
-          plaintext: projections.plaintext,
-          generatedFromTranscriptRevision: transcript.revision,
-          provider: resolved.meta.provider,
-          model: resolved.meta.model,
-        })
-        .onConflictDoNothing();
+      if (purpose === 'preview') {
+        // Write the candidate into the active (generating) preview only — the
+        // stage row is reused across previews and older ones are closed.
+        await tx
+          .update(notePreviews)
+          .set({
+            status: 'ready',
+            candidateTitle: draft.title,
+            candidateBlocks: draft.blocks,
+            candidateMarkdown: projections.markdown,
+            sourceTranscriptRevision: transcript.revision,
+            provider: resolved.meta.provider,
+            model: resolved.meta.model,
+            suggestedSessionTitle: draft.title,
+            processedAt: new Date(),
+          })
+          .where(
+            and(eq(notePreviews.stageId, stage.id), eq(notePreviews.status, 'generating')),
+          );
+      } else {
+        await tx
+          .insert(notes)
+          .values({
+            id: newId(),
+            voiceSessionId: stage.voiceSessionId,
+            workspaceId: stage.workspaceId,
+            title: draft.title,
+            blocks: draft.blocks,
+            markdown: projections.markdown,
+            plaintext: projections.plaintext,
+            generatedFromTranscriptRevision: transcript.revision,
+            provider: resolved.meta.provider,
+            model: resolved.meta.model,
+          })
+          .onConflictDoNothing();
+      }
       await tx
         .update(processingStages)
         .set({ status: 'succeeded', updatedAt: new Date() })
@@ -891,4 +929,57 @@ export async function enqueueSummaryStage(
     { removeOnComplete: 100, removeOnFail: 100 },
   );
   return { stageId };
+}
+
+/**
+ * Preview cleanup: processed previews older than 24h are deleted; stale
+ * 'generating' rows whose stage finished (or died) are marked expired. Safe to
+ * run repeatedly.
+ */
+export async function pruneNotePreviews(
+  db: Db,
+  now: Date = new Date(),
+): Promise<number> {
+  const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const processed = await db
+    .delete(notePreviews)
+    .where(
+      and(
+        sql`${notePreviews.status} in ('accepted','rejected','expired')`,
+        lt(notePreviews.processedAt, dayAgo),
+      ),
+    )
+    .returning({ id: notePreviews.id });
+
+  const staleGenerating = await db
+    .select({ id: notePreviews.id, stageId: notePreviews.stageId })
+    .from(notePreviews)
+    .where(
+      and(
+        eq(notePreviews.status, 'generating'),
+        lt(notePreviews.createdAt, new Date(now.getTime() - 60 * 60 * 1000)),
+      ),
+    )
+    .limit(100);
+  let expiredCount = 0;
+  for (const preview of staleGenerating) {
+    // Only expire when the backing stage is gone or no longer running.
+    let stillRunning = false;
+    if (preview.stageId) {
+      const stageRows = await db
+        .select({ status: processingStages.status })
+        .from(processingStages)
+        .where(eq(processingStages.id, preview.stageId))
+        .limit(1);
+      stillRunning = stageRows[0]?.status === 'pending' || stageRows[0]?.status === 'running';
+    }
+    if (!stillRunning) {
+      await db
+        .update(notePreviews)
+        .set({ status: 'expired', processedAt: now })
+        .where(and(eq(notePreviews.id, preview.id), eq(notePreviews.status, 'generating')));
+      expiredCount += 1;
+    }
+  }
+  return processed.length + expiredCount;
 }
