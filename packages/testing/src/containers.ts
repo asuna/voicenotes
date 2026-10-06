@@ -6,6 +6,8 @@ export interface BackendContainers {
   databaseUrl: string;
   redisUrl: string;
   db: Db;
+  /** The raw container for exec-based backup/restore tooling (pg_dump etc.). */
+  pgContainer: StartedPostgreSqlContainer;
   stop: () => Promise<void>;
 }
 
@@ -31,7 +33,7 @@ export function startBackendContainers(): Promise<BackendContainers> {
         await Promise.all([pg.stop(), redisC.stop()]).catch(() => undefined);
         shared = null;
       };
-      return { databaseUrl, redisUrl: redisC.getConnectionUrl(), db, stop };
+      return { databaseUrl, redisUrl: redisC.getConnectionUrl(), db, pgContainer: pg, stop };
     })();
   }
   return shared;
