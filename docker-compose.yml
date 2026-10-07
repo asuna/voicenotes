@@ -84,6 +84,9 @@ services:
       REDIS_URL: redis://redis:6379
       VN_CREDENTIAL_MASTER_KEYS: ${VN_CREDENTIAL_MASTER_KEYS:-}
       WORKER_PORT: '8082'
+      MEDIA_ROOT: /data/media
+    volumes:
+      - mediadata:/data/media
     depends_on:
       migrate:
         condition: service_completed_successfully

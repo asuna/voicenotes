@@ -38,3 +38,12 @@
 - Tests: 5 full-app suites — bin/restore/share-kill/search-exclusion, purge
   idempotence (media + DB gone), retention sweep media-only deletion, purge
   sweep, recording-only delete, and retention day validation.
+
+## Addendum (deployment fix)
+
+Compose: the worker service was missing the `mediadata:/data/media` volume —
+the API wrote recordings into the shared volume but the worker saw an empty
+filesystem, so every transcription attempt failed with ENOENT (surfaced as
+internal_error). Fixed by mounting the same named volume on worker (and
+explicit `MEDIA_ROOT`); redeployed and verified the recording file resolves
+inside the worker container.
