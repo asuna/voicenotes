@@ -131,24 +131,85 @@ export function openAiTranscriptionAdapter(): TranscriptionAdapter {
 }
 
 /**
- * ElevenLabs Scribe adapter: POST /v1/speech-to-text/convert with xi-api-key
- * auth. Response segments carry speaker ids; normalized like every other
- * provider into the domain result.
+ * ElevenLabs Scribe adapter: POST /v1/speech-to-text with xi-api-key auth.
+ * The API returns WORD-level entries ({start, end, text, speaker_id, type});
+ * they are grouped into segments at speaker changes or sentence-ending
+ * punctuation so downstream keeps the same segment model as OpenAI.
  */
+interface ScribeWord {
+  start?: number;
+  end?: number;
+  text?: string;
+  speaker_id?: string;
+  type?: string;
+}
+
+function groupScribeWords(words: ScribeWord[]): Array<{ startMs: number; endMs: number; text: string; speakerLabel: string }> {
+  const segments: Array<{ startMs: number; endMs: number; text: string; speakerLabel: string }> = [];
+  let current: { startMs: number; endMs: number; parts: string[]; speakerLabel: string } | null = null;
+
+  const flush = (): void => {
+    if (current && current.parts.length > 0) {
+      segments.push({
+        startMs: current.startMs,
+        endMs: current.endMs,
+        text: current.parts.join('').trim(),
+        speakerLabel: current.speakerLabel,
+      });
+    }
+    current = null;
+  };
+
+  for (const word of words) {
+    const isWord = word.type === undefined || word.type === 'word';
+    const text = (word.text ?? '').replace(/\s+/g, ' ');
+    if (!isWord || text.trim() === '') {
+      // spacing / punctuation-only entries attach to the current segment
+      if (current && text !== '') {
+        current.parts.push(text);
+        const spacingEnd = Math.round((word.end ?? word.start ?? 0) * 1000);
+        if (spacingEnd > 0) current.endMs = Math.max(current.endMs, spacingEnd);
+      }
+      continue;
+    }
+    const startMs = Math.max(0, Math.round((word.start ?? 0) * 1000));
+    const endMs = Math.max(startMs, Math.round((word.end ?? word.start ?? 0) * 1000));
+    const speakerLabel = word.speaker_id ?? 'speaker_1';
+
+    const sentenceEnd = /[.!?。！？]$/.test(text);
+    const speakerChanged = current !== null && current.speakerLabel !== speakerLabel;
+
+    if (current === null || speakerChanged) {
+      flush();
+      current = { startMs, endMs, parts: [text], speakerLabel };
+    } else {
+      current.parts.push(text);
+      current.endMs = Math.max(current.endMs, endMs);
+    }
+    if (sentenceEnd) flush();
+  }
+  flush();
+  return segments;
+}
+
 export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
   return {
     provider: 'elevenlabs',
     async transcribe(input: TranscribeInput): Promise<TranscriptionResult> {
-      const url = `${input.baseUrl.replace(/\/$/, '')}/v1/speech-to-text/convert`;
+      const url = `${input.baseUrl.replace(/\/$/, '')}/v1/speech-to-text`;
       const form = new FormData();
       const { readFile } = await import('node:fs/promises');
       const bytes = await readFile(input.audioPath);
-      form.append('file', new Blob([new Uint8Array(bytes)]), 'audio');
+      // ElevenLabs infers the container from the filename — keep the extension.
+      const extension = input.audioPath.includes('.') ? input.audioPath.split('.').pop()! : 'mp3';
+      form.append('file', new Blob([new Uint8Array(bytes)]), `audio.${extension}`);
       form.append('model_id', input.model);
-      form.append('diarize', 'true');
+      form.append('diarize', input.options.diarize === false ? 'false' : 'true');
       if (input.language && input.language !== 'auto') {
         form.append('language_code', input.language);
       }
+      const speakersHint = typeof input.options.expectedSpeakers === 'number' ? input.options.expectedSpeakers : undefined;
+      if (speakersHint) form.append('num_speakers', String(speakersHint));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), input.timeoutMs);
@@ -184,10 +245,21 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
       const payload = body as {
         language_code?: string;
         text?: string;
+        words?: ScribeWord[];
         segments?: Array<{ start?: number; end?: number; text?: string; speaker_id?: string }>;
       };
-      const rawSegments = Array.isArray(payload.segments) ? payload.segments : [];
-      if (typeof payload.text !== 'string' || rawSegments.length === 0) {
+
+      let normalized: Array<{ startMs: number; endMs: number; text: string; speakerLabel: string }>;
+      if (Array.isArray(payload.words) && payload.words.length > 0) {
+        normalized = groupScribeWords(payload.words);
+      } else if (Array.isArray(payload.segments) && payload.segments.length > 0) {
+        normalized = payload.segments.map((segment) => ({
+          startMs: Math.max(0, Math.round((segment.start ?? 0) * 1000)),
+          endMs: Math.max(0, Math.round((segment.end ?? segment.start ?? 0) * 1000)),
+          text: (segment.text ?? '').trim(),
+          speakerLabel: segment.speaker_id ?? 'speaker_1',
+        }));
+      } else {
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned an unexpected response shape.',
@@ -196,19 +268,9 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
 
       const validated = TranscriptionResultSchema.safeParse({
         language: payload.language_code ?? 'unknown',
-        segments: rawSegments.map((segment) => {
-          const startMs = Math.max(0, Math.round((segment.start ?? 0) * 1000));
-          const endCandidate = Math.round((segment.end ?? segment.start ?? 0) * 1000);
-          const endMs = Math.max(startMs, endCandidate);
-          return {
-            startMs,
-            endMs,
-            text: (segment.text ?? '').trim() || payload.text!.slice(0, 200),
-            speakerLabel: segment.speaker_id ?? 'speaker_1',
-          };
-        }),
+        segments: normalized.filter((segment) => segment.text !== ''),
       });
-      if (!validated.success) {
+      if (!validated.success || validated.data.segments.length === 0) {
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned timestamps or text that cannot be normalized.',

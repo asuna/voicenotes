@@ -40,17 +40,21 @@ describe('ElevenLabs transcription adapter contract', () => {
     timeoutMs: 3_000,
   });
 
-  it('normalizes scribe segments, speaker ids, and language code', async () => {
+  it('groups word-level entries into speaker segments; language code normalized', async () => {
     const result = await adapter.transcribe(input());
     expect(result.language).toBe('zh');
     expect(result.segments).toHaveLength(2);
     expect(result.segments[0]).toMatchObject({
       startMs: 0,
-      endMs: 2200,
+      endMs: 1300,
       speakerLabel: 'spk_A',
       text: '大家好。',
     });
-    expect(result.segments[1]!.speakerLabel).toBe('spk_B');
+    expect(result.segments[1]).toMatchObject({
+      speakerLabel: 'spk_B',
+      text: '我们开始吧。',
+    });
+    expect(result.segments[1]!.startMs).toBeGreaterThanOrEqual(2000);
   });
 
   it('maps auth failure, rate limiting, timeout, and malformed shapes to safe codes', async () => {

@@ -77,6 +77,16 @@ describe('compose restart resilience (full-app seam)', () => {
     const complete = await client1.post(`/api/uploads/sessions/${id}/complete`, {});
     const { voiceSessionId } = (await complete.json()) as { voiceSessionId: string };
 
+    // Wait for the full pipeline (transcription + auto-note) BEFORE restarting.
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      const detail = await client1.get(`/api/sessions/${voiceSessionId}`);
+      const body = (await detail.json()) as { session: { status: string }; note: unknown };
+      if (body.session.status === 'completed' && body.note !== null) break;
+      if (Date.now() > deadline) throw new Error(`pipeline stalled: ${body.session.status}`);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+
     // 2. Simulate a compose restart: tear down API + worker, rebuild them
     // against the SAME Postgres/Redis/media. Only stateless services restart.
     await harness.app.close();

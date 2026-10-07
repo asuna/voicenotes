@@ -18,10 +18,19 @@ const TRANSCRIPTION_OK = {
 
 const SCRIBE_OK = {
   language_code: 'zh',
-  text: '大家好，我们开始吧。',
-  segments: [
-    { start: 0, end: 2.2, text: '大家好。', speaker_id: 'spk_A' },
-    { start: 2.2, end: 4.8, text: '我们开始吧。', speaker_id: 'spk_B' },
+  language_probability: 0.98,
+  text: '大家好。我们开始吧。',
+  words: [
+    { text: '大', start: 0, end: 0.4, type: 'word', speaker_id: 'spk_A' },
+    { text: '家', start: 0.4, end: 0.8, type: 'word', speaker_id: 'spk_A' },
+    { text: '好', start: 0.8, end: 1.2, type: 'word', speaker_id: 'spk_A' },
+    { text: '。', start: 1.2, end: 1.3, type: 'spacing', speaker_id: 'spk_A' },
+    { text: '我', start: 2.2, end: 2.6, type: 'word', speaker_id: 'spk_B' },
+    { text: '们', start: 2.6, end: 3.0, type: 'word', speaker_id: 'spk_B' },
+    { text: '开', start: 3.0, end: 3.4, type: 'word', speaker_id: 'spk_B' },
+    { text: '始', start: 3.4, end: 3.8, type: 'word', speaker_id: 'spk_B' },
+    { text: '吧', start: 3.8, end: 4.2, type: 'word', speaker_id: 'spk_B' },
+    { text: '。', start: 4.2, end: 4.3, type: 'spacing', speaker_id: 'spk_B' },
   ],
 };
 
@@ -137,8 +146,8 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
       });
     }
 
-    // ElevenLabs scribe.
-    if (url.endsWith('/v1/speech-to-text/convert')) {
+    // ElevenLabs scribe (word-level response, as the real API returns).
+    if (url.endsWith('/v1/speech-to-text')) {
       if (!authorized) return respond(401, { detail: { status: 'invalid_api_key' } });
       if (url.includes('/ratelimited/')) return respond(429, { detail: { status: 'rate_limit_exceeded' } });
       if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
