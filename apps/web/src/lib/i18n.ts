@@ -160,6 +160,18 @@ interface Dict {
     generateHint: string;
     noteLanguage: string;
   };
+  notePreview: {
+    regenerate: string;
+    generating: string;
+    title: string;
+    sourceRevision: string;
+    accept: string;
+    reject: string;
+    acceptStale: string;
+    confirmStale: string;
+    stale: string;
+    alreadyRunning: string;
+  };
   export: {
     title: string;
     hint: string;
@@ -377,6 +389,18 @@ const zh: Dict = {
     generating: '正在生成纪要…',
     generateHint: '需要先完成转录。',
     noteLanguage: '纪要语言',
+  },
+  notePreview: {
+    regenerate: '重新生成纪要',
+    generating: '正在生成预览…',
+    title: '纪要预览（不会自动覆盖当前纪要）',
+    sourceRevision: '基于转录版本',
+    accept: '接受并替换当前纪要',
+    reject: '放弃预览',
+    acceptStale: '确认仍然接受',
+    confirmStale: '转录在预览生成后再次修改；请确认是否仍要接受。',
+    stale: '转录版本已变化。确认后仍可接受此预览。',
+    alreadyRunning: '纪要预览正在生成，请稍后查看。',
   },
   player: {
     title: '录音播放',
@@ -596,6 +620,18 @@ const en: Dict = {
     generating: 'Generating note…',
     generateHint: 'A completed transcript is required first.',
     noteLanguage: 'Note language',
+  },
+  notePreview: {
+    regenerate: 'Regenerate note',
+    generating: 'Generating preview…',
+    title: 'Note preview (the current note is unchanged)',
+    sourceRevision: 'Based on transcript revision',
+    accept: 'Accept and replace current note',
+    reject: 'Discard preview',
+    acceptStale: 'Confirm acceptance',
+    confirmStale: 'The transcript changed after this preview was generated. Confirm whether to accept it anyway.',
+    stale: 'The transcript has changed. Confirm to accept this preview anyway.',
+    alreadyRunning: 'A note preview is already generating. Check back shortly.',
   },
   export: {
     title: 'Export',

@@ -64,6 +64,9 @@ test.describe('playback and transcript sync', () => {
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
 
     // Rename a speaker and verify the updated display name appears in every segment.
+    // Regeneration is available from the session note panel once a transcript exists.
+    await expect(page.getByTestId('note-regenerate')).toBeVisible();
+
     const renameSpeaker = page.getByRole('button', { name: /重命名说话人|Rename speaker/ }).first();
     await expect(renameSpeaker).toBeVisible();
     await renameSpeaker.click();

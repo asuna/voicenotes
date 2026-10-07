@@ -4,6 +4,7 @@ import { TranscriptPlayer } from '@/components/TranscriptPlayer';
 import { SessionTags } from '@/components/SessionTags';
 import { StageControls } from '@/components/StageControls';
 import { NoteEditor } from '@/components/NoteEditor';
+import { NotePreviewControls } from '@/components/NotePreviewControls';
 import { SessionTitleEditor } from '@/components/SessionTitleEditor';
 import { TranscriptEditBar } from '@/components/TranscriptEdit';
 import { getDictionary } from '@/lib/prefs';
@@ -158,6 +159,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
                   : dict.note.empty}
               </p>
             )}
+            {detail.transcript ? <NotePreviewControls dict={dict} sessionId={detail.session.id} /> : null}
           </details>
           <details open className="content-panel content-disclosure transcript-panel" data-testid="transcript-disclosure">
             <summary className="disclosure-summary">
