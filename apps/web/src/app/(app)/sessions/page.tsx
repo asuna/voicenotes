@@ -44,7 +44,13 @@ export default async function SessionsPage({
 
   return (
     <>
-      <h1 className="page-title">{dict.sessions.title}</h1>
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">VoiceNotes</p>
+          <h1 className="page-title">{dict.sessions.title}</h1>
+        </div>
+        <a className="btn btn-primary" href="/home">{dict.home.title}</a>
+      </div>
       <SessionsFilterBar dict={dict} tags={tagList} current={filters} />
       {sessions.length === 0 ? (
         <p className="empty-state">{dict.sessions.empty}</p>

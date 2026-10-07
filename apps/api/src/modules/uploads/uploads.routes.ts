@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import type { MultipartFile, MultipartValue } from '@fastify/multipart';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import {
@@ -37,6 +38,8 @@ import type { AppDeps } from '../../app-deps.js';
 
 const HEAD_BYTES = 64;
 const CHUNK_SIZE = 1024 * 1024;
+
+const UpdateSessionTitleSchema = z.object({ title: z.string().trim().min(1).max(180) });
 
 export interface CompletedUpload {
   voiceSessionId: string;
@@ -435,5 +438,23 @@ export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps)
         createdAt: recording.createdAt.toISOString(),
       },
     };
+  });
+
+  app.patch('/api/sessions/:id', { preHandler: app.requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const workspaceId = request.workspaceContext!.workspaceId;
+    const { title } = parseBody(request.body, UpdateSessionTitleSchema);
+    const updated = await db
+      .update(voiceSessions)
+      .set({ title, titleEditedAt: new Date() })
+      .where(and(eq(voiceSessions.id, id), eq(voiceSessions.workspaceId, workspaceId), isNull(voiceSessions.deletedAt)))
+      .returning({ id: voiceSessions.id, title: voiceSessions.title });
+    if (!updated[0]) {
+      return reply.code(404).send({
+        error: { code: ErrorCode.NotFound, message: 'Voice session not found.' },
+      });
+    }
+    await reindexSession(db, id, workspaceId);
+    return { session: updated[0] };
   });
 }

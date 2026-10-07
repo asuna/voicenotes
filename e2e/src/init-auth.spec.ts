@@ -23,9 +23,9 @@ test.describe('initialization, login, and workspace shell', () => {
     await page.getByRole('button', { name: /初始化实例|Initialize instance/ }).click();
     await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByTestId('current-user')).toHaveText('Owner');
-    // Shell nav: exactly the four product areas, no workspace switcher.
+    // Shell nav contains home, sessions, and settings, with no standalone todos area.
     const nav = page.getByRole('navigation');
-    await expect(nav.getByRole('link')).toHaveCount(4);
+    await expect(nav.getByRole('link')).toHaveCount(3);
     await expect(nav.getByRole('link', { name: '首页' })).toBeVisible();
   });
 

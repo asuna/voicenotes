@@ -4,6 +4,7 @@ import { TranscriptPlayer } from '@/components/TranscriptPlayer';
 import { SessionTags } from '@/components/SessionTags';
 import { StageControls } from '@/components/StageControls';
 import { NoteEditor } from '@/components/NoteEditor';
+import { SessionTitleEditor } from '@/components/SessionTitleEditor';
 import { TranscriptEditBar, SegmentEditControls } from '@/components/TranscriptEdit';
 import { getDictionary } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
@@ -119,154 +120,141 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
     detail.session.status === 'queued_transcription' || detail.session.status === 'transcribing';
 
   return (
-    <>
+    <div className="session-page">
       <AutoRefresh status={detail.session.status} />
       {detail.staleNote ? (
         <div className="error-banner" role="status" data-testid="stale-note">
           {dict.transcriptEdit.staleNote} {dict.transcriptEdit.regenerateNoteHint}
         </div>
       ) : null}
-      <h1 className="page-title">{detail.session.title}</h1>
-      <p className="field-hint">
-        <span className={`status-chip status-${detail.session.status}`} data-testid="session-status">
-          {statusLabel}
-        </span>
-      </p>
-      <SessionTags dict={dict} sessionId={detail.session.id} allTags={allTags} currentTagIds={sessionTagIds} />
+      <header className="session-heading">
+        <a className="back-link" href="/sessions">← {dict.sessions.title}</a>
+        <SessionTitleEditor
+          dict={dict}
+          sessionId={detail.session.id}
+          initialTitle={detail.session.title}
+          status={detail.session.status}
+          statusLabel={statusLabel}
+        />
+        <SessionTags dict={dict} sessionId={detail.session.id} allTags={allTags} currentTagIds={sessionTagIds} />
+      </header>
 
-      <StageControls
-        dict={dict}
-        sessionId={detail.session.id}
-        failed={failed}
-        running={running}
-        effectiveProvider={effective.transcription}
-      />
-
-      <h2 className="section-title">{dict.sessions.recording}</h2>
-      <dl className="kv-list">
-        <dt>{dict.init.displayName}</dt>
-        <dd>{detail.recording.originalFilename}</dd>
-        <dt>{dict.sessions.duration}</dt>
-        <dd>{formatTime(detail.recording.durationMs)}</dd>
-        <dt>{dict.sessions.size}</dt>
-        <dd>
-          {Math.ceil(detail.recording.sizeBytes / 1024)} KB · {detail.recording.mediaFormat.toUpperCase()}
-        </dd>
-      </dl>
-
-      <h2 className="section-title">{dict.sessions.processingSettings}</h2>
-      <dl className="kv-list">
-        <dt>{dict.home.transcriptLanguage}</dt>
-        <dd>
-          {detail.session.transcriptLanguage === 'auto'
-            ? dict.home.languageAuto
-            : detail.session.transcriptLanguage}
-        </dd>
-        <dt>{dict.home.speakerMode}</dt>
-        <dd>
-          {detail.session.speakerMode === 'auto'
-            ? dict.home.speakerAuto
-            : detail.session.speakerMode === 'on'
-              ? dict.home.speakerOn
-              : dict.home.speakerOff}
-          {detail.session.expectedSpeakers !== null ? ` (${detail.session.expectedSpeakers})` : ''}
-        </dd>
-        <dt>{dict.home.noteLanguage}</dt>
-        <dd>{detail.session.noteLanguage ?? dict.home.noteLanguageNone}</dd>
-      </dl>
-
-      {detail.actionItems.length > 0 ? (
-        <>
-          <h2 className="section-title">{dict.todos.title}</h2>
-          <ul className="todo-list" data-testid="session-action-items">
-            {detail.actionItems.map((item) => (
-              <li key={item.id} className={item.completed ? 'todo done' : 'todo'}>
-                <input type="checkbox" checked={item.completed} readOnly aria-label={item.text} />
-                <span className={item.completed ? 'todo-text done' : 'todo-text'}>{item.text}</span>
-                {item.dueDate ? (
-                  <span className="session-meta">
-                    {dict.todos.due}: {item.dueDate}
-                  </span>
-                ) : null}
-                {item.assigneeName ? <span className="session-meta">@{item.assigneeName}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-
-      <h2 className="section-title">{dict.note.title}</h2>
-      {detail.note ? (
-        <NoteEditor dict={dict} sessionId={detail.session.id} initial={detail.note} />
-      ) : (
-        <p className="empty-state" data-testid="note-empty">
-          {detail.session.status === 'generating_note' || detail.session.status === 'queued_note'
-            ? dict.note.generating
-            : dict.note.empty}
-        </p>
-      )}
-
-      <h2 className="section-title">Transcript</h2>
-      {detail.transcript ? (
-        <div>
-          <p className="field-hint">
-            {detail.transcript.provider} / {detail.transcript.model} ·{' '}
-            {dict.processing.detectedLanguage}: {detail.transcript.language}
-          </p>
-          <TranscriptPlayer
-            dict={dict}
-            sessionId={detail.session.id}
-            mediaFormat={detail.recording.mediaFormat}
-            durationMs={detail.recording.durationMs}
-            initialRevision={detail.transcript.revision}
-            initialSegments={detail.transcript.segments}
-          />
-        </div>
-      ) : (
-        <p className="empty-state">
-          {detail.session.status === 'transcribing' || detail.session.status === 'queued_transcription'
-            ? dict.processing.transcribing
-            : dict.sessions.transcriptPending}
-        </p>
-      )}
-      {detail.note || detail.transcript ? (
-        <>
-          <h2 className="section-title">{dict.export.title}</h2>
-          <p className="field-hint">{dict.export.hint}</p>
-          <p className="export-links" data-testid="export-links">
-            {detail.note ? (
-              <>
-                <a
-                  className="btn"
-                  href={`/api/sessions/${detail.session.id}/export/note.md`}
-                  download
-                  data-testid="export-note-md"
-                >
-                  {dict.export.noteMarkdown}
-                </a>
-                <a
-                  className="btn"
-                  href={`/api/sessions/${detail.session.id}/export/note.pdf`}
-                  download
-                  data-testid="export-note-pdf"
-                >
-                  {dict.export.notePdf}
-                </a>
-              </>
-            ) : null}
+      <div className="session-layout">
+        <div className="session-content">
+          <section className="content-panel transcript-panel">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">{dict.sessions.recording}</p>
+                <h2 className="section-title">Transcript</h2>
+              </div>
+            </div>
             {detail.transcript ? (
-              <a
-                className="btn"
-                href={`/api/sessions/${detail.session.id}/export/transcript.txt`}
-                download
-                data-testid="export-transcript-txt"
-              >
-                {dict.export.transcriptText}
-              </a>
-            ) : null}
-          </p>
-        </>
-      ) : null}
-    </>
+              <>
+                <p className="field-hint transcript-provider">
+                  {detail.transcript.provider} / {detail.transcript.model} · {dict.processing.detectedLanguage}: {detail.transcript.language}
+                </p>
+                <TranscriptPlayer
+                  dict={dict}
+                  sessionId={detail.session.id}
+                  mediaFormat={detail.recording.mediaFormat}
+                  durationMs={detail.recording.durationMs}
+                  initialRevision={detail.transcript.revision}
+                  initialSegments={detail.transcript.segments}
+                />
+              </>
+            ) : (
+              <p className="empty-state">
+                {detail.session.status === 'transcribing' || detail.session.status === 'queued_transcription'
+                  ? dict.processing.transcribing
+                  : dict.sessions.transcriptPending}
+              </p>
+            )}
+          </section>
+
+          {detail.actionItems.length > 0 ? (
+            <section className="content-panel action-items-panel" aria-labelledby="action-items-title">
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">{dict.sessions.title}</p>
+                  <h2 id="action-items-title" className="section-title">{dict.todos.title}</h2>
+                </div>
+                <span className="item-count">{detail.actionItems.length}</span>
+              </div>
+              <ul className="todo-list" data-testid="session-action-items">
+                {detail.actionItems.map((item) => (
+                  <li key={item.id} className={item.completed ? 'todo done' : 'todo'}>
+                    <input type="checkbox" checked={item.completed} readOnly aria-label={item.text} />
+                    <span className={item.completed ? 'todo-text done' : 'todo-text'}>{item.text}</span>
+                    {item.dueDate ? <span className="session-meta">{dict.todos.due}: {item.dueDate}</span> : null}
+                    {item.assigneeName ? <span className="session-meta">@{item.assigneeName}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section className="content-panel note-panel">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">{dict.sessions.title}</p>
+                <h2 className="section-title">{dict.note.title}</h2>
+              </div>
+            </div>
+            {detail.note ? (
+              <NoteEditor dict={dict} sessionId={detail.session.id} initial={detail.note} />
+            ) : (
+              <p className="empty-state" data-testid="note-empty">
+                {detail.session.status === 'generating_note' || detail.session.status === 'queued_note'
+                  ? dict.note.generating
+                  : dict.note.empty}
+              </p>
+            )}
+          </section>
+        </div>
+
+        <aside className="session-sidebar">
+          <section className="content-panel stage-panel">
+            <h2 className="sidebar-title">{dict.sessions.processingSettings}</h2>
+            <StageControls
+              dict={dict}
+              sessionId={detail.session.id}
+              failed={failed}
+              running={running}
+              effectiveProvider={effective.transcription}
+            />
+          </section>
+          <section className="content-panel metadata-panel">
+            <h2 className="sidebar-title">{dict.sessions.recording}</h2>
+            <dl className="kv-list">
+              <dt>{dict.init.displayName}</dt><dd>{detail.recording.originalFilename}</dd>
+              <dt>{dict.sessions.duration}</dt><dd>{formatTime(detail.recording.durationMs)}</dd>
+              <dt>{dict.sessions.size}</dt>
+              <dd>{Math.ceil(detail.recording.sizeBytes / 1024)} KB · {detail.recording.mediaFormat.toUpperCase()}</dd>
+              <dt>{dict.home.transcriptLanguage}</dt>
+              <dd>{detail.session.transcriptLanguage === 'auto' ? dict.home.languageAuto : detail.session.transcriptLanguage}</dd>
+              <dt>{dict.home.speakerMode}</dt>
+              <dd>
+                {detail.session.speakerMode === 'auto' ? dict.home.speakerAuto : detail.session.speakerMode === 'on' ? dict.home.speakerOn : dict.home.speakerOff}
+                {detail.session.expectedSpeakers !== null ? ` (${detail.session.expectedSpeakers})` : ''}
+              </dd>
+              <dt>{dict.home.noteLanguage}</dt><dd>{detail.session.noteLanguage ?? dict.home.noteLanguageNone}</dd>
+            </dl>
+          </section>
+          {detail.note || detail.transcript ? (
+            <section className="content-panel export-panel">
+              <h2 className="sidebar-title">{dict.export.title}</h2>
+              <p className="field-hint">{dict.export.hint}</p>
+              <div className="export-links" data-testid="export-links">
+                {detail.note ? <>
+                  <a className="btn" href={`/api/sessions/${detail.session.id}/export/note.md`} download data-testid="export-note-md">{dict.export.noteMarkdown}</a>
+                  <a className="btn" href={`/api/sessions/${detail.session.id}/export/note.pdf`} download data-testid="export-note-pdf">{dict.export.notePdf}</a>
+                </> : null}
+                {detail.transcript ? <a className="btn" href={`/api/sessions/${detail.session.id}/export/transcript.txt`} download data-testid="export-transcript-txt">{dict.export.transcriptText}</a> : null}
+              </div>
+            </section>
+          ) : null}
+        </aside>
+      </div>
+    </div>
   );
 }

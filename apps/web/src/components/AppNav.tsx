@@ -6,7 +6,6 @@ import type { Dictionary } from '@/lib/i18n';
 const NAV_ITEMS = [
   { href: '/home', key: 'home' },
   { href: '/sessions', key: 'sessions' },
-  { href: '/todos', key: 'todos' },
   { href: '/settings', key: 'settings' },
 ] as const;
 

@@ -76,6 +76,10 @@ interface Dict {
     processingSettings: string;
     transcriptPending: string;
     open: string;
+    editTitle: string;
+    saveTitle: string;
+    titleRequired: string;
+    titleSaveFailed: string;
   };
   settings: { title: string; account: string; appearance: string; admin: string; workspace: string };
   providers: {
@@ -275,6 +279,10 @@ const zh: Dict = {
     processingSettings: '处理设置',
     transcriptPending: '转录尚未开始。',
     open: '打开',
+    editTitle: '编辑标题',
+    saveTitle: '保存标题',
+    titleRequired: '标题不能为空。',
+    titleSaveFailed: '标题保存失败，请重试。',
   },
   ops: {
     health: '服务健康',
@@ -480,6 +488,10 @@ const en: Dict = {
     processingSettings: 'Processing settings',
     transcriptPending: 'Transcription has not started yet.',
     open: 'Open',
+    editTitle: 'Edit title',
+    saveTitle: 'Save title',
+    titleRequired: 'Title cannot be empty.',
+    titleSaveFailed: 'Could not save the title. Please try again.',
   },
   ops: {
     health: 'Service health',

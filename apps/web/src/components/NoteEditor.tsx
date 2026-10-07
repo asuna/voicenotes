@@ -49,9 +49,13 @@ export function NoteEditor({
   initial: NoteDto;
 }) {
   const router = useRouter();
+  const initialText = blocksToText(initial.blocks);
   const [version, setVersion] = useState(initial.version);
   const [title, setTitle] = useState(initial.title);
-  const [text, setText] = useState(blocksToText(initial.blocks));
+  const [text, setText] = useState(initialText);
+  const [savedTitle, setSavedTitle] = useState(initial.title);
+  const [savedText, setSavedText] = useState(initialText);
+  const [editing, setEditing] = useState(false);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'conflict'>('idle');
 
   async function save() {
@@ -64,7 +68,10 @@ export function NoteEditor({
     if (response?.ok) {
       const body = (await response.json()) as { version: number };
       setVersion(body.version);
+      setSavedTitle(title);
+      setSavedText(text);
       setState('saved');
+      setEditing(false);
       router.refresh();
     } else if (response?.status === 409) {
       setState('conflict');
@@ -74,56 +81,99 @@ export function NoteEditor({
   }
 
   return (
-    <div data-testid="note" className="note-editor">
-      <p className="field-hint">
-        {initial.provider} / {initial.model} · {dict.note.generatedFrom} #
-        {initial.generatedFromTranscriptRevision}
-      </p>
+    <section data-testid="note" className="note-editor" aria-label={dict.note.title}>
+      <header className="note-toolbar">
+        <div className="note-heading">
+          <h3 className="note-title">{editing ? title : savedTitle}</h3>
+          <p className="field-hint note-provenance">
+            {initial.provider} / {initial.model} · {dict.note.generatedFrom} #{initial.generatedFromTranscriptRevision}
+          </p>
+        </div>
+        {editing ? null : (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setTitle(savedTitle);
+              setText(savedText);
+              setState('idle');
+              setEditing(true);
+            }}
+            data-testid="note-edit"
+          >
+            {dict.note.edit}
+          </button>
+        )}
+      </header>
+
+      {state === 'saved' && !editing ? <p className="field-hint" role="status" data-testid="note-saved">{dict.note.saved}</p> : null}
+
       {state === 'conflict' ? (
         <div className="error-banner" role="alert" data-testid="note-conflict">
           {dict.note.conflict}{' '}
-          <button type="button" className="btn" onClick={() => router.refresh()}>
-            {dict.note.reload}
-          </button>
+          <button type="button" className="btn" onClick={() => router.refresh()}>{dict.note.reload}</button>
         </div>
       ) : null}
-      <div className="field">
-        <label htmlFor="note-title">Title</label>
-        <input
-          id="note-title"
-          value={title}
-          onChange={(event) => {
-            setTitle(event.target.value);
-            setState('idle');
-          }}
-          maxLength={180}
-          data-testid="note-title-input"
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="note-body">Body</label>
-        <textarea
-          id="note-body"
-          value={text}
-          rows={Math.max(6, text.split('\n').length + 1)}
-          onChange={(event) => {
-            setText(event.target.value);
-            setState('idle');
-          }}
-          data-testid="note-body-input"
-        />
-        <p className="field-hint"># heading · - list item</p>
-      </div>
-      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-        <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={state === 'saving'} data-testid="note-save">
-          {state === 'saving' ? dict.note.saving : dict.note.save}
-        </button>
-        {state === 'saved' ? (
-          <span className="field-hint" role="status" data-testid="note-saved">
-            {dict.note.saved}
-          </span>
-        ) : null}
-      </div>
-    </div>
+
+      {editing ? (
+        <>
+          <div className="field">
+            <label htmlFor="note-title">Title</label>
+            <input
+              id="note-title"
+              value={title}
+              onChange={(event) => { setTitle(event.target.value); setState('idle'); }}
+              maxLength={180}
+              data-testid="note-title-input"
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="note-body">Body</label>
+            <textarea
+              id="note-body"
+              value={text}
+              rows={Math.max(8, text.split('\n').length + 2)}
+              onChange={(event) => { setText(event.target.value); setState('idle'); }}
+              data-testid="note-body-input"
+            />
+            <p className="field-hint"># heading · - list item</p>
+          </div>
+          <div className="note-actions">
+            <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={state === 'saving'} data-testid="note-save">
+              {state === 'saving' ? dict.note.saving : dict.note.save}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => { setTitle(savedTitle); setText(savedText); setState('idle'); setEditing(false); }}
+              disabled={state === 'saving'}
+              data-testid="note-cancel"
+            >
+              {dict.transcriptEdit.cancel}
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="markdown-body" data-testid="note-markdown">
+          {(() => {
+            const blocks = textToBlocks(savedText);
+            return blocks.map((block, index) => {
+              if (block.type === 'heading') return <h4 key={index}>{block.text}</h4>;
+              if (block.type === 'bullet') {
+                if (index > 0 && blocks[index - 1]?.type === 'bullet') return null;
+                const items: string[] = [];
+                for (let cursor = index; cursor < blocks.length; cursor += 1) {
+                  const current = blocks[cursor];
+                  if (!current || current.type !== 'bullet') break;
+                  items.push(current.text);
+                }
+                return <ul key={index}>{items.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}</ul>;
+              }
+              return <p key={index}>{block.text}</p>;
+            });
+          })()}
+        </div>
+      )}
+    </section>
   );
 }

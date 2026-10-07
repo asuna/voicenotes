@@ -28,27 +28,45 @@ export default async function HomePage() {
     : [];
 
   return (
-    <>
-      <h1 className="page-title">{dict.home.title}</h1>
-      <section className="hero-card" style={{ textAlign: 'left' }}>
-        <UploadForm dict={dict} effectiveTranscription={effective.transcription} />
-      </section>
-      <h2 className="section-title">{dict.home.recent}</h2>
-      {sessions.length === 0 ? (
-        <p className="empty-state">{dict.home.empty}</p>
-      ) : (
-        <ul className="session-list">
-          {sessions.slice(0, 5).map((session) => (
-            <li key={session.id}>
-              <a href={`/sessions/${session.id}`}>{session.title}</a>
-              <span className="session-meta">
-                {new Date(session.createdAt).toLocaleString()} ·{' '}
-                {dict.sessions.statusLabels[session.status] ?? session.status}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
+    <div className="home-page">
+      <div className="page-heading home-heading">
+        <div>
+          <p className="eyebrow">VoiceNotes</p>
+          <h1 className="page-title">{dict.home.title}</h1>
+        </div>
+        <a className="btn" href="/sessions">{dict.sessions.title}</a>
+      </div>
+      <div className="home-grid">
+        <section className="hero-card upload-card">
+          <UploadForm dict={dict} effectiveTranscription={effective.transcription} />
+        </section>
+        <section className="recent-panel" aria-labelledby="recent-title">
+          <div className="section-heading">
+            <h2 id="recent-title" className="section-title">{dict.home.recent}</h2>
+            <a href="/sessions" className="text-link">{dict.sessions.title} <span aria-hidden="true">→</span></a>
+          </div>
+          {sessions.length === 0 ? (
+            <p className="empty-state">{dict.home.empty}</p>
+          ) : (
+            <ul className="session-list">
+              {sessions.slice(0, 6).map((session) => (
+                <li key={session.id}>
+                  <a className="session-link" href={`/sessions/${session.id}`}>
+                    <span className="session-icon" aria-hidden="true">♫</span>
+                    <span className="session-summary">
+                      <strong>{session.title}</strong>
+                      <span className="session-meta">{new Date(session.createdAt).toLocaleString()}</span>
+                    </span>
+                    <span className={`status-chip status-${session.status}`}>
+                      {dict.sessions.statusLabels[session.status] ?? session.status}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+    );
 }

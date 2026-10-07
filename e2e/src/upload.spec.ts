@@ -100,16 +100,33 @@ test.describe('upload and first recording', () => {
     // Auto-note produced a note with provenance; editing saves explicitly.
     await page.goto(sessionUrl);
     await expect(page.getByTestId('note')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('note-markdown')).toContainText('Overview');
+    await expect(page.getByTestId('note-title-input')).toHaveCount(0);
+
+    await page.getByTestId('session-title-edit').click();
+    await expect(page.getByTestId('session-title-input')).toHaveValue('meeting-recording');
+    await page.getByTestId('session-title-input').fill('Weekly Team Sync');
+    await page.getByTestId('session-title-save').click();
+    await expect(page.getByTestId('session-title')).toHaveText('Weekly Team Sync');
+    await page.reload();
+    await expect(page.getByTestId('session-title')).toHaveText('Weekly Team Sync');
+    await page.getByTestId('note-edit').click();
+    await page.getByTestId('note-title-input').fill('Discarded draft');
+    await page.getByTestId('note-cancel').click();
+    await expect(page.getByTestId('note-title-input')).toHaveCount(0);
+    await page.getByTestId('note-edit').click();
     await expect(page.getByTestId('note-title-input')).toHaveValue('Meeting Notes');
     await page.getByTestId('note-title-input').fill('Reviewed Meeting');
     await page.getByTestId('note-save').click();
     await expect(page.getByTestId('note-saved')).toBeVisible();
+    await expect(page.getByTestId('note-edit')).toBeVisible();
+    await expect(page.getByTestId('note')).toContainText('Reviewed Meeting');
     await page.reload();
-    await expect(page.getByTestId('note-title-input')).toHaveValue('Reviewed Meeting');
+    await expect(page.getByTestId('note')).toContainText('Reviewed Meeting');
 
     // The sessions list reflects the completed status.
     await page.goto('/sessions');
-    await expect(page.getByRole('link', { name: 'meeting-recording' }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Weekly Team Sync' }).first()).toBeVisible();
     await expect(page.getByText(/已完成|Completed/).first()).toBeVisible();
 
     // Unknown session IDs land on the not-found page.
