@@ -210,6 +210,8 @@ interface Dict {
     effectiveProvider: string;
     configuredProvider: string;
     providerNotConfigured: string;
+    transcriptionDuration: string;
+    noteDuration: string;
   };
   logout: string;
 }
@@ -442,6 +444,8 @@ const zh: Dict = {
     transcribing: '正在转录，稍后刷新查看结果。',
     configuredProvider: '当前转录配置',
     providerNotConfigured: '尚未配置转录供应商。',
+    transcriptionDuration: '转写耗时',
+    noteDuration: '纪要生成耗时',
   },
   logout: '退出登录',
 };
@@ -675,6 +679,8 @@ const en: Dict = {
     transcribing: 'Transcribing — refresh in a moment to see the result.',
     configuredProvider: 'Configured transcription provider',
     providerNotConfigured: 'No transcription provider is configured.',
+    transcriptionDuration: 'Transcription time',
+    noteDuration: 'Note generation time',
   },
   logout: 'Sign out',
 };

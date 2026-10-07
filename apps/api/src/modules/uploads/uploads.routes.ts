@@ -3,7 +3,7 @@ import { basename } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { MultipartFile, MultipartValue } from '@fastify/multipart';
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import {
   AppError,
   ErrorCode,
@@ -19,6 +19,7 @@ import {
   actionItems,
   notes,
   processingStages,
+  processingAttempts,
   recordings,
   speakers,
   transcriptSegments,
@@ -302,6 +303,8 @@ export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps)
     const stageStatuses = await loadStageStatuses(db, session.id);
     const stageRows = await db
       .select({
+        id: processingStages.id,
+        purpose: processingStages.purpose,
         stage: processingStages.stage,
         status: processingStages.status,
         lastErrorCode: processingStages.lastErrorCode,
@@ -312,6 +315,38 @@ export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps)
       .from(processingStages)
       .where(eq(processingStages.voiceSessionId, session.id));
 
+    const timingStages = stageRows.filter(
+      (stage) => stage.stage === 'transcription' || (stage.stage === 'summary' && stage.purpose === 'current'),
+    );
+    const timingStageById = new Map(timingStages.map((stage) => [stage.id, stage]));
+    const attemptRows = timingStages.length > 0
+      ? await db
+          .select({
+            stageId: processingAttempts.stageId,
+            status: processingAttempts.status,
+            startedAt: processingAttempts.startedAt,
+            finishedAt: processingAttempts.finishedAt,
+          })
+          .from(processingAttempts)
+          .where(inArray(processingAttempts.stageId, timingStages.map((stage) => stage.id)))
+      : [];
+    const durationTotals = {
+      transcription: { milliseconds: 0, attempts: 0 },
+      summary: { milliseconds: 0, attempts: 0 },
+    };
+    const now = Date.now();
+    for (const attempt of attemptRows) {
+      const stage = timingStageById.get(attempt.stageId);
+      if (!stage) continue;
+      const endTime = attempt.finishedAt?.getTime() ?? (attempt.status === 'running' ? now : attempt.startedAt.getTime());
+      const total = durationTotals[stage.stage];
+      total.milliseconds += Math.max(0, endTime - attempt.startedAt.getTime());
+      total.attempts += 1;
+    }
+    const processingDurations = {
+      transcriptionMs: durationTotals.transcription.attempts > 0 ? durationTotals.transcription.milliseconds : null,
+      noteMs: durationTotals.summary.attempts > 0 ? durationTotals.summary.milliseconds : null,
+    };
     const actionItemRows = await db
       .select({
         id: actionItems.id,
@@ -408,6 +443,7 @@ export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps)
           (stage.providerSnapshot as { provider?: string; model?: string })?.provider ?? null,
         model: (stage.providerSnapshot as { model?: string })?.model ?? null,
       })),
+      processingDurations,
       actionItems: actionItemRows.map((item) => ({
         id: item.id,
         text: item.text,

@@ -42,6 +42,7 @@ interface SessionDetail {
     provider: string | null;
     model: string | null;
   }>;
+  processingDurations: { transcriptionMs: number | null; noteMs: number | null };
   staleNote: boolean;
   transcript: {
     id: string;
@@ -232,6 +233,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
               running={running}
               effectiveProvider={effective.transcription}
               transcriptProvider={detail.transcript ? { provider: detail.transcript.provider, model: detail.transcript.model } : null}
+              durations={detail.processingDurations}
             />
           </section>
           <section className="content-panel metadata-panel">

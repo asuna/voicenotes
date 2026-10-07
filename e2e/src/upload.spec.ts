@@ -92,7 +92,7 @@ test.describe('upload and first recording', () => {
     // The transcription pipeline completes and the transcript appears with
     // provider, model, detected language, and speaker-attributed segments.
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText(/openai \/ whisper-1/)).toBeVisible();
+    await expect(page.locator('.transcript-provider')).toContainText('openai / whisper-1');
     await expect(page.getByText(/检测语言|Detected language/)).toContainText('en');
     await expect(page.getByTestId('transcript')).toContainText(/Good morning everyone/);
     await expect(page.getByTestId('session-status')).toHaveText(/已完成|Completed/);
@@ -101,6 +101,8 @@ test.describe('upload and first recording', () => {
     await page.goto(sessionUrl);
     await expect(page.getByTestId('note')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('note-markdown')).toContainText('Overview');
+    await expect(page.getByTestId('transcription-duration')).toBeVisible();
+    await expect(page.getByTestId('note-duration')).toBeVisible();
     await expect(page.getByTestId('note-title-input')).toHaveCount(0);
     await expect(page.getByTestId('transcript')).toHaveCSS('overflow-y', 'auto');
     await page.getByTestId('note-disclosure').locator('summary').click();
