@@ -165,6 +165,7 @@ interface Dict {
     hint: string;
     noteMarkdown: string;
     notePdf: string;
+    noteWord: string;
     transcriptText: string;
   };
   player: {
@@ -383,6 +384,7 @@ const zh: Dict = {
     hint: '导出内容始终基于当前已保存的版本。',
     noteMarkdown: '纪要 Markdown',
     notePdf: '纪要 PDF',
+    noteWord: '纪要 Word',
     transcriptText: '转录纯文本',
   },
   processing: {
@@ -584,6 +586,7 @@ const en: Dict = {
     hint: 'Exports always reflect the currently saved version.',
     noteMarkdown: 'Note Markdown',
     notePdf: 'Note PDF',
+    noteWord: 'Note Word document',
     transcriptText: 'Transcript plain text',
   },
   player: {

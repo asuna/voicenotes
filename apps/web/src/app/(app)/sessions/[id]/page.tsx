@@ -250,6 +250,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
                 {detail.note ? <>
                   <a className="btn" href={`/api/sessions/${detail.session.id}/export/note.md`} download data-testid="export-note-md">{dict.export.noteMarkdown}</a>
                   <a className="btn" href={`/api/sessions/${detail.session.id}/export/note.pdf`} download data-testid="export-note-pdf">{dict.export.notePdf}</a>
+                  <a className="btn" href={`/api/sessions/${detail.session.id}/export/note.docx`} download data-testid="export-note-docx">{dict.export.noteWord}</a>
                 </> : null}
                 {detail.transcript ? <a className="btn" href={`/api/sessions/${detail.session.id}/export/transcript.txt`} download data-testid="export-transcript-txt">{dict.export.transcriptText}</a> : null}
               </div>

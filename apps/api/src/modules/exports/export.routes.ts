@@ -12,6 +12,7 @@ import {
 } from '@voicenotes/db';
 import type { AppDeps } from '../../app-deps.js';
 import { renderNotePdf } from './note-pdf.js';
+import { renderNoteDocx } from './note-docx.js';
 
 function safeFileName(title: string, extension: string): string {
   const cleaned = title
@@ -149,6 +150,25 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
       return reply.send(pdf);
     },
   );
+  app.get(
+    '/api/sessions/:id/export/note.docx',
+    { preHandler: app.requireAuth },
+    async (request, reply: FastifyReply) => {
+      const { id } = request.params as { id: string };
+      const workspaceId = request.workspaceContext!.workspaceId;
+      const note = await loadOwnedSessionNote(db, id, workspaceId);
+      if (!note) throw new AppError(ErrorCode.NotFound, 'Note not available for export.');
+      const docx = await renderNoteDocx(note.noteTitle, note.blocks as NoteBlock[]);
+      const fileName = safeFileName(note.noteTitle, 'docx');
+      reply.header('content-type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      reply.header(
+        'content-disposition',
+        `attachment; filename="${fileName.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      );
+      return reply.send(docx);
+    },
+  );
+
 
   function escapeHtml(value: string): string {
     return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

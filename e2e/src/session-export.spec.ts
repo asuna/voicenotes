@@ -2,13 +2,13 @@ import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
 
 /**
- * Ticket 16: exports surface on the session detail page — note Markdown,
- * transcript plain text, and a server-rendered PDF download — through the
+ * Ticket 16: exports surface on the session detail page — note Markdown, Word,
+ * transcript plain text, and server-rendered PDF and DOCX downloads — through the
  * real browser and the same-origin proxy. Assumes the initialized instance
  * from the upload suite order (idempotent setup makes it standalone-safe).
  */
 test.describe('note and transcript exports', () => {
-  test('downloads note Markdown, transcript text, and the rendered PDF', async ({
+  test('downloads note Markdown, Word, transcript text, and rendered PDF', async ({
     page,
   }, testInfo) => {
     const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
@@ -72,12 +72,14 @@ test.describe('note and transcript exports', () => {
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('note')).toBeVisible({ timeout: 30_000 });
 
-    // The export section exposes all three formats.
+    // The export section exposes all four formats.
     const mdLink = page.getByTestId('export-note-md');
     const pdfLink = page.getByTestId('export-note-pdf');
+    const docxLink = page.getByTestId('export-note-docx');
     const txtLink = page.getByTestId('export-transcript-txt');
     await expect(mdLink).toBeVisible();
     await expect(pdfLink).toBeVisible();
+    await expect(docxLink).toBeVisible();
     await expect(txtLink).toBeVisible();
 
     // Markdown export downloads the CURRENT saved note projection.
@@ -99,5 +101,11 @@ test.describe('note and transcript exports', () => {
     expect(pdfDownload.suggestedFilename()).toMatch(/\.pdf$/);
     const pdfBytes = await readFile(await pdfDownload.path());
     expect(pdfBytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+
+    // DOCX is a native Office Open XML package.
+    const [docxDownload] = await Promise.all([page.waitForEvent('download'), docxLink.click()]);
+    expect(docxDownload.suggestedFilename()).toBe('Meeting Notes.docx');
+    const docxBytes = await readFile(await docxDownload.path());
+    expect(docxBytes.subarray(0, 2).toString('latin1')).toBe('PK');
   });
 });
