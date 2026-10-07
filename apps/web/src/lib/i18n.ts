@@ -156,6 +156,13 @@ interface Dict {
     generateHint: string;
     noteLanguage: string;
   };
+  export: {
+    title: string;
+    hint: string;
+    noteMarkdown: string;
+    notePdf: string;
+    transcriptText: string;
+  };
   player: {
     title: string;
     play: string;
@@ -363,6 +370,13 @@ const zh: Dict = {
     speed: '播放速度',
     jumpTo: '跳转到',
   },
+  export: {
+    title: '导出',
+    hint: '导出内容始终基于当前已保存的版本。',
+    noteMarkdown: '纪要 Markdown',
+    notePdf: '纪要 PDF（打印）',
+    transcriptText: '转录纯文本',
+  },
   processing: {
     stageFailed: '处理失败',
     retry: '重试此阶段',
@@ -552,6 +566,13 @@ const en: Dict = {
     generating: 'Generating note…',
     generateHint: 'A completed transcript is required first.',
     noteLanguage: 'Note language',
+  },
+  export: {
+    title: 'Export',
+    hint: 'Exports always reflect the currently saved version.',
+    noteMarkdown: 'Note Markdown',
+    notePdf: 'Note PDF (print)',
+    transcriptText: 'Transcript plain text',
   },
   player: {
     title: 'Recording playback',

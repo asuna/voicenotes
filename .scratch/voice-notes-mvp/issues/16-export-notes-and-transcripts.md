@@ -31,4 +31,12 @@
   the standard stable-code envelope with request ID.
 - Tests: 2 full-app suites — three formats with CJK content, current-version
   reflection (renamed note replaces generated content), auth/recycle-bin/404
+- Follow-up fix: the session detail page had no export entry point — added an
+  导出 section (bottom of the page) with same-origin `<a download>` links for
+  note.md / transcript.txt and a target=_blank link to note.pdf?print=1,
+  rendered only when the note/transcript exists. i18n `export.*` (zh/en) +
+  `.export-links` styles; e2e/src/session-export.spec.ts covers both
+  downloads (filename + content) and the PDF document through the proxy.
+  Suite-order note: e2e specs run alphabetically and init-auth.spec.ts must
+  stay first (it initializes the instance) — hence the session- prefix.
   refusals.

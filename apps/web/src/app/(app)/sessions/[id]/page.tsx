@@ -229,6 +229,45 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
             : dict.sessions.transcriptPending}
         </p>
       )}
+      {detail.note || detail.transcript ? (
+        <>
+          <h2 className="section-title">{dict.export.title}</h2>
+          <p className="field-hint">{dict.export.hint}</p>
+          <p className="export-links" data-testid="export-links">
+            {detail.note ? (
+              <>
+                <a
+                  className="btn"
+                  href={`/api/sessions/${detail.session.id}/export/note.md`}
+                  download
+                  data-testid="export-note-md"
+                >
+                  {dict.export.noteMarkdown}
+                </a>
+                <a
+                  className="btn"
+                  href={`/api/sessions/${detail.session.id}/export/note.pdf?print=1`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="export-note-pdf"
+                >
+                  {dict.export.notePdf}
+                </a>
+              </>
+            ) : null}
+            {detail.transcript ? (
+              <a
+                className="btn"
+                href={`/api/sessions/${detail.session.id}/export/transcript.txt`}
+                download
+                data-testid="export-transcript-txt"
+              >
+                {dict.export.transcriptText}
+              </a>
+            ) : null}
+          </p>
+        </>
+      ) : null}
     </>
   );
 }

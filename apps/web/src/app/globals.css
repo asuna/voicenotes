@@ -267,6 +267,17 @@ a:hover {
   cursor: not-allowed;
 }
 
+.export-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0.4rem 0 0;
+}
+
+.export-links a {
+  text-decoration: none;
+}
+
 .btn-busy {
   min-width: 9rem;
 }
