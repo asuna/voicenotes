@@ -18,7 +18,22 @@ export interface MediaFormatSpec {
 
 // WebM/MOV/MP4 magic matching is intentionally loose; ffprobe is the authority.
 export const MEDIA_FORMAT_SPECS: MediaFormatSpec[] = [
-  { format: 'mp3', label: 'MP3', magic: [{ offset: 0, bytes: [0x49, 0x44, 0x33] }], probeNames: ['mp3'] }, // "ID3"
+  {
+    format: 'mp3',
+    label: 'MP3',
+    // Two container shapes: ID3v2 tag at offset 0 ("ID3"), or a raw MPEG
+    // audio frame (0xFF Ex/Fx sync) for files without an ID3v2 header.
+    magic: [
+      { offset: 0, bytes: [0x49, 0x44, 0x33] },
+      { offset: 0, bytes: [0xff, 0xfb] },
+      { offset: 0, bytes: [0xff, 0xfa] },
+      { offset: 0, bytes: [0xff, 0xf3] },
+      { offset: 0, bytes: [0xff, 0xf2] },
+      { offset: 0, bytes: [0xff, 0xe3] },
+      { offset: 0, bytes: [0xff, 0xe2] },
+    ],
+    probeNames: ['mp3'],
+  },
   {
     format: 'm4a',
     label: 'M4A',

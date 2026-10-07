@@ -162,6 +162,61 @@ describe('upload and first recording (full-app seam)', () => {
     expect(await harness.mediaStore.stat(storageKey)).not.toBeNull();
   });
 
+  it('accepts an mp3 without an ID3 header (raw MPEG frames)', async () => {
+    const { client } = await authedClient();
+    const dir = await mkdtemp(join(tmpdir(), 'vn-fixture-'));
+    const path = join(dir, 'raw.mp3');
+    await execFileAsync(
+      'ffmpeg',
+      [
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=frequency=440:duration=1',
+        '-c:a',
+        'libmp3lame',
+        '-id3v2_version',
+        '0',
+        '-map_metadata',
+        '-1',
+        path,
+      ],
+      { timeout: 60_000 },
+    );
+    const { readFile } = await import('node:fs/promises');
+    const buffer = await readFile(path);
+    await rm(dir, { recursive: true, force: true });
+    expect(buffer[0]).toBe(0xff); // raw MPEG frame sync, no ID3
+
+    const raw = await fetch(`${harness.baseUrl}/api/uploads/sessions`, {
+      method: 'POST',
+      headers: {
+        cookie: `vn_session=${client.getCookie('vn_session')}; vn_csrf=${client.getCookie('vn_csrf')}`,
+        'x-csrf-token': client.getCookie('vn_csrf')!,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ filename: 'raw-audio.mp3', sizeBytes: buffer.length }),
+    });
+    const { id } = (await raw.json()) as { id: string };
+    const part = await fetch(`${harness.baseUrl}/api/uploads/sessions/${id}/parts?offset=0`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/octet-stream',
+        cookie: `vn_session=${client.getCookie('vn_session')}; vn_csrf=${client.getCookie('vn_csrf')}`,
+        'x-csrf-token': client.getCookie('vn_csrf')!,
+      },
+      body: new Uint8Array(buffer),
+    });
+    expect(part.status).toBe(200);
+    const complete = await client.post(`/api/uploads/sessions/${id}/complete`, {});
+    expect(complete.status).toBe(201);
+    const list = (await (await client.get('/api/sessions')).json()) as {
+      sessions: Array<{ mediaFormat: string }>;
+    };
+    expect(list.sessions[0]!.mediaFormat).toBe('mp3');
+  });
+
   it('accepts a video upload by its audio track metadata', async () => {
     const { client } = await authedClient();
     const fixture = await makeFixture('mp4', 1);
