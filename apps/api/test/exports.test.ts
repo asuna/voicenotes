@@ -77,7 +77,7 @@ async function authedWithCompletedSession() {
 }
 
 describe('exports (full-app seam)', () => {
-  it('exports markdown note, transcript text, and a printable note document; reflects current saved versions', async () => {
+  it('exports markdown note, transcript text, and a rendered PDF note; reflects current saved versions', async () => {
     const { client, voiceSessionId } = await authedWithCompletedSession();
 
     // Rename the note via PATCH; the export must reflect the saved version.
@@ -107,9 +107,11 @@ describe('exports (full-app seam)', () => {
 
     const pdf = await client.get(`/api/sessions/${voiceSessionId}/export/note.pdf`);
     expect(pdf.status).toBe(200);
-    const html = await pdf.text();
-    expect(html).toContain('<!doctype html>');
-    expect(html).toContain('决策');
+    expect(pdf.headers.get('content-type')).toContain('application/pdf');
+    expect(pdf.headers.get('content-disposition')).toContain('attachment');
+    const pdfBytes = Buffer.from(await pdf.arrayBuffer());
+    expect(pdfBytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+    expect(pdfBytes.length).toBeGreaterThan(1000);
   });
 
   it('refuses exports for unknown, unauthorized, or recycle-binned sessions', async () => {

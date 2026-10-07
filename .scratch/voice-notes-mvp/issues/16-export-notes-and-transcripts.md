@@ -40,3 +40,10 @@
   Suite-order note: e2e specs run alphabetically and init-auth.spec.ts must
   stay first (it initializes the instance) — hence the session- prefix.
   refusals.
+- Follow-up 2: PDF is now a real server-rendered download (user request) —
+  `renderNotePdf` (apps/api/src/modules/exports/note-pdf.ts) typesets the
+  saved title+blocks with pdfkit, embedding Noto Sans SC subset OTFs
+  (apps/api/assets/fonts, OFL) for CJK; character-level wrapping, pagination,
+  page numbers; `application/pdf` + attachment disposition (RFC 5987 for CJK
+  names). UI link is now plain `<a download>` (no print tab). Tests updated:
+  API asserts %PDF magic/type/disposition; e2e asserts download + magic.

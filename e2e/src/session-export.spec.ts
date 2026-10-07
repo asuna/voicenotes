@@ -3,12 +3,12 @@ import { join } from 'node:path';
 
 /**
  * Ticket 16: exports surface on the session detail page — note Markdown,
- * transcript plain text, and the print-ready PDF document — through the
+ * transcript plain text, and a server-rendered PDF download — through the
  * real browser and the same-origin proxy. Assumes the initialized instance
  * from the upload suite order (idempotent setup makes it standalone-safe).
  */
 test.describe('note and transcript exports', () => {
-  test('downloads note Markdown and transcript text and links the print PDF', async ({
+  test('downloads note Markdown, transcript text, and the rendered PDF', async ({
     page,
   }, testInfo) => {
     const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
@@ -94,11 +94,10 @@ test.describe('note and transcript exports', () => {
     expect(txtText).toContain('Good morning everyone');
     expect(txtText).toMatch(/\[\d+:\d+\]/);
 
-    // The PDF is the print-ready document: linked inline with auto-print.
-    const pdfHref = await pdfLink.getAttribute('href');
-    expect(pdfHref).toMatch(/\/export\/note\.pdf\?print=1$/);
-    const pdfResponse = await page.request.get(pdfHref!);
-    expect(pdfResponse.status()).toBe(200);
-    expect(pdfResponse.headers()['content-type']).toContain('text/html');
+    // The PDF is a real rendered file: downloads with a .pdf name and %PDF magic.
+    const [pdfDownload] = await Promise.all([page.waitForEvent('download'), pdfLink.click()]);
+    expect(pdfDownload.suggestedFilename()).toMatch(/\.pdf$/);
+    const pdfBytes = await readFile(await pdfDownload.path());
+    expect(pdfBytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
   });
 });

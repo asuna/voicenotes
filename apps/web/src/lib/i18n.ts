@@ -374,7 +374,7 @@ const zh: Dict = {
     title: '导出',
     hint: '导出内容始终基于当前已保存的版本。',
     noteMarkdown: '纪要 Markdown',
-    notePdf: '纪要 PDF（打印）',
+    notePdf: '纪要 PDF',
     transcriptText: '转录纯文本',
   },
   processing: {
@@ -571,7 +571,7 @@ const en: Dict = {
     title: 'Export',
     hint: 'Exports always reflect the currently saved version.',
     noteMarkdown: 'Note Markdown',
-    notePdf: 'Note PDF (print)',
+    notePdf: 'Note PDF',
     transcriptText: 'Transcript plain text',
   },
   player: {

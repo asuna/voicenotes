@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { AppError, ErrorCode } from '@voicenotes/domain';
+import { AppError, ErrorCode, type NoteBlock } from '@voicenotes/domain';
 import {
   notes,
   recordings,
@@ -11,6 +11,7 @@ import {
   type Db,
 } from '@voicenotes/db';
 import type { AppDeps } from '../../app-deps.js';
+import { renderNotePdf } from './note-pdf.js';
 
 function safeFileName(title: string, extension: string): string {
   const cleaned = title
@@ -24,13 +25,14 @@ async function loadOwnedSessionNote(
   db: Db,
   voiceSessionId: string,
   workspaceId: string,
-): Promise<{ sessionTitle: string; markdown: string; noteTitle: string } | null> {
+): Promise<{ sessionTitle: string; noteTitle: string; markdown: string; blocks: unknown } | null> {
   const rows = await db
     .select({
       sessionTitle: voiceSessions.title,
       deletedAt: voiceSessions.deletedAt,
       noteTitle: notes.title,
       markdown: notes.markdown,
+      blocks: notes.blocks,
     })
     .from(voiceSessions)
     .leftJoin(notes, eq(notes.voiceSessionId, voiceSessions.id))
@@ -38,7 +40,12 @@ async function loadOwnedSessionNote(
     .limit(1);
   const row = rows[0];
   if (!row || row.deletedAt !== null || row.noteTitle === null || row.markdown === null) return null;
-  return { sessionTitle: row.sessionTitle, markdown: row.markdown, noteTitle: row.noteTitle };
+  return {
+    sessionTitle: row.sessionTitle,
+    markdown: row.markdown,
+    noteTitle: row.noteTitle,
+    blocks: row.blocks,
+  };
 }
 
 async function loadOwnedTranscriptText(
@@ -122,8 +129,8 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
     },
   );
 
-  // PDF: browser-rendered (window.print) is the MVP path; the API serves the
-  // same markdown wrapped in a minimal print-ready HTML document.
+  // PDF: rendered server-side with pdfkit (embedded Noto Sans SC subset
+  // fonts) so browsers download a real, print-ready .pdf file.
   app.get(
     '/api/sessions/:id/export/note.pdf',
     { preHandler: app.requireAuth },
@@ -132,21 +139,14 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
       const workspaceId = request.workspaceContext!.workspaceId;
       const note = await loadOwnedSessionNote(db, id, workspaceId);
       if (!note) throw new AppError(ErrorCode.NotFound, 'Note not available for export.');
-      // Escape markdown minimally for HTML embedding; full PDF typesetting is
-      // a client-side print of this stable document.
-      const escaped = note.markdown
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-      const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8">
-<title>${escapeHtml(note.noteTitle)}</title>
-<style>body{font-family:-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;margin:2.5rem;line-height:1.6;color:#1f2328}pre{white-space:pre-wrap;font-family:inherit}</style>
-</head><body><pre>${escaped}</pre>
-<script>window.addEventListener('load',function(){if(location.search.indexOf('print=1')>=0)window.print()})</script>
-</body></html>`;
-      reply.header('content-type', 'text/html; charset=utf-8');
-      reply.header('content-disposition', `inline; filename="${encodeURIComponent(note.noteTitle)}.html"`);
-      return reply.send(html);
+      const pdf = await renderNotePdf(note.noteTitle, note.blocks as NoteBlock[]);
+      const fileName = safeFileName(note.noteTitle, 'pdf');
+      reply.header('content-type', 'application/pdf');
+      reply.header(
+        'content-disposition',
+        `attachment; filename="${fileName.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      );
+      return reply.send(pdf);
     },
   );
 

@@ -246,9 +246,8 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
                 </a>
                 <a
                   className="btn"
-                  href={`/api/sessions/${detail.session.id}/export/note.pdf?print=1`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={`/api/sessions/${detail.session.id}/export/note.pdf`}
+                  download
                   data-testid="export-note-pdf"
                 >
                   {dict.export.notePdf}
