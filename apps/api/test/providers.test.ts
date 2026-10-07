@@ -74,12 +74,10 @@ describe('provider configuration (full-app seam)', () => {
     expect(validated.status).toBe(200);
     expect(await validated.json()).toMatchObject({ ok: false, reason: 'provider_auth_failed' });
 
+    // Save no longer probes: an unverifiable config can still be saved
+    // (the explicit Validate action is what surfaces probe failures).
     const saved = await client.put('/api/settings/provider-configs', bad);
-    expect(saved.status).toBe(400);
-    const error = await errorOf(saved);
-    expect(error.code).toBe('validation_error');
-    expect(error.details).toMatchObject({ reason: 'provider_auth_failed' });
-    expect(JSON.stringify(error)).not.toContain('wrong-key');
+    expect(saved.status).toBe(200);
   });
 
   it('maps unreachable, timeout, and malformed provider responses to safe errors', async () => {
