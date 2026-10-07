@@ -102,6 +102,13 @@ test.describe('upload and first recording', () => {
     await expect(page.getByTestId('note')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('note-markdown')).toContainText('Overview');
     await expect(page.getByTestId('note-title-input')).toHaveCount(0);
+    await expect(page.getByTestId('transcript')).toHaveCSS('overflow-y', 'auto');
+    await page.getByTestId('note-disclosure').locator('summary').click();
+    await expect(page.getByTestId('note-markdown')).toBeHidden();
+    await page.getByTestId('note-disclosure').locator('summary').click();
+    await page.getByTestId('transcript-disclosure').locator('summary').click();
+    await expect(page.getByTestId('transcript')).toBeHidden();
+    await page.getByTestId('transcript-disclosure').locator('summary').click();
 
     await page.getByTestId('session-title-edit').click();
     await expect(page.getByTestId('session-title-input')).toHaveValue('meeting-recording');

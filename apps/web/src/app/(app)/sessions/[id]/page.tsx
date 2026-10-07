@@ -141,13 +141,32 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
 
       <div className="session-layout">
         <div className="session-content">
-          <section className="content-panel transcript-panel">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">{dict.sessions.recording}</p>
-                <h2 className="section-title">Transcript</h2>
-              </div>
-            </div>
+          <details open className="content-panel content-disclosure note-panel" data-testid="note-disclosure">
+            <summary className="disclosure-summary">
+              <span>
+                <span className="eyebrow">{dict.sessions.title}</span>
+                <span className="disclosure-title">{dict.note.title}</span>
+              </span>
+              <span className="disclosure-indicator" aria-hidden="true" />
+            </summary>
+            {detail.note ? (
+              <NoteEditor dict={dict} sessionId={detail.session.id} initial={detail.note} />
+            ) : (
+              <p className="empty-state" data-testid="note-empty">
+                {detail.session.status === 'generating_note' || detail.session.status === 'queued_note'
+                  ? dict.note.generating
+                  : dict.note.empty}
+              </p>
+            )}
+          </details>
+          <details open className="content-panel content-disclosure transcript-panel" data-testid="transcript-disclosure">
+            <summary className="disclosure-summary">
+              <span>
+                <span className="eyebrow">{dict.sessions.recording}</span>
+                <span className="disclosure-title">Transcript</span>
+              </span>
+              <span className="disclosure-indicator" aria-hidden="true" />
+            </summary>
             {detail.transcript ? (
               <>
                 <p className="field-hint transcript-provider">
@@ -169,7 +188,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
                   : dict.sessions.transcriptPending}
               </p>
             )}
-          </section>
+          </details>
 
           {detail.actionItems.length > 0 ? (
             <section className="content-panel action-items-panel" aria-labelledby="action-items-title">
@@ -193,23 +212,6 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
             </section>
           ) : null}
 
-          <section className="content-panel note-panel">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">{dict.sessions.title}</p>
-                <h2 className="section-title">{dict.note.title}</h2>
-              </div>
-            </div>
-            {detail.note ? (
-              <NoteEditor dict={dict} sessionId={detail.session.id} initial={detail.note} />
-            ) : (
-              <p className="empty-state" data-testid="note-empty">
-                {detail.session.status === 'generating_note' || detail.session.status === 'queued_note'
-                  ? dict.note.generating
-                  : dict.note.empty}
-              </p>
-            )}
-          </section>
         </div>
 
         <aside className="session-sidebar">

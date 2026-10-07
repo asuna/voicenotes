@@ -156,7 +156,7 @@ export function TranscriptPlayer({
           {SPEEDS[speedIndex]}×
         </button>
       </div>
-      <ol className="transcript-list transcript-sync" ref={listRef} data-testid="transcript">
+      <ol className="transcript-list transcript-sync" ref={listRef} tabIndex={0} data-testid="transcript">
         {segments.map((segment, index) => {
           const isActive = segment.id === activeId;
           const previous = segments[index - 1];
