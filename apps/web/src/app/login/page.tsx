@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary } from '@/lib/prefs';
 import { LoginForm } from './LoginForm';
+import { AuthLayout } from '@/components/AuthLayout';
 
 export const metadata = { title: 'Sign in' };
 
@@ -22,5 +23,5 @@ export default async function LoginPage() {
     redirect('/home');
   }
 
-  return <LoginForm dict={dict} />;
+  return <AuthLayout dict={dict}><LoginForm dict={dict} /></AuthLayout>;
 }

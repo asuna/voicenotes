@@ -9,6 +9,7 @@ import { SessionTitleEditor } from '@/components/SessionTitleEditor';
 import { TranscriptEditBar } from '@/components/TranscriptEdit';
 import { getDictionary } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
+import { Icon } from '@/components/Icon';
 
 export const metadata = { title: 'Voice Session' };
 
@@ -130,7 +131,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
         </div>
       ) : null}
       <header className="session-heading">
-        <a className="back-link" href="/sessions">← {dict.sessions.title}</a>
+        <a className="back-link" href="/sessions"><Icon name="back" size={16} />{dict.sessions.title}</a>
         <SessionTitleEditor
           dict={dict}
           sessionId={detail.session.id}
@@ -146,8 +147,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
           <details open className="content-panel content-disclosure note-panel" data-testid="note-disclosure">
             <summary className="disclosure-summary">
               <span>
-                <span className="eyebrow">{dict.sessions.title}</span>
-                <span className="disclosure-title">{dict.note.title}</span>
+                <span className="disclosure-title"><Icon name="note" />{dict.note.title}</span>
               </span>
               <span className="disclosure-indicator" aria-hidden="true" />
             </summary>
@@ -165,8 +165,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
           <details open className="content-panel content-disclosure transcript-panel" data-testid="transcript-disclosure">
             <summary className="disclosure-summary">
               <span>
-                <span className="eyebrow">{dict.sessions.recording}</span>
-                <span className="disclosure-title">Transcript</span>
+                <span className="disclosure-title"><Icon name="recording" />{dict.export.transcript}</span>
               </span>
               <span className="disclosure-indicator" aria-hidden="true" />
             </summary>
@@ -203,7 +202,6 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
             <section className="content-panel action-items-panel" aria-labelledby="action-items-title">
               <div className="section-heading">
                 <div>
-                  <p className="eyebrow">{dict.sessions.title}</p>
                   <h2 id="action-items-title" className="section-title">{dict.todos.title}</h2>
                 </div>
                 <span className="item-count">{detail.actionItems.length}</span>
@@ -225,7 +223,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
 
         <aside className="session-sidebar">
           <section className="content-panel stage-panel">
-            <h2 className="sidebar-title">{dict.sessions.processingSettings}</h2>
+            <h2 className="sidebar-title"><Icon name="settings" size={18} />{dict.sessions.processingSettings}</h2>
             <StageControls
               dict={dict}
               sessionId={detail.session.id}
@@ -237,7 +235,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
             />
           </section>
           <section className="content-panel metadata-panel">
-            <h2 className="sidebar-title">{dict.sessions.recording}</h2>
+            <h2 className="sidebar-title"><Icon name="recording" size={18} />{dict.sessions.recording}</h2>
             <dl className="kv-list">
               <dt>{dict.init.displayName}</dt><dd>{detail.recording.originalFilename}</dd>
               <dt>{dict.sessions.duration}</dt><dd>{formatTime(detail.recording.durationMs)}</dd>
@@ -255,7 +253,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
           </section>
           {detail.note || detail.transcript ? (
             <section className="content-panel export-panel">
-              <h2 className="sidebar-title">{dict.export.title}</h2>
+              <h2 className="sidebar-title"><Icon name="download" size={18} />{dict.export.title}</h2>
               <p className="field-hint">{dict.export.hint}</p>
               <details className="export-options" data-testid="export-options">
                 <summary className="btn">{dict.export.choose}</summary>

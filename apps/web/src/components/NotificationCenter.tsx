@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
+import { Icon } from '@/components/Icon';
 
 interface NotificationDto {
   id: string;
@@ -38,45 +39,39 @@ export function NotificationCenter({ dict }: { dict: Dictionary }) {
   }
 
   return (
-    <div style={{ position: 'relative' }}>
+    <div className="notification-center">
       <button
         type="button"
-        className="btn"
+        className="btn btn-icon notification-trigger"
         aria-label={dict.notifications.title}
+        title={dict.notifications.title}
+        aria-expanded={open}
+        aria-controls={open ? 'notifications-panel' : undefined}
         onClick={() => setOpen((current) => !current)}
         data-testid="notifications-button"
       >
-        🔔{items.length > 0 ? ` (${items.length})` : ''}
+        <Icon name="notification" />
+        {items.length > 0 ? <span className="notification-count">{items.length}</span> : null}
       </button>
       {open ? (
         <div
           role="dialog"
           aria-label={dict.notifications.title}
-          style={{
-            position: 'absolute',
-            right: 0,
-            top: '2.5rem',
-            minWidth: '18rem',
-            maxWidth: '20rem',
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderRadius: 'var(--radius)',
-            boxShadow: 'var(--shadow)',
-            zIndex: 50,
-            padding: '0.75rem',
-          }}
+          id="notifications-panel"
+          className="notification-panel"
           data-testid="notifications-panel"
         >
+          <h2 className="notification-title">{dict.notifications.title}</h2>
           {items.length === 0 ? (
             <p className="field-hint">{dict.notifications.empty}</p>
           ) : (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '0.5rem' }}>
+            <ul className="notification-list">
               {items.map((item) => (
-                <li key={item.id} style={{ borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem' }}>
-                  <strong style={{ fontSize: '0.9rem' }}>{item.title}</strong>
-                  <p style={{ margin: 0, fontSize: '0.85rem' }}>{item.summary}</p>
+                <li key={item.id}>
+                  <strong>{item.title}</strong>
+                  <p>{item.summary}</p>
                   {item.voiceSessionId ? (
-                    <a href={`/sessions/${item.voiceSessionId}`} style={{ fontSize: '0.85rem' }}>
+                    <a href={`/sessions/${item.voiceSessionId}`}>
                       {dict.todos.open}
                     </a>
                   ) : null}
@@ -84,7 +79,6 @@ export function NotificationCenter({ dict }: { dict: Dictionary }) {
                   <button
                     type="button"
                     className="btn"
-                    style={{ fontSize: '0.8rem', padding: '0.1rem 0.5rem' }}
                     onClick={() => void markRead(item.id)}
                   >
                     {dict.notifications.markRead}

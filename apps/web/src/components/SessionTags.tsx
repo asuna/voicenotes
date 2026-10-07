@@ -57,9 +57,9 @@ export function SessionTags({
   }
 
   return (
-    <div className="session-tags" data-testid="session-tags" style={{ margin: '0.5rem 0' }}>
+    <div className="session-tags" data-testid="session-tags">
       {allTags.length > 0 ? (
-        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="tag-list">
           {allTags.map((tag) => {
             const active = selected.includes(tag.id);
             return (
@@ -82,7 +82,7 @@ export function SessionTags({
           })}
         </div>
       ) : null}
-      <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.5rem' }}>
+      <div className="tag-create">
         <input
           type="text"
           value={newName}

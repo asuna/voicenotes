@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
+import { Icon } from '@/components/Icon';
 
 const ACCEPT = '.mp3,.m4a,.wav,.ogg,.flac,.mp4,.mov,.webm';
 const ACTIVE_SESSION_KEY = 'vn_active_upload';
@@ -259,13 +260,14 @@ export function UploadForm({
 
   return (
     <form onSubmit={onSubmit} aria-labelledby="upload-cta-title" className="upload-form">
-      <h2 id="upload-cta-title" className="section-title" style={{ margin: 0 }}>
-        {dict.home.uploadCta}
-      </h2>
-      <p>{dict.home.uploadHint}</p>
+      <div className="upload-heading">
+        <span className="section-icon"><Icon name="upload" size={22} /></span>
+        <h2 id="upload-cta-title" className="section-title">{dict.home.uploadCta}</h2>
+      </div>
+      <p className="field-hint">{dict.home.uploadHint}</p>
 
       {configured ? (
-        <p className="field-hint">
+        <p className="field-hint upload-provider">
           {dict.home.providerUsing}: {effectiveTranscription!.provider} / {effectiveTranscription!.model}
         </p>
       ) : (
@@ -288,8 +290,8 @@ export function UploadForm({
         </div>
       ) : null}
 
-      <div className="field">
-        <label htmlFor="upload-file">{dict.home.fileLabel}</label>
+      <div className="field upload-file-field">
+        <label htmlFor="upload-file"><Icon name="recording" size={18} />{dict.home.fileLabel}</label>
         <input
           id="upload-file"
           ref={fileInput}
@@ -336,7 +338,7 @@ export function UploadForm({
       ) : null}
 
       <fieldset
-        style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.75rem 1rem' }}
+        className="upload-options"
         disabled={!configured || busy}
       >
         <legend>{dict.home.optionsTitle}</legend>
@@ -378,9 +380,9 @@ export function UploadForm({
             <option value="en">English</option>
           </select>
         </div>
-        <div className="field" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <div className="field checkbox-field">
           <input id="autoNote" name="autoNote" type="checkbox" defaultChecked />
-          <label htmlFor="autoNote" style={{ marginBottom: 0 }}>
+          <label htmlFor="autoNote">
             {dict.home.autoNote}
           </label>
         </div>
@@ -397,13 +399,14 @@ export function UploadForm({
         </p>
       ) : null}
 
-      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '1rem' }}>
+      <div className="upload-actions">
         {progress === null ? (
           <button
             type="submit"
             className="btn btn-primary btn-busy"
             disabled={!configured || busy}
           >
+            <Icon name="upload" size={18} />
             {busy ? dict.home.uploading : dict.home.uploadCta}
           </button>
         ) : (

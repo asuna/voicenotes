@@ -12,6 +12,7 @@
     "lint": "echo no lint"
   },
   "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
     "@voicenotes/domain": "workspace:*",
     "next": "^15.5.6",
     "react": "^19.2.0",

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
+import { Icon } from '@/components/Icon';
 
 export interface EditableSegment {
   id: string;
@@ -215,7 +216,7 @@ export function SegmentEditControls({
         onClick={() => setEditing(true)}
         aria-label={dict.transcriptEdit.edit}
       >
-        ✎
+        <Icon name="edit" size={16} />
       </button>
       {previousSegmentId ? (
         <button
@@ -241,7 +242,7 @@ export function SegmentEditControls({
             }
           }}
         >
-          ⇡
+          <Icon name="merge" size={16} />
         </button>
       ) : null}
     </span>

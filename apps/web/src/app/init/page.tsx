@@ -3,6 +3,7 @@ import { apiFetch } from '@/lib/api-server';
 import { getDictionary, getLocale } from '@/lib/prefs';
 import { UI_LOCALES } from '@voicenotes/domain';
 import { InitForm } from './InitForm';
+import { AuthLayout } from '@/components/AuthLayout';
 
 export const metadata = { title: 'Initialize' };
 
@@ -18,5 +19,5 @@ export default async function InitPage() {
     }
   }
 
-  return <InitForm dict={dict} locale={locale} locales={[...UI_LOCALES]} />;
+  return <AuthLayout dict={dict}><InitForm dict={dict} locale={locale} locales={[...UI_LOCALES]} /></AuthLayout>;
 }

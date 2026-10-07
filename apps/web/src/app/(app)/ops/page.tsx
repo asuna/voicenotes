@@ -43,9 +43,10 @@ export default async function OpsPage() {
   const usage: OpsUsage | null = usageRes?.ok ? ((await usageRes.json()) as OpsUsage) : null;
 
   return (
-    <>
-      <h1 className="page-title">{dict.settings.admin}</h1>
-
+    <div className="ops-page">
+      <div className="page-heading"><h1 className="page-title">{dict.settings.admin}</h1></div>
+      <div className="ops-grid">
+      <section className="content-panel">
       <h2 className="section-title">{dict.ops.health}</h2>
       {health ? (
         <dl className="kv-list">
@@ -61,7 +62,8 @@ export default async function OpsPage() {
           </dd>
         </dl>
       ) : null}
-
+      </section>
+      <section className="content-panel">
       <h2 className="section-title">{dict.ops.usage}</h2>
       {usage ? (
         <dl className="kv-list">
@@ -73,7 +75,8 @@ export default async function OpsPage() {
           <dd>{usage.audioSeconds}s</dd>
         </dl>
       ) : null}
-
+      </section>
+      <section className="content-panel ops-queue">
       <h2 className="section-title">{dict.ops.queue}</h2>
       {processing ? (
         <>
@@ -95,6 +98,8 @@ export default async function OpsPage() {
           ) : null}
         </>
       ) : null}
-    </>
+      </section>
+      </div>
+    </div>
   );
 }

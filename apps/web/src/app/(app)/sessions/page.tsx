@@ -1,6 +1,7 @@
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary } from '@/lib/prefs';
 import { SessionsFilterBar } from '@/components/SessionsFilterBar';
+import { Icon } from '@/components/Icon';
 
 export const metadata = { title: 'Voice Sessions' };
 
@@ -49,27 +50,35 @@ export default async function SessionsPage({
           <p className="eyebrow">VoiceNotes</p>
           <h1 className="page-title">{dict.sessions.title}</h1>
         </div>
-        <a className="btn btn-primary" href="/home">{dict.home.title}</a>
+        <a className="btn btn-primary" href="/home"><Icon name="plus" size={18} />{dict.home.title}</a>
       </div>
+      <section className="content-panel library-panel" aria-label={dict.sessions.title}>
       <SessionsFilterBar dict={dict} tags={tagList} current={filters} />
       {sessions.length === 0 ? (
-        <p className="empty-state">{dict.sessions.empty}</p>
+        <p className="empty-state"><Icon name="recording" size={30} />{dict.sessions.empty}</p>
       ) : (
         <ul className="session-list">
           {sessions.map((session) => (
             <li key={session.id}>
-              <a href={`/sessions/${session.id}`}>{session.title}</a>
-              <span className="session-meta">
-                {new Date(session.createdAt).toLocaleString()} · {formatDuration(session.durationMs)} ·{' '}
-                {session.mediaFormat.toUpperCase()} ·{' '}
+              <a className="session-link" href={`/sessions/${session.id}`}>
+                <span className="session-icon" aria-hidden="true"><Icon name="recording" size={22} /></span>
+                <span className="session-summary">
+                  <strong>{session.title}</strong>
+                  <span className="session-meta">
+                    {new Date(session.createdAt).toLocaleString()} · {formatDuration(session.durationMs)} ·{' '}
+                    {session.mediaFormat.toUpperCase()}
+                  </span>
+                </span>
                 <span className={`status-chip status-${session.status}`}>
                   {dict.sessions.statusLabels[session.status] ?? session.status}
                 </span>
-              </span>
+                <span className="session-arrow" aria-hidden="true"><Icon name="forward" size={16} /></span>
+              </a>
             </li>
           ))}
         </ul>
       )}
+      </section>
     </>
   );
 }

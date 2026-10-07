@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary, ThemePreference } from '@/lib/i18n';
+import { Icon } from '@/components/Icon';
 
 function setCookie(name: string, value: string): void {
   document.cookie = `${name}=${value}; path=/; max-age=${180 * 24 * 60 * 60}; samesite=lax`;
@@ -35,15 +36,18 @@ export function ThemeSwitch({
   ];
 
   return (
-    <div className="segmented" role="group" aria-label={dict.theme.label}>
+    <div className="segmented theme-switch" role="group" aria-label={dict.theme.label}>
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
+          aria-label={option.label}
+          title={option.label}
           aria-pressed={pref === option.value}
           onClick={() => apply(option.value)}
         >
-          {option.label}
+          <Icon name={option.value} size={18} />
+          <span className="sr-only">{option.label}</span>
         </button>
       ))}
     </div>
@@ -68,7 +72,7 @@ export function LanguageSwitch({
   }
 
   return (
-    <div className="segmented" role="group" aria-label={dict.language.label}>
+    <div className="segmented language-switch" role="group" aria-label={dict.language.label}>
       <button type="button" aria-pressed={locale === 'zh'} onClick={() => apply('zh')}>
         {dict.language.zh}
       </button>
@@ -95,8 +99,9 @@ export function LogoutButton({ dict }: { dict: Dictionary }) {
   }
 
   return (
-    <button type="button" className="btn" onClick={logout} disabled={pending}>
-      {dict.logout}
+    <button type="button" className="btn btn-icon logout-button" onClick={logout} disabled={pending} aria-label={dict.logout} title={dict.logout}>
+      <Icon name="logout" size={18} />
+      <span className="sr-only">{dict.logout}</span>
     </button>
   );
 }

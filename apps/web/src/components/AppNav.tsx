@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import type { Dictionary } from '@/lib/i18n';
+import { Icon } from '@/components/Icon';
 
 const NAV_ITEMS = [
   { href: '/home', key: 'home' },
@@ -19,6 +20,7 @@ export function AppNav({ dict }: { dict: Dictionary }) {
           href={item.href}
           aria-current={pathname.startsWith(item.href) ? 'page' : undefined}
         >
+          <Icon name={item.key === 'sessions' ? 'recording' : item.key} />
           {dict.nav[item.key]}
         </a>
       ))}

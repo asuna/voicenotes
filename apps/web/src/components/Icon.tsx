@@ -1,0 +1,51 @@
+import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft';
+import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight';
+import { ArrowUpIcon } from '@phosphor-icons/react/dist/ssr/ArrowUp';
+import { BellSimpleIcon } from '@phosphor-icons/react/dist/ssr/BellSimple';
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle';
+import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/ssr/DownloadSimple';
+import { FileAudioIcon } from '@phosphor-icons/react/dist/ssr/FileAudio';
+import { FileTextIcon } from '@phosphor-icons/react/dist/ssr/FileText';
+import { GearSixIcon } from '@phosphor-icons/react/dist/ssr/GearSix';
+import { HouseIcon } from '@phosphor-icons/react/dist/ssr/House';
+import { MicrophoneIcon } from '@phosphor-icons/react/dist/ssr/Microphone';
+import { MonitorIcon } from '@phosphor-icons/react/dist/ssr/Monitor';
+import { MoonIcon } from '@phosphor-icons/react/dist/ssr/Moon';
+import { PauseIcon } from '@phosphor-icons/react/dist/ssr/Pause';
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple';
+import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play';
+import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus';
+import { ShieldCheckIcon } from '@phosphor-icons/react/dist/ssr/ShieldCheck';
+import { SignOutIcon } from '@phosphor-icons/react/dist/ssr/SignOut';
+import { SunIcon } from '@phosphor-icons/react/dist/ssr/Sun';
+import { UploadSimpleIcon } from '@phosphor-icons/react/dist/ssr/UploadSimple';
+
+const icons = {
+  back: ArrowLeftIcon,
+  forward: ArrowRightIcon,
+  merge: ArrowUpIcon,
+  notification: BellSimpleIcon,
+  check: CheckCircleIcon,
+  download: DownloadSimpleIcon,
+  recording: FileAudioIcon,
+  note: FileTextIcon,
+  settings: GearSixIcon,
+  home: HouseIcon,
+  microphone: MicrophoneIcon,
+  system: MonitorIcon,
+  dark: MoonIcon,
+  pause: PauseIcon,
+  edit: PencilSimpleIcon,
+  play: PlayIcon,
+  plus: PlusIcon,
+  admin: ShieldCheckIcon,
+  logout: SignOutIcon,
+  light: SunIcon,
+  upload: UploadSimpleIcon,
+} as const;
+
+/** Decorative icons only: the enclosing control owns its accessible label. */
+export function Icon({ name, size = 20 }: { name: keyof typeof icons; size?: number }) {
+  const Glyph = icons[name];
+  return <Glyph size={size} weight="regular" className="icon" aria-hidden="true" focusable="false" />;
+}

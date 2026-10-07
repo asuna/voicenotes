@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Dictionary } from '@/lib/i18n';
 import { SegmentEditControls } from '@/components/TranscriptEdit';
+import { Icon } from '@/components/Icon';
 
 export interface PlayerSegment {
   id: string;
@@ -140,8 +141,8 @@ export function TranscriptPlayer({
         })}
       </div>
       <div className="player-controls">
-        <button type="button" className="btn" onClick={togglePlay} aria-label={isPlaying ? dict.player.pause : dict.player.play}>
-          {isPlaying ? '⏸' : '▶'}
+        <button type="button" className="btn player-toggle" onClick={togglePlay} aria-label={isPlaying ? dict.player.pause : dict.player.play}>
+          <Icon name={isPlaying ? 'pause' : 'play'} size={18} />
         </button>
         <button type="button" className="btn" onClick={() => skip(-10_000)} aria-label={dict.player.back10}>
           −10s
@@ -179,7 +180,7 @@ export function TranscriptPlayer({
                 {isActive ? '→ ' : ''}
                 {segment.speaker ?? '—'}
               </span>
-              <span>{segment.text}</span>
+              <span className="transcript-text">{segment.text}</span>
               <SegmentEditControls
                 dict={dict}
                 sessionId={sessionId}

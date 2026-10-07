@@ -5,6 +5,7 @@ import { LogoutButton, LanguageSwitch, ThemeSwitch } from '@/components/ShellCon
 import type { ThemePreference } from '@/lib/i18n';
 import { AppNav } from '@/components/AppNav';
 import { NotificationCenter } from '@/components/NotificationCenter';
+import { Icon } from '@/components/Icon';
 
 interface SessionPayload {
   user: { id: string; email: string; displayName: string; locale: string; isSystemAdmin: boolean };
@@ -25,33 +26,49 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [theme, locale] = await Promise.all([getThemePreference(), getLocale()]);
 
   return (
-    <>
-      <header className="app-header">
+    <div className="app-shell">
+      <aside className="app-sidebar">
         <a href="/home" className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            VN
-          </span>
-          {dict.appName}
+          <span className="brand-mark" aria-hidden="true">VN</span>
+          <span>{dict.appName}</span>
         </a>
-        <AppNav dict={dict} />
-        {session.user.isSystemAdmin ? (
-          <a href="/ops" className="user-chip">
-            {dict.settings.admin}
-          </a>
-        ) : null}
-        <div className="header-actions">
-          <span className="user-chip" data-testid="current-user">
-            {session.user.displayName}
-          </span>
-          <NotificationCenter dict={dict} />
-          <LanguageSwitch dict={dict} current={locale} />
-          <ThemeSwitch dict={dict} current={theme as ThemePreference} />
-          <LogoutButton dict={dict} />
+        <div className="workspace-card">
+          <span className="workspace-avatar" aria-hidden="true">{session.workspace.name.slice(0, 1).toUpperCase()}</span>
+          <div>
+            <span className="field-hint">{dict.settings.workspace}</span>
+            <strong title={session.workspace.name}>{session.workspace.name}</strong>
+          </div>
         </div>
-      </header>
-      <main id="main-content" className="app-main">
-        {children}
-      </main>
-    </>
+        <AppNav dict={dict} />
+        <div className="sidebar-footer">
+          {session.user.isSystemAdmin ? (
+            <a href="/ops" className="admin-link" title={dict.settings.admin}>
+              <Icon name="admin" />
+              <span>{dict.settings.admin}</span>
+            </a>
+          ) : null}
+          <div className="sidebar-user">
+            <span className="user-avatar" aria-hidden="true">{session.user.displayName.slice(0, 1).toUpperCase()}</span>
+            <span className="user-chip" data-testid="current-user" title={session.user.displayName}>
+              {session.user.displayName}
+            </span>
+            <LogoutButton dict={dict} />
+          </div>
+        </div>
+      </aside>
+      <div className="app-workspace">
+        <header className="app-header">
+          <span className="workspace-caption"><Icon name="recording" size={18} />{dict.appName}</span>
+          <div className="header-actions">
+            <NotificationCenter dict={dict} />
+            <LanguageSwitch dict={dict} current={locale} />
+            <ThemeSwitch dict={dict} current={theme as ThemePreference} />
+          </div>
+        </header>
+        <main id="main-content" className="app-main" tabIndex={-1}>
+          {children}
+        </main>
+      </div>
+    </div>
   );
 }

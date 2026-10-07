@@ -124,12 +124,11 @@ function CapabilityForm({
         void handle('save');
       }}
     >
-      <h3 className="section-title" style={{ marginTop: 0 }}>
+      <h3 className="section-title">
         {capability === 'transcription' ? dict.providers.transcription : dict.providers.summary}
         <span
           className="config-state"
           data-state={initial ? 'configured' : 'unset'}
-          style={{ marginLeft: '0.75rem', fontSize: '0.8rem', fontWeight: 400 }}
         >
           {initial ? dict.providers.stored : dict.providers.notConfigured}
         </span>
@@ -192,7 +191,7 @@ function CapabilityForm({
           {initial?.hasCredential ? dict.providers.credentialHint : ''}
         </p>
       </div>
-      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+      <div className="form-actions">
         <button
           type="button"
           className="btn"
@@ -223,12 +222,12 @@ export function ProviderSettings({
   const [configs, setConfigs] = useState(initial);
 
   return (
-    <section aria-labelledby="providers-title">
+    <section className="providers-section" aria-labelledby="providers-title">
       <h2 id="providers-title" className="section-title">
         {dict.providers.title}
       </h2>
       <p className="hint">{dict.providers.description}</p>
-      <div style={{ display: 'grid', gap: '2rem', gridTemplateColumns: 'repeat(auto-fit, minmax(20rem, 1fr))' }}>
+      <div className="provider-grid">
         <CapabilityForm
           dict={dict}
           capability="transcription"

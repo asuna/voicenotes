@@ -1,4 +1,3 @@
-import { getDictionary } from '@/lib/prefs';
 import type { Dictionary } from '@/lib/i18n';
 
 /**
@@ -20,34 +19,30 @@ export async function SessionsFilterBar({
   const labels = locale === 'zh' ? zhLabels : enLabels;
 
   return (
-    <form method="get" action="/sessions" className="session-filter" style={{ marginBottom: '1rem' }}>
-      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-        <input
-          type="search"
-          name="q"
-          defaultValue={current.q ?? ''}
-          placeholder={labels.search}
-          aria-label={labels.search}
-          style={{ flex: '1 1 12rem', maxWidth: '22rem' }}
-        />
-        <select name="tagId" defaultValue={current.tagId ?? ''} aria-label={labels.tag}>
-          <option value="">{labels.allTags}</option>
-          {tags.map((tag) => (
-            <option key={tag.id} value={tag.id}>
-              {tag.name}
-            </option>
-          ))}
-        </select>
-        <input
-          type="date"
-          name="dateFrom"
-          defaultValue={current.dateFrom ?? ''}
-          aria-label={labels.from}
-        />
-        <input type="date" name="dateTo" defaultValue={current.dateTo ?? ''} aria-label={labels.to} />
-        <button type="submit" className="btn btn-primary">
-          {labels.apply}
-        </button>
+    <form method="get" action="/sessions" className="session-filter">
+      <div className="filter-fields">
+        <div className="field filter-search">
+          <label htmlFor="session-search">{labels.search}</label>
+          <input id="session-search" type="search" name="q" defaultValue={current.q ?? ''} placeholder={labels.search} />
+        </div>
+        <div className="field">
+          <label htmlFor="session-tag">{labels.tag}</label>
+          <select id="session-tag" name="tagId" defaultValue={current.tagId ?? ''}>
+            <option value="">{labels.allTags}</option>
+            {tags.map((tag) => (
+              <option key={tag.id} value={tag.id}>{tag.name}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="session-from">{labels.from}</label>
+          <input id="session-from" type="date" name="dateFrom" defaultValue={current.dateFrom ?? ''} />
+        </div>
+        <div className="field">
+          <label htmlFor="session-to">{labels.to}</label>
+          <input id="session-to" type="date" name="dateTo" defaultValue={current.dateTo ?? ''} />
+        </div>
+        <button type="submit" className="btn btn-primary">{labels.apply}</button>
       </div>
     </form>
   );
