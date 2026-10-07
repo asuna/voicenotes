@@ -5,7 +5,7 @@ import { SessionTags } from '@/components/SessionTags';
 import { StageControls } from '@/components/StageControls';
 import { NoteEditor } from '@/components/NoteEditor';
 import { SessionTitleEditor } from '@/components/SessionTitleEditor';
-import { TranscriptEditBar, SegmentEditControls } from '@/components/TranscriptEdit';
+import { TranscriptEditBar } from '@/components/TranscriptEdit';
 import { getDictionary } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
 
@@ -172,6 +172,12 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
                 <p className="field-hint transcript-provider">
                   {detail.transcript.provider} / {detail.transcript.model} · {dict.processing.detectedLanguage}: {detail.transcript.language}
                 </p>
+                <TranscriptEditBar
+                  dict={dict}
+                  sessionId={detail.session.id}
+                  revision={detail.transcript.revision}
+                  segments={detail.transcript.segments}
+                />
                 <TranscriptPlayer
                   dict={dict}
                   sessionId={detail.session.id}
@@ -246,14 +252,35 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
             <section className="content-panel export-panel">
               <h2 className="sidebar-title">{dict.export.title}</h2>
               <p className="field-hint">{dict.export.hint}</p>
-              <div className="export-links" data-testid="export-links">
-                {detail.note ? <>
-                  <a className="btn" href={`/api/sessions/${detail.session.id}/export/note.md`} download data-testid="export-note-md">{dict.export.noteMarkdown}</a>
-                  <a className="btn" href={`/api/sessions/${detail.session.id}/export/note.pdf`} download data-testid="export-note-pdf">{dict.export.notePdf}</a>
-                  <a className="btn" href={`/api/sessions/${detail.session.id}/export/note.docx`} download data-testid="export-note-docx">{dict.export.noteWord}</a>
-                </> : null}
-                {detail.transcript ? <a className="btn" href={`/api/sessions/${detail.session.id}/export/transcript.txt`} download data-testid="export-transcript-txt">{dict.export.transcriptText}</a> : null}
-              </div>
+              <details className="export-options" data-testid="export-options">
+                <summary className="btn">{dict.export.choose}</summary>
+                <form action={`/api/sessions/${detail.session.id}/export`} method="get" className="export-form">
+                  <label className="field">
+                    <span>{dict.export.format}</span>
+                    <select name="format" defaultValue="md" data-testid="export-format">
+                      <option value="md">{dict.export.markdown}</option>
+                      <option value="txt">{dict.export.plainText}</option>
+                      <option value="pdf">{dict.export.pdf}</option>
+                      <option value="docx">{dict.export.word}</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>{dict.export.content}</span>
+                    <select name="content" defaultValue={detail.note && detail.transcript ? 'both' : detail.note ? 'note' : 'transcript'} data-testid="export-content">
+                      {detail.note ? <option value="note">{dict.export.note}</option> : null}
+                      {detail.transcript ? <option value="transcript">{dict.export.transcript}</option> : null}
+                      {detail.note && detail.transcript ? <option value="both">{dict.export.both}</option> : null}
+                    </select>
+                  </label>
+                  {detail.transcript ? (
+                    <label className="export-timestamp-option">
+                      <input type="checkbox" name="timestamps" value="1" defaultChecked />
+                      <span>{dict.export.timestamps}</span>
+                    </label>
+                  ) : null}
+                  <button className="btn btn-primary" type="submit" data-testid="export-submit">{dict.export.download}</button>
+                </form>
+              </details>
             </section>
           ) : null}
         </aside>

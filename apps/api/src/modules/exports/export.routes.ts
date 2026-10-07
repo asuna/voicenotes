@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { AppError, ErrorCode, type NoteBlock } from '@voicenotes/domain';
+import { AppError, ErrorCode, projectNote, type NoteBlock } from '@voicenotes/domain';
 import {
   notes,
   recordings,
@@ -53,6 +53,7 @@ async function loadOwnedTranscriptText(
   db: Db,
   voiceSessionId: string,
   workspaceId: string,
+  includeTimestamps = true,
 ): Promise<{ sessionTitle: string; text: string } | null> {
   const rows = await db
     .select({ deletedAt: voiceSessions.deletedAt, sessionTitle: voiceSessions.title })
@@ -83,7 +84,8 @@ async function loadOwnedTranscriptText(
 
   const lines = segments.map((segment) => {
     const clock = `${Math.floor(segment.startMs / 60000)}:${String(Math.floor((segment.startMs % 60000) / 1000)).padStart(2, '0')}`;
-    return `[${clock}] ${segment.speaker ?? segment.speakerLabel ?? 'speaker'}: ${segment.text}`;
+    const speaker = segment.speaker ?? segment.speakerLabel ?? 'speaker';
+    return includeTimestamps ? `[${clock}] ${speaker}: ${segment.text}` : `${speaker}: ${segment.text}`;
   });
   return { sessionTitle: session.sessionTitle, text: lines.join('\n\n') };
 }
@@ -105,6 +107,66 @@ function sendText(
  */
 export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void {
   const { db } = deps;
+
+  app.get(
+    '/api/sessions/:id/export',
+    { preHandler: app.requireAuth },
+    async (request, reply: FastifyReply) => {
+      const { id } = request.params as { id: string };
+      const query = request.query as { format?: string; content?: string; timestamps?: string };
+      const format = query.format;
+      const content = query.content;
+      if (!['md', 'txt', 'pdf', 'docx'].includes(format ?? '') || !['note', 'transcript', 'both'].includes(content ?? '')) {
+        throw new AppError(ErrorCode.ValidationError, 'Choose a valid export format and content.');
+      }
+
+      const workspaceId = request.workspaceContext!.workspaceId;
+      const wantsNote = content === 'note' || content === 'both';
+      const wantsTranscript = content === 'transcript' || content === 'both';
+      const includeTimestamps = query.timestamps === 'true' || query.timestamps === '1';
+      const note = wantsNote ? await loadOwnedSessionNote(db, id, workspaceId) : null;
+      const transcript = wantsTranscript ? await loadOwnedTranscriptText(db, id, workspaceId, includeTimestamps) : null;
+      if ((wantsNote && !note) || (wantsTranscript && !transcript)) {
+        throw new AppError(ErrorCode.NotFound, 'Selected content is not available for export.');
+      }
+
+      const title = note?.noteTitle ?? transcript!.sessionTitle;
+      const filename = safeFileName(title, format!);
+      const transcriptHeading: NoteBlock = { type: 'heading', level: 1, text: 'Transcript' };
+      const transcriptBlocks: NoteBlock[] = transcript
+        ? [transcriptHeading, ...transcript.text.split('\n\n').map((text) => ({ type: 'paragraph' as const, text }))]
+        : [];
+      const blocks: NoteBlock[] = [...(note ? note.blocks as NoteBlock[] : []), ...transcriptBlocks];
+
+      if (format === 'md') {
+        const sections = [
+          note ? `# ${note.noteTitle}\n\n${note.markdown}` : '',
+          transcript ? `## Transcript\n\n${transcript.text}` : '',
+        ].filter(Boolean);
+        return sendText(reply, sections.join('\n\n'), filename);
+      }
+      if (format === 'txt') {
+        const sections = [
+          note ? `${note.noteTitle}\n\n${projectNote(note.blocks as NoteBlock[]).plaintext}` : '',
+          transcript ? `Transcript\n\n${transcript.text}` : '',
+        ].filter(Boolean);
+        return sendText(reply, sections.join('\n\n'), filename, 'text/plain; charset=utf-8');
+      }
+
+      const bytes = format === 'pdf'
+        ? await renderNotePdf(title, blocks)
+        : await renderNoteDocx(title, blocks);
+      const contentType = format === 'pdf'
+        ? 'application/pdf'
+        : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      reply.header('content-type', contentType);
+      reply.header(
+        'content-disposition',
+        `attachment; filename="${filename.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+      );
+      return reply.send(bytes);
+    },
+  );
 
   app.get(
     '/api/sessions/:id/export/note.md',

@@ -72,38 +72,47 @@ test.describe('note and transcript exports', () => {
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('note')).toBeVisible({ timeout: 30_000 });
 
-    // The export section exposes all four formats.
-    const mdLink = page.getByTestId('export-note-md');
-    const pdfLink = page.getByTestId('export-note-pdf');
-    const docxLink = page.getByTestId('export-note-docx');
-    const txtLink = page.getByTestId('export-transcript-txt');
-    await expect(mdLink).toBeVisible();
-    await expect(pdfLink).toBeVisible();
-    await expect(docxLink).toBeVisible();
-    await expect(txtLink).toBeVisible();
+    // The unified export form selects format, content, and optional timestamps.
+    const exportOptions = page.getByTestId('export-options');
+    await expect(exportOptions).toBeVisible();
+    await exportOptions.locator('summary').click();
+    const format = page.getByTestId('export-format');
+    const content = page.getByTestId('export-content');
+    const submit = page.getByTestId('export-submit');
 
-    // Markdown export downloads the CURRENT saved note projection.
-    const [mdDownload] = await Promise.all([page.waitForEvent('download'), mdLink.click()]);
+    // Combined Markdown includes both the saved note and timestamped transcript.
+    await format.selectOption('md');
+    await content.selectOption('both');
+    await expect(page.getByLabel(/Include timestamps|包含时间戳/)).toBeChecked();
+    const [mdDownload] = await Promise.all([page.waitForEvent('download'), submit.click()]);
     expect(mdDownload.suggestedFilename()).toBe('Meeting Notes.md');
     const mdText = await readFile(await mdDownload.path(), 'utf8');
     expect(mdText).toContain('## Overview');
     expect(mdText).toContain('The team reviewed the transcript pipeline.');
+    expect(mdText).toContain('## Transcript');
+    expect(mdText).toContain('[0:');
+    expect(mdText).toContain('Good morning everyone');
 
-    // Transcript export downloads the time-ordered plain text.
-    const [txtDownload] = await Promise.all([page.waitForEvent('download'), txtLink.click()]);
+    // Plain-text transcript can omit timestamps.
+    await format.selectOption('txt');
+    await content.selectOption('transcript');
+    await page.getByLabel(/Include timestamps|包含时间戳/).uncheck();
+    const [txtDownload] = await Promise.all([page.waitForEvent('download'), submit.click()]);
     expect(txtDownload.suggestedFilename()).toBe('export-clip.txt');
     const txtText = await readFile(await txtDownload.path(), 'utf8');
     expect(txtText).toContain('Good morning everyone');
-    expect(txtText).toMatch(/\[\d+:\d+\]/);
+    expect(txtText).not.toMatch(/\[\d+:\d+\]/);
 
-    // The PDF is a real rendered file: downloads with a .pdf name and %PDF magic.
-    const [pdfDownload] = await Promise.all([page.waitForEvent('download'), pdfLink.click()]);
-    expect(pdfDownload.suggestedFilename()).toMatch(/\.pdf$/);
+    // PDF and Word remain valid downloadable documents.
+    await format.selectOption('pdf');
+    await content.selectOption('note');
+    const [pdfDownload] = await Promise.all([page.waitForEvent('download'), submit.click()]);
+    expect(pdfDownload.suggestedFilename()).toBe('Meeting Notes.pdf');
     const pdfBytes = await readFile(await pdfDownload.path());
     expect(pdfBytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
 
-    // DOCX is a native Office Open XML package.
-    const [docxDownload] = await Promise.all([page.waitForEvent('download'), docxLink.click()]);
+    await format.selectOption('docx');
+    const [docxDownload] = await Promise.all([page.waitForEvent('download'), submit.click()]);
     expect(docxDownload.suggestedFilename()).toBe('Meeting Notes.docx');
     const docxBytes = await readFile(await docxDownload.path());
     expect(docxBytes.subarray(0, 2).toString('latin1')).toBe('PK');

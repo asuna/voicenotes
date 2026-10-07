@@ -163,10 +163,18 @@ interface Dict {
   export: {
     title: string;
     hint: string;
-    noteMarkdown: string;
-    notePdf: string;
-    noteWord: string;
-    transcriptText: string;
+    choose: string;
+    format: string;
+    content: string;
+    note: string;
+    transcript: string;
+    both: string;
+    markdown: string;
+    plainText: string;
+    pdf: string;
+    word: string;
+    timestamps: string;
+    download: string;
   };
   player: {
     title: string;
@@ -382,10 +390,18 @@ const zh: Dict = {
   export: {
     title: '导出',
     hint: '导出内容始终基于当前已保存的版本。',
-    noteMarkdown: '纪要 Markdown',
-    notePdf: '纪要 PDF',
-    noteWord: '纪要 Word',
-    transcriptText: '转录纯文本',
+    choose: '选择导出内容与格式',
+    format: '导出格式',
+    content: '导出内容',
+    note: '摘要',
+    transcript: '转写',
+    both: '摘要和转写',
+    markdown: 'Markdown',
+    plainText: '纯文本',
+    pdf: 'PDF',
+    word: 'Word',
+    timestamps: '在转写内容中包含时间戳',
+    download: '导出下载',
   },
   processing: {
     stageFailed: '处理失败',
@@ -584,10 +600,18 @@ const en: Dict = {
   export: {
     title: 'Export',
     hint: 'Exports always reflect the currently saved version.',
-    noteMarkdown: 'Note Markdown',
-    notePdf: 'Note PDF',
-    noteWord: 'Note Word document',
-    transcriptText: 'Transcript plain text',
+    choose: 'Choose export contents and format',
+    format: 'Export format',
+    content: 'Content to export',
+    note: 'Summary',
+    transcript: 'Transcript',
+    both: 'Summary and transcript',
+    markdown: 'Markdown',
+    plainText: 'Plain text',
+    pdf: 'PDF',
+    word: 'Word',
+    timestamps: 'Include timestamps in transcript',
+    download: 'Export and download',
   },
   player: {
     title: 'Recording playback',

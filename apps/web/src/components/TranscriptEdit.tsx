@@ -29,7 +29,7 @@ export function TranscriptEditBar({
   sessionId: string;
   revision: number;
   segments: EditableSegment[];
-  onChanged: (newRevision: number) => void;
+  onChanged?: (newRevision: number) => void;
 }) {
   const router = useRouter();
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -42,13 +42,13 @@ export function TranscriptEditBar({
     setError(null);
     try {
       const response = await apiFetch(path, {
-        method: 'POST',
+        method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
       if (response?.ok) {
         const body = (await response.json()) as { revision: number };
-        onChanged(body.revision);
+        onChanged?.(body.revision);
         router.refresh();
         return true;
       }
@@ -183,7 +183,7 @@ export function SegmentEditControls({
           onClick={async () => {
             setBusy(true);
             const response = await apiFetch(`/api/sessions/${sessionId}/transcript`, {
-              method: 'POST',
+              method: 'PATCH',
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({
                 expectedRevision: revision,

@@ -63,6 +63,16 @@ test.describe('playback and transcript sync', () => {
     // Transcript arrives via the pipeline.
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
 
+    // Rename a speaker and verify the updated display name appears in every segment.
+    const renameSpeaker = page.getByRole('button', { name: /重命名说话人|Rename speaker/ }).first();
+    await expect(renameSpeaker).toBeVisible();
+    await renameSpeaker.click();
+    const speakerRenameForm = page.locator('.speaker-rename-form').first();
+    await page.getByTestId('speaker-rename-input').first().fill('Meeting Host');
+    await speakerRenameForm.getByRole('button', { name: /保存|Save/ }).click();
+    await expect(page.getByRole('button', { name: /重命名说话人.*Meeting Host|Rename speaker.*Meeting Host/ })).toBeVisible();
+    await expect(page.getByTestId('transcript').getByText('Meeting Host').first()).toBeVisible();
+
     // Range requests power seeking: the audio element loads metadata.
     await expect(page.getByTestId('player-clock')).toContainText(/0:00 \//);
 
