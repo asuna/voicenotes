@@ -63,6 +63,9 @@ test.describe('playback and transcript sync', () => {
     // Transcript arrives via the pipeline.
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
 
+    // Completed transcription should leave useful provider details in Processing settings.
+    await expect(page.getByTestId('stage-controls')).toContainText('whisper-1');
+
     // Rename a speaker and verify the updated display name appears in every segment.
     // Regeneration is available from the session note panel once a transcript exists.
     await expect(page.getByTestId('note-regenerate')).toBeVisible();

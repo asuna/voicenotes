@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
@@ -12,6 +14,7 @@ interface Preview {
   candidateMarkdown: string | null;
   sourceTranscriptRevision: number | null;
 }
+
 
 export function NotePreviewControls({ dict, sessionId }: { dict: Dictionary; sessionId: string }) {
   const router = useRouter();
@@ -101,7 +104,9 @@ export function NotePreviewControls({ dict, sessionId }: { dict: Dictionary; ses
         <div className="note-preview" data-testid="note-preview">
           <h3>{dict.notePreview.title}</h3>
           {preview.candidateTitle ? <h4>{preview.candidateTitle}</h4> : null}
-          <pre className="markdown-body">{preview.candidateMarkdown}</pre>
+          <div className="markdown-body" data-testid="note-preview-markdown">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{preview.candidateMarkdown ?? ''}</ReactMarkdown>
+          </div>
           <p className="field-hint">{dict.notePreview.sourceRevision}: #{preview.sourceTranscriptRevision}</p>
           {confirmStale ? <p role="alert">{dict.notePreview.confirmStale}</p> : null}
           <div className="note-actions">

@@ -16,12 +16,14 @@ export function StageControls({
   failed,
   running,
   effectiveProvider,
+  transcriptProvider,
 }: {
   dict: Dictionary;
   sessionId: string;
   failed: { code: string; summary: string; provider: string | null; model: string | null } | null;
   running: boolean;
   effectiveProvider: { provider: string; model: string } | null;
+  transcriptProvider: { provider: string; model: string } | null;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<'retry' | 'cancel' | null>(null);
@@ -62,6 +64,17 @@ export function StageControls({
 
   return (
     <div className="stage-controls" data-testid="stage-controls">
+      {transcriptProvider ? (
+        <p className="field-hint" data-testid="processing-provider">
+          <strong>{dict.processing.providerUsed}:</strong> {transcriptProvider.provider} / {transcriptProvider.model}
+        </p>
+      ) : effectiveProvider ? (
+        <p className="field-hint" data-testid="processing-provider">
+          <strong>{dict.processing.configuredProvider}:</strong> {effectiveProvider.provider} / {effectiveProvider.model}
+        </p>
+      ) : (
+        <p className="field-hint" data-testid="processing-provider">{dict.processing.providerNotConfigured}</p>
+      )}
       {failed ? (
         <>
           <p className="error-banner" role="alert" data-testid="stage-error">

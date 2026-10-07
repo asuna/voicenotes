@@ -231,6 +231,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
               failed={failed}
               running={running}
               effectiveProvider={effective.transcription}
+              transcriptProvider={detail.transcript ? { provider: detail.transcript.provider, model: detail.transcript.model } : null}
             />
           </section>
           <section className="content-panel metadata-panel">

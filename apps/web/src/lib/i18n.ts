@@ -208,6 +208,8 @@ interface Dict {
     cancelling: string;
     cancelled: string;
     effectiveProvider: string;
+    configuredProvider: string;
+    providerNotConfigured: string;
   };
   logout: string;
 }
@@ -438,6 +440,8 @@ const zh: Dict = {
     providerUsed: '使用的供应商',
     detectedLanguage: '检测语言',
     transcribing: '正在转录，稍后刷新查看结果。',
+    configuredProvider: '当前转录配置',
+    providerNotConfigured: '尚未配置转录供应商。',
   },
   logout: '退出登录',
 };
@@ -669,6 +673,8 @@ const en: Dict = {
     providerUsed: 'Provider used',
     detectedLanguage: 'Detected language',
     transcribing: 'Transcribing — refresh in a moment to see the result.',
+    configuredProvider: 'Configured transcription provider',
+    providerNotConfigured: 'No transcription provider is configured.',
   },
   logout: 'Sign out',
 };
