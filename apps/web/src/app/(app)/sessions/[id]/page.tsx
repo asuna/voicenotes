@@ -265,6 +265,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
                       <option value="txt">{dict.export.plainText}</option>
                       <option value="pdf">{dict.export.pdf}</option>
                       <option value="docx">{dict.export.word}</option>
+                      <option value="srt">{dict.export.srt}</option>
                     </select>
                   </label>
                   <label className="field">

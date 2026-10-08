@@ -105,6 +105,14 @@ describe('exports (full-app seam)', () => {
     expect(txtText).toContain('Good morning everyone');
     expect(txtText).toMatch(/\[\d+:\d+\]/); // timestamped, speaker-attributed lines
 
+    const srt = await client.get(`/api/sessions/${voiceSessionId}/export?format=srt&content=transcript`);
+    expect(srt.status).toBe(200);
+    expect(srt.headers.get('content-type')).toContain('application/x-subrip');
+    expect(srt.headers.get('content-disposition')).toContain('.srt');
+    const srtText = await srt.text();
+    expect(srtText).toContain('1\n00:00:00,000 --> 00:00:02,000\n');
+    expect(srtText).toContain('2\n00:00:02,000 --> 00:00:04,500\n');
+    expect(srtText).toContain('Good morning everyone.');
     const pdf = await client.get(`/api/sessions/${voiceSessionId}/export/note.pdf`);
     expect(pdf.status).toBe(200);
     expect(pdf.headers.get('content-type')).toContain('application/pdf');

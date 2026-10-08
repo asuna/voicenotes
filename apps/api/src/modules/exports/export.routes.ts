@@ -49,6 +49,56 @@ async function loadOwnedSessionNote(
   };
 }
 
+async function loadOwnedTranscriptSrt(
+  db: Db,
+  voiceSessionId: string,
+  workspaceId: string,
+): Promise<{ sessionTitle: string; text: string } | null> {
+  const rows = await db
+    .select({ sessionTitle: voiceSessions.title, deletedAt: voiceSessions.deletedAt })
+    .from(voiceSessions)
+    .where(and(eq(voiceSessions.id, voiceSessionId), eq(voiceSessions.workspaceId, workspaceId)))
+    .limit(1);
+  const session = rows[0];
+  if (!session || session.deletedAt !== null) return null;
+
+  const transcriptRows = await db
+    .select({ id: transcripts.id })
+    .from(transcripts)
+    .where(eq(transcripts.voiceSessionId, voiceSessionId))
+    .limit(1);
+  if (!transcriptRows[0]) return null;
+
+  const segments = await db
+    .select({
+      startMs: transcriptSegments.startMs,
+      endMs: transcriptSegments.endMs,
+      text: transcriptSegments.text,
+      speaker: speakersTable.displayName,
+      speakerLabel: speakersTable.providerLabel,
+    })
+    .from(transcriptSegments)
+    .leftJoin(speakersTable, eq(speakersTable.id, transcriptSegments.speakerId))
+    .where(eq(transcriptSegments.transcriptId, transcriptRows[0].id))
+    .orderBy(transcriptSegments.seq);
+  if (segments.length === 0) return null;
+
+  const timestamp = (milliseconds: number) => {
+    const total = Math.max(0, Math.floor(milliseconds));
+    const hours = Math.floor(total / 3_600_000);
+    const minutes = Math.floor((total % 3_600_000) / 60_000);
+    const seconds = Math.floor((total % 60_000) / 1_000);
+    const millis = total % 1_000;
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')},${String(millis).padStart(3, '0')}`;
+  };
+  const cues = segments.map((segment, index) => {
+    const speaker = segment.speaker ?? segment.speakerLabel;
+    const text = speaker ? `${speaker}: ${segment.text}` : segment.text;
+    return `${index + 1}\n${timestamp(segment.startMs)} --> ${timestamp(Math.max(segment.startMs, segment.endMs))}\n${text}`;
+  });
+  return { sessionTitle: session.sessionTitle, text: `${cues.join('\n\n')}\n` };
+}
+
 async function loadOwnedTranscriptText(
   db: Db,
   voiceSessionId: string,
@@ -116,7 +166,7 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
       const query = request.query as { format?: string; content?: string; timestamps?: string };
       const format = query.format;
       const content = query.content;
-      if (!['md', 'txt', 'pdf', 'docx'].includes(format ?? '') || !['note', 'transcript', 'both'].includes(content ?? '')) {
+      if (!['md', 'txt', 'pdf', 'docx', 'srt'].includes(format ?? '') || !['note', 'transcript', 'both'].includes(content ?? '')) {
         throw new AppError(ErrorCode.ValidationError, 'Choose a valid export format and content.');
       }
 
@@ -128,6 +178,11 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
       const transcript = wantsTranscript ? await loadOwnedTranscriptText(db, id, workspaceId, includeTimestamps) : null;
       if ((wantsNote && !note) || (wantsTranscript && !transcript)) {
         throw new AppError(ErrorCode.NotFound, 'Selected content is not available for export.');
+      }
+      if (format === 'srt') {
+        const subtitle = wantsTranscript ? await loadOwnedTranscriptSrt(db, id, workspaceId) : null;
+        if (!subtitle) throw new AppError(ErrorCode.NotFound, 'Transcript not available for export.');
+        return sendText(reply, subtitle.text, safeFileName(subtitle.sessionTitle, 'srt'), 'application/x-subrip; charset=utf-8');
       }
 
       const title = note?.noteTitle ?? transcript!.sessionTitle;

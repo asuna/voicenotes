@@ -225,6 +225,7 @@ interface Dict {
     plainText: string;
     pdf: string;
     word: string;
+    srt: string;
     timestamps: string;
     download: string;
   };
@@ -527,6 +528,7 @@ const zh: Dict = {
     plainText: '纯文本',
     pdf: 'PDF',
     word: 'Word',
+    srt: 'SRT 字幕',
     timestamps: '在转写内容中包含时间戳',
     download: '导出下载',
   },
@@ -812,6 +814,7 @@ const en: Dict = {
     plainText: 'Plain text',
     pdf: 'PDF',
     word: 'Word',
+    srt: 'SRT subtitles',
     timestamps: 'Include timestamps in transcript',
     download: 'Export and download',
   },
