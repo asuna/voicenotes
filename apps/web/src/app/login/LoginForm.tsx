@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useApiMutation } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 
-export function LoginForm({ dict }: { dict: Dictionary }) {
+export function LoginForm({ dict, registrationEnabled }: { dict: Dictionary; registrationEnabled: boolean }) {
   const router = useRouter();
   const { mutate, pending } = useApiMutation();
   const [error, setError] = useState<string | null>(null);
@@ -56,6 +57,7 @@ export function LoginForm({ dict }: { dict: Dictionary }) {
           {pending ? dict.login.submitting : dict.login.submit}
         </button>
       </form>
+      {registrationEnabled ? <p><Link href="/register">{dict.login.createAccount}</Link></p> : null}
     </section>
   );
 }

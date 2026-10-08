@@ -17,6 +17,7 @@ import {
 export const instanceSettings = pgTable('instance_settings', {
   id: integer('id').primaryKey(),
   initializedAt: timestamp('initialized_at', { withTimezone: true }).notNull().defaultNow(),
+  registrationEnabled: boolean('registration_enabled').notNull().default(false),
 });
 
 export const users = pgTable(
@@ -89,7 +90,10 @@ export const workspaces = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('workspaces_created_by_idx').on(table.createdBy)],
+  (table) => [
+    index('workspaces_created_by_idx').on(table.createdBy),
+    uniqueIndex('workspaces_personal_owner_key').on(table.createdBy).where(sql`kind = 'personal'`),
+  ],
 );
 
 export const workspaceMemberships = pgTable(

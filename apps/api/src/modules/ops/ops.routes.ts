@@ -12,6 +12,12 @@ import { checkMediaRootWritable } from '../../lib/media-root.js';
 import type { AppDeps } from '../../app-deps.js';
 import { retryStage } from '../processing/processing.service.js';
 
+import { z } from 'zod';
+import { authSessions, instanceSettings, users } from '@voicenotes/db';
+import { CreateUserInputSchema } from '@voicenotes/domain';
+import { parseBody } from '../../lib/parse.js';
+import { recordAudit } from '../../lib/audit.js';
+import { isOpenRegistrationEnabled, provisionUser } from '../instance/instance.service.js';
 /**
  * Operations surface for the System Administrator. Everything here reports
  * IDs, counts, and safe summaries — never note/transcript/recording content.
@@ -23,6 +29,87 @@ export function registerOpsRoutes(app: FastifyInstance, deps: AppDeps): void {
     }
   };
 
+
+  // User administration remains Instance-scoped and separate from workspace ownership.
+  app.get('/api/ops/users', { preHandler: [app.requireAuth, requireAdmin] }, async () => {
+    const rows = await deps.db
+      .select({ id: users.id, email: users.email, displayName: users.displayName, locale: users.locale, isSystemAdmin: users.isSystemAdmin, disabledAt: users.disabledAt, createdAt: users.createdAt })
+      .from(users)
+      .orderBy(users.createdAt);
+    return { users: rows.map((user) => ({ ...user, disabledAt: user.disabledAt?.toISOString() ?? null, createdAt: user.createdAt.toISOString() })) };
+  });
+
+  app.post('/api/ops/users', { preHandler: [app.requireAuth, requireAdmin] }, async (request, reply) => {
+    const input = parseBody(request.body, CreateUserInputSchema);
+    const { userId, workspaceId } = await provisionUser(deps.db, deps.hasher, input);
+    await recordAudit(deps.db, { workspaceId: null, actorUserId: request.currentUser!.id, action: 'user.create', resourceKind: 'user', resourceId: userId });
+    return reply.code(201).send({
+      user: { id: userId, email: input.email, displayName: input.displayName, locale: input.locale, isSystemAdmin: false, disabledAt: null },
+      workspace: { id: workspaceId, kind: 'personal', role: 'owner' },
+    });
+  });
+
+  app.get('/api/ops/registration', { preHandler: [app.requireAuth, requireAdmin] }, async () => ({
+    enabled: await isOpenRegistrationEnabled(deps.db),
+  }));
+
+  app.put('/api/ops/registration', { preHandler: [app.requireAuth, requireAdmin] }, async (request) => {
+    const { enabled } = parseBody(request.body, z.object({ enabled: z.boolean() }));
+    await deps.db.update(instanceSettings).set({ registrationEnabled: enabled }).where(eq(instanceSettings.id, 1));
+    await recordAudit(deps.db, {
+      workspaceId: null,
+      actorUserId: request.currentUser!.id,
+      action: 'instance.registration_policy',
+      resourceKind: 'instance_settings',
+      resourceId: '1',
+      summary: `registrationEnabled=${enabled}`,
+    });
+    return { enabled };
+  });
+
+  app.put('/api/ops/users/:userId/disabled', { preHandler: [app.requireAuth, requireAdmin] }, async (request) => {
+    const { userId } = request.params as { userId: string };
+    const { disabled } = parseBody(request.body, z.object({ disabled: z.boolean() }));
+    if (disabled && userId === request.currentUser!.id) {
+      throw new AppError(ErrorCode.Conflict, 'You cannot disable your own account.');
+    }
+    const now = new Date();
+    await deps.db.transaction(async (tx) => {
+      // Serialize account-state changes so concurrent requests cannot disable every administrator.
+      await tx.select({ id: instanceSettings.id }).from(instanceSettings).where(eq(instanceSettings.id, 1)).for('update');
+      const target = await tx
+        .select({ id: users.id, isSystemAdmin: users.isSystemAdmin, disabledAt: users.disabledAt })
+        .from(users)
+        .where(eq(users.id, userId))
+        .for('update')
+        .limit(1);
+      if (!target[0]) throw new AppError(ErrorCode.NotFound, 'User not found.');
+      if (disabled && target[0].isSystemAdmin && target[0].disabledAt === null) {
+        const admins = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.isSystemAdmin, true), isNull(users.disabledAt)));
+        if (admins.length <= 1) {
+          throw new AppError(ErrorCode.Conflict, 'The last active System Administrator cannot be disabled.');
+        }
+      }
+      await tx.update(users).set({ disabledAt: disabled ? now : null, updatedAt: now }).where(eq(users.id, userId));
+      if (disabled) {
+        await tx
+          .update(authSessions)
+          .set({ revokedAt: now, revokedReason: 'system_admin_disabled' })
+          .where(and(eq(authSessions.userId, userId), isNull(authSessions.revokedAt)));
+      }
+    });
+    await recordAudit(deps.db, {
+      workspaceId: null,
+      actorUserId: request.currentUser!.id,
+      action: disabled ? 'user.disable' : 'user.enable',
+      resourceKind: 'user',
+      resourceId: userId,
+    });
+    return { userId, disabled };
+  });
   // Health summary (same checks as /health/ready, admin-scoped detail).
   app.get('/api/ops/health', { preHandler: [app.requireAuth, requireAdmin] }, async (_request, reply) => {
     const checks = { database: false, redis: false, mediaStore: false };

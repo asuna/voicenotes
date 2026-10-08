@@ -13,16 +13,14 @@ import { getUserWorkspaceContext } from '../../lib/workspace-context.js';
 import {
   initializeInstance,
   isInstanceInitialized,
+  isOpenRegistrationEnabled,
   loginWithPassword,
   revokeSession,
 } from './instance.service.js';
 import type { AppDeps } from '../../app-deps.js';
 
-export function clientKeyOf(request: { ip: string; headers: Record<string, unknown> }): string {
-  const forwarded = request.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.length > 0) {
-    return forwarded.split(',')[0]?.trim() || request.ip;
-  }
+export function clientKeyOf(request: { ip: string }): string {
+  // Fastify derives ip from forwarding headers only when VN_TRUST_PROXY explicitly enables it.
   return request.ip;
 }
 
@@ -39,7 +37,10 @@ export function registerInstanceRoutes(app: FastifyInstance, deps: AppDeps): voi
   const { db, redis, env, hasher } = deps;
 
   app.get('/api/instance/status', async () => {
-    return { initialized: await isInstanceInitialized(db) };
+    return {
+      initialized: await isInstanceInitialized(db),
+      registrationEnabled: await isOpenRegistrationEnabled(db),
+    };
   });
 
   app.post('/api/instance/init', async (request, reply) => {

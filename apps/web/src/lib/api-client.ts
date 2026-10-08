@@ -25,7 +25,7 @@ export function useApiMutation() {
     async (
       path: string,
       body: unknown,
-      method: 'POST' | 'PATCH' | 'DELETE' = 'POST',
+      method: 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'POST',
     ): Promise<{ ok: boolean; code?: string }> => {
       setPending(true);
       try {

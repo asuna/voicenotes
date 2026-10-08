@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "workspaces_personal_owner_key" ON "workspaces" USING btree ("created_by") WHERE kind = 'personal';

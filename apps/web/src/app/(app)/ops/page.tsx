@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary } from '@/lib/prefs';
+import { UserAdministration, type AdminUserDto } from '@/components/UserAdministration';
 
 export const metadata = { title: 'System administration' };
 
@@ -31,20 +32,25 @@ interface OpsUsage {
 
 export default async function OpsPage() {
   const dict = await getDictionary();
-  const [healthRes, processingRes, usageRes] = await Promise.all([
+  const [healthRes, processingRes, usageRes, usersRes, registrationRes] = await Promise.all([
     apiFetch('/api/ops/health'),
     apiFetch('/api/ops/processing'),
     apiFetch('/api/ops/usage'),
+    apiFetch('/api/ops/users'),
+    apiFetch('/api/ops/registration'),
   ]);
   const health: OpsHealth | null = healthRes?.ok ? ((await healthRes.json()) as OpsHealth) : null;
   const processing: OpsProcessing | null = processingRes?.ok
     ? ((await processingRes.json()) as OpsProcessing)
     : null;
   const usage: OpsUsage | null = usageRes?.ok ? ((await usageRes.json()) as OpsUsage) : null;
+  const users: AdminUserDto[] = usersRes?.ok ? ((await usersRes.json()) as { users: AdminUserDto[] }).users : [];
+  const registration = registrationRes?.ok ? ((await registrationRes.json()) as { enabled: boolean }) : null;
 
   return (
     <div className="ops-page">
       <div className="page-heading"><h1 className="page-title">{dict.settings.admin}</h1></div>
+      {registration ? <UserAdministration dict={dict} initialUsers={users} initialRegistrationEnabled={registration.enabled} /> : null}
       <div className="ops-grid">
       <section className="content-panel">
       <h2 className="section-title">{dict.ops.health}</h2>

@@ -179,21 +179,25 @@ describe('search + tags (full-app seam)', () => {
     const client = await authed();
     const voiceSessionId = await sessionWithTranscriptAndNote(client);
 
-    // Foreign workspace + tag seeded directly.
-    const { workspaces, tags, voiceSessions, users } = await import('@voicenotes/db');
-    const { newId } = await import('@voicenotes/domain');
-    const ownerId = (
-      await harness.db.select({ id: users.id }).from(users).where(eq(users.email, OWNER.email)).limit(1)
-    )[0]!.id;
-    const foreignWorkspaceId = newId();
-    await harness.db.insert(workspaces).values({
-      id: foreignWorkspaceId,
-      kind: 'personal',
-      name: 'Foreign',
-      createdBy: ownerId,
+    const provisioned = await client.post('/api/ops/users', {
+      email: 'foreign-owner@example.com',
+      displayName: 'Foreign owner',
+      password: 'another-correct-password',
     });
-    const foreignTagId = newId();
-    await harness.db.insert(tags).values({ id: foreignTagId, workspaceId: foreignWorkspaceId, name: 'foreign' });
+    expect(provisioned.status).toBe(201);
+    const { workspace } = (await provisioned.json()) as { workspace: { id: string } };
+    const foreign = harness.newClient();
+    await foreign.primeCsrf();
+    expect((await foreign.post('/api/auth/login', {
+      email: 'foreign-owner@example.com',
+      password: 'another-correct-password',
+    })).status).toBe(200);
+    const foreignTag = await foreign.post('/api/tags', { name: 'foreign' });
+    expect(foreignTag.status).toBe(201);
+    const { tag } = (await foreignTag.json()) as { tag: { id: string } };
+    const identity = (await client.get('/api/auth/me').then((response) => response.json())) as { workspace: { id: string } };
+    expect(workspace.id).not.toBe(identity.workspace.id);
+    const foreignTagId = tag.id;
 
     const refused = await client.put(`/api/sessions/${voiceSessionId}/tags`, {
       tagIds: [foreignTagId],

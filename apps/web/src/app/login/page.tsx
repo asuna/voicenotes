@@ -10,11 +10,11 @@ export default async function LoginPage() {
   const dict = await getDictionary();
 
   const statusResponse = await apiFetch('/api/instance/status');
+  let registrationEnabled = false;
   if (statusResponse?.ok) {
-    const { initialized } = (await statusResponse.json()) as { initialized: boolean };
-    if (!initialized) {
-      redirect('/init');
-    }
+    const status = (await statusResponse.json()) as { initialized: boolean; registrationEnabled: boolean };
+    if (!status.initialized) redirect('/init');
+    registrationEnabled = status.registrationEnabled;
   }
 
   // Already signed in: straight to the workspace.
@@ -23,5 +23,5 @@ export default async function LoginPage() {
     redirect('/home');
   }
 
-  return <AuthLayout dict={dict}><LoginForm dict={dict} /></AuthLayout>;
+  return <AuthLayout dict={dict}><LoginForm dict={dict} registrationEnabled={registrationEnabled} /></AuthLayout>;
 }

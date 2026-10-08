@@ -22,7 +22,8 @@ interface Dict {
     submitting: string;
     alreadyInitialized: string;
   };
-  login: { title: string; email: string; password: string; submit: string; submitting: string };
+  login: { title: string; email: string; password: string; submit: string; submitting: string; createAccount: string };
+  register: { title: string; description: string; displayName: string; email: string; password: string; passwordHint: string; submit: string; submitting: string; backToLogin: string };
   errors: {
     invalid_credentials: string;
     validation_error: string;
@@ -108,6 +109,24 @@ interface Dict {
     usage: string;
     queue: string;
     recordings: string;
+    users: string;
+    registrationHint: string;
+    enableRegistration: string;
+    disableRegistration: string;
+    registrationIsEnabled: string;
+    registrationIsDisabled: string;
+    createUser: string;
+    displayName: string;
+    email: string;
+    password: string;
+    locale: string;
+    userCreated: string;
+    emailExists: string;
+    systemAdmin: string;
+    disabled: string;
+    disableUser: string;
+    enableUser: string;
+    cannotDisable: string;
   };
   notifications: {
     title: string;
@@ -240,6 +259,18 @@ const zh: Dict = {
     password: '密码',
     submit: '登录',
     submitting: '正在登录…',
+    createAccount: '创建账号',
+  },
+  register: {
+    title: '创建账号',
+    description: '创建账号后将获得独立的个人工作空间。',
+    displayName: '显示名',
+    email: '邮箱',
+    password: '密码',
+    passwordHint: '至少 10 个字符',
+    submit: '注册',
+    submitting: '正在注册…',
+    backToLogin: '返回登录',
   },
   errors: {
     invalid_credentials: '邮箱或密码不正确。',
@@ -314,6 +345,24 @@ const zh: Dict = {
     usage: '用量',
     queue: '处理队列',
     recordings: '录音数',
+    users: '用户管理',
+    registrationHint: '公开注册默认关闭；启用后，新 User 可自行注册并获得独立工作空间。',
+    enableRegistration: '开放公开注册',
+    disableRegistration: '关闭公开注册',
+    registrationIsEnabled: '公开注册已开启',
+    registrationIsDisabled: '公开注册已关闭',
+    createUser: '创建 User',
+    displayName: '显示名',
+    email: '邮箱',
+    password: '初始密码（至少 10 个字符）',
+    locale: '界面语言',
+    userCreated: 'User 已创建。',
+    emailExists: '此邮箱已被使用。',
+    systemAdmin: '系统管理员',
+    disabled: '已停用',
+    disableUser: '停用',
+    enableUser: '启用',
+    cannotDisable: '无法停用：请检查系统管理员账户状态。',
   },
   notifications: {
     title: '通知',
@@ -474,6 +523,18 @@ const en: Dict = {
     password: 'Password',
     submit: 'Sign in',
     submitting: 'Signing in…',
+    createAccount: 'Create account',
+  },
+  register: {
+    title: 'Create account',
+    description: 'Your account will have its own isolated Personal Workspace.',
+    displayName: 'Display name',
+    email: 'Email',
+    password: 'Password',
+    passwordHint: 'At least 10 characters',
+    submit: 'Register',
+    submitting: 'Registering…',
+    backToLogin: 'Back to sign in',
   },
   errors: {
     invalid_credentials: 'Email or password is incorrect.',
@@ -548,6 +609,24 @@ const en: Dict = {
     usage: 'Usage',
     queue: 'Processing queue',
     recordings: 'Recordings',
+    users: 'Users',
+    registrationHint: 'Public registration is off by default. When enabled, new Users can register and receive an isolated Personal Workspace.',
+    enableRegistration: 'Enable public registration',
+    disableRegistration: 'Disable public registration',
+    registrationIsEnabled: 'Public registration is enabled',
+    registrationIsDisabled: 'Public registration is disabled',
+    createUser: 'Create User',
+    displayName: 'Display name',
+    email: 'Email',
+    password: 'Initial password (at least 10 characters)',
+    locale: 'Interface language',
+    userCreated: 'User created.',
+    emailExists: 'This email is already in use.',
+    systemAdmin: 'System Administrator',
+    disabled: 'Disabled',
+    disableUser: 'Disable',
+    enableUser: 'Enable',
+    cannotDisable: 'Cannot disable this account. Check System Administrator account status.'
   },
   notifications: {
     title: 'Notifications',

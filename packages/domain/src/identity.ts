@@ -15,7 +15,7 @@ export const EmailSchema = z
 
 export const DisplayNameSchema = z.string().trim().min(1).max(80);
 
-/** Minimum password policy for the single-user MVP; Argon2id handles stretching. */
+/** Minimum password policy for local User credentials; Argon2id handles stretching. */
 export const PasswordSchema = z.string().min(10).max(200);
 
 export const InstanceInitInputSchema = z.object({
@@ -25,6 +25,10 @@ export const InstanceInitInputSchema = z.object({
   locale: z.enum(['zh', 'en']).default('zh'),
 });
 export type InstanceInitInput = z.infer<typeof InstanceInitInputSchema>;
+
+/** Input for adding a non-administrator User to an initialized Instance. */
+export const CreateUserInputSchema = InstanceInitInputSchema;
+export type CreateUserInput = z.infer<typeof CreateUserInputSchema>;
 
 export const LoginInputSchema = z.object({
   email: EmailSchema,

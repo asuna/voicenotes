@@ -27,6 +27,72 @@ export interface InitResult {
   workspaceId: string;
 }
 
+async function createUserWithPersonalWorkspace(
+  tx: Pick<Db, 'insert'>,
+  hasher: PasswordHasher,
+  input: InstanceInitInput,
+  isSystemAdmin: boolean,
+  now: Date,
+): Promise<InitResult> {
+  const userId = newId();
+  await tx.insert(users).values({
+    id: userId,
+    email: input.email,
+    displayName: input.displayName,
+    locale: input.locale,
+    isSystemAdmin,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await tx.insert(authIdentities).values({
+    id: newId(),
+    userId,
+    method: 'password',
+    identifier: input.email,
+    secretHash: await hasher.hash(input.password),
+    createdAt: now,
+    updatedAt: now,
+  });
+  const workspaceId = newId();
+  await tx.insert(workspaces).values({
+    id: workspaceId,
+    kind: 'personal',
+    name: input.displayName,
+    createdBy: userId,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await tx.insert(workspaceMemberships).values({
+    id: newId(),
+    workspaceId,
+    userId,
+    role: 'owner',
+    createdAt: now,
+  });
+  return { userId, workspaceId };
+}
+
+/** Creates a User, password identity, Personal Workspace and owner Membership atomically. */
+export async function provisionUser(
+  db: Db,
+  hasher: PasswordHasher,
+  input: InstanceInitInput,
+  now: Date = new Date(),
+): Promise<InitResult> {
+  try {
+    return await db.transaction((tx) => createUserWithPersonalWorkspace(tx, hasher, input, false, now));
+  } catch (error) {
+    let cause: unknown = error;
+    while (typeof cause === 'object' && cause !== null) {
+      if ('code' in cause && cause.code === '23505') {
+        throw new AppError(ErrorCode.Conflict, 'A User with this email already exists.');
+      }
+      cause = 'cause' in cause ? cause.cause : null;
+    }
+    throw error;
+  }
+}
+
 /**
  * One-time instance initialization. The singleton `instance_settings` row is
  * claimed first inside the transaction; a conflict rolls everything back so a
@@ -48,46 +114,7 @@ export async function initializeInstance(
       throw new AppError(ErrorCode.InstanceAlreadyInitialized, 'Instance is already initialized.');
     }
 
-    const userId = newId();
-    await tx.insert(users).values({
-      id: userId,
-      email: input.email,
-      displayName: input.displayName,
-      locale: input.locale,
-      isSystemAdmin: true,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    await tx.insert(authIdentities).values({
-      id: newId(),
-      userId,
-      method: 'password',
-      identifier: input.email,
-      secretHash: await hasher.hash(input.password),
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    const workspaceId = newId();
-    await tx.insert(workspaces).values({
-      id: workspaceId,
-      kind: 'personal',
-      name: input.displayName,
-      createdBy: userId,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    await tx.insert(workspaceMemberships).values({
-      id: newId(),
-      workspaceId,
-      userId,
-      role: 'owner',
-      createdAt: now,
-    });
-
-    return { userId, workspaceId };
+    return createUserWithPersonalWorkspace(tx, hasher, input, true, now);
   });
 }
 
@@ -98,6 +125,15 @@ export async function isInstanceInitialized(db: Db): Promise<boolean> {
     .where(eq(instanceSettings.id, 1))
     .limit(1);
   return rows.length > 0;
+}
+
+export async function isOpenRegistrationEnabled(db: Db): Promise<boolean> {
+  const rows = await db
+    .select({ enabled: instanceSettings.registrationEnabled })
+    .from(instanceSettings)
+    .where(eq(instanceSettings.id, 1))
+    .limit(1);
+  return rows[0]?.enabled ?? false;
 }
 
 export interface AuthenticatedIdentity {
