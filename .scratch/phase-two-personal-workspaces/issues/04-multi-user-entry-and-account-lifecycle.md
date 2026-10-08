@@ -1,6 +1,6 @@
 # Add the approved multi-User entry and account lifecycle flow
 
-Status: needs-triage
+Status: ready-for-agent
 
 ## Goal
 
@@ -11,7 +11,7 @@ Implement both administrator provisioning and the registration policy selected i
 - Add System Administrator controls to create Users and enable/disable open self-registration.
 - When registration is enabled, provide a public registration flow; when disabled, reject new public registrations while preserving existing Users' login access.
 - Newly created or registered Users receive an independent Personal Workspace and owner Membership.
-- Specify the default state of open registration before implementation. Recommended default: disabled, to preserve the self-hosted least-exposure posture.
+- Open self-registration is disabled by default; a System Administrator must explicitly enable it.
 - Define account validation, rate limiting, initial password handling, account disable behavior, localization, and browser tests.
 - Do not add Team Workspace invitations or shared memberships.
 
