@@ -1,5 +1,6 @@
+import { redirect } from 'next/navigation';
 import { apiFetch } from '@/lib/api-server';
-import { getDictionary } from '@/lib/prefs';
+import { getDictionary, getLocale } from '@/lib/prefs';
 import { UserAdministration, type AdminUserDto } from '@/components/UserAdministration';
 
 export const metadata = { title: 'System administration' };
@@ -39,6 +40,7 @@ export default async function OpsPage() {
     apiFetch('/api/ops/users'),
     apiFetch('/api/ops/registration'),
   ]);
+  if (registrationRes?.status === 403) redirect('/home');
   const health: OpsHealth | null = healthRes?.ok ? ((await healthRes.json()) as OpsHealth) : null;
   const processing: OpsProcessing | null = processingRes?.ok
     ? ((await processingRes.json()) as OpsProcessing)
@@ -50,7 +52,9 @@ export default async function OpsPage() {
   return (
     <div className="ops-page">
       <div className="page-heading"><h1 className="page-title">{dict.settings.admin}</h1></div>
-      {registration ? <UserAdministration dict={dict} initialUsers={users} initialRegistrationEnabled={registration.enabled} /> : null}
+      {registration && usersRes?.ok ? (
+        <UserAdministration dict={dict} locale={await getLocale()} initialUsers={users} initialRegistrationEnabled={registration.enabled} />
+      ) : <p className="error-banner" role="alert">{dict.errors.fallback}</p>}
       <div className="ops-grid">
       <section className="content-panel">
       <h2 className="section-title">{dict.ops.health}</h2>

@@ -23,7 +23,8 @@ interface Dict {
     alreadyInitialized: string;
   };
   login: { title: string; email: string; password: string; submit: string; submitting: string; createAccount: string };
-  register: { title: string; description: string; displayName: string; email: string; password: string; passwordHint: string; submit: string; submitting: string; backToLogin: string };
+  register: { title: string; description: string; displayName: string; email: string; password: string; passwordHint: string; submit: string; submitting: string; backToLogin: string; closed: string; showPassword: string; hidePassword: string; privacyHint: string };
+  identity: { personalWorkspace: string; isolationHint: string; providerHint: string };
   errors: {
     invalid_credentials: string;
     validation_error: string;
@@ -127,6 +128,26 @@ interface Dict {
     disableUser: string;
     enableUser: string;
     cannotDisable: string;
+    description: string;
+    registrationTitle: string;
+    registrationOpenHint: string;
+    registrationClosedHint: string;
+    createHint: string;
+    passwordHint: string;
+    creating: string;
+    saving: string;
+    userList: string;
+    searchUsers: string;
+    filterStatus: string;
+    allUsers: string;
+    active: string;
+    noUsers: string;
+    clearFilters: string;
+    disableTitle: string;
+    disableHint: string;
+    cancel: string;
+    userDisabled: string;
+    userEnabled: string;
   };
   notifications: {
     title: string;
@@ -271,6 +292,15 @@ const zh: Dict = {
     submit: '注册',
     submitting: '正在注册…',
     backToLogin: '返回登录',
+    closed: '公开注册已关闭，请联系系统管理员创建用户，或返回登录。',
+    showPassword: '显示密码',
+    hidePassword: '隐藏密码',
+    privacyHint: '同一实例中的其他用户不会因此获得你工作空间的访问权限。',
+  },
+  identity: {
+    personalWorkspace: '个人工作空间',
+    isolationHint: '这里的语音会话、摘要和标签属于你的个人工作空间，不与其他用户共享。',
+    providerHint: '转录和摘要使用实例默认供应商。需要调整供应商配置时，请联系系统管理员。',
   },
   errors: {
     invalid_credentials: '邮箱或密码不正确。',
@@ -346,23 +376,43 @@ const zh: Dict = {
     queue: '处理队列',
     recordings: '录音数',
     users: '用户管理',
-    registrationHint: '公开注册默认关闭；启用后，新 User 可自行注册并获得独立工作空间。',
+    registrationHint: '关闭公开注册仅影响新注册，不影响现有用户登录。',
     enableRegistration: '开放公开注册',
     disableRegistration: '关闭公开注册',
     registrationIsEnabled: '公开注册已开启',
     registrationIsDisabled: '公开注册已关闭',
-    createUser: '创建 User',
+    createUser: '创建用户',
     displayName: '显示名',
     email: '邮箱',
-    password: '初始密码（至少 10 个字符）',
+    password: '初始密码',
     locale: '界面语言',
-    userCreated: 'User 已创建。',
+    userCreated: '用户及个人工作空间已创建，请安全地传递初始密码。',
     emailExists: '此邮箱已被使用。',
     systemAdmin: '系统管理员',
     disabled: '已停用',
     disableUser: '停用',
     enableUser: '启用',
     cannotDisable: '无法停用此用户：请检查系统管理员状态。',
+    description: '管理实例中的用户与注册方式，不授予访问其他用户个人工作空间的权限。',
+    registrationTitle: '公开注册',
+    registrationOpenHint: '任何可访问此实例的人都可以注册，并获得独立的个人工作空间。',
+    registrationClosedHint: '仅系统管理员可以创建新用户。现有用户仍可正常登录。',
+    createHint: '自动创建独立的个人工作空间，不会授予系统管理员权限。',
+    passwordHint: '至少 10 个字符。请通过安全渠道将初始密码交给该用户。',
+    creating: '正在创建…',
+    saving: '正在保存…',
+    userList: '用户列表',
+    searchUsers: '搜索姓名或邮箱',
+    filterStatus: '用户状态',
+    allUsers: '全部状态',
+    active: '正常',
+    noUsers: '没有匹配的用户。',
+    clearFilters: '清除筛选',
+    disableTitle: '停用此用户？',
+    disableHint: '将立即结束该用户的登录会话并阻止再次登录。个人工作空间和内容会保留，之后可重新启用。',
+    cancel: '取消',
+    userDisabled: '用户已停用，登录会话已结束。',
+    userEnabled: '用户已启用，可以重新登录。',
   },
   notifications: {
     title: '通知',
@@ -391,7 +441,7 @@ const zh: Dict = {
   },
   settings: {
     title: '设置',
-    account: '账号',
+    account: '用户信息',
     appearance: '外观',
     admin: '系统管理',
     workspace: '工作空间',
@@ -535,6 +585,15 @@ const en: Dict = {
     submit: 'Register',
     submitting: 'Registering…',
     backToLogin: 'Back to sign in',
+    closed: 'Public registration is closed. Ask a System Administrator to create a User, or return to sign in.',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
+    privacyHint: 'Other Users in this Instance do not automatically get access to your Workspace.',
+  },
+  identity: {
+    personalWorkspace: 'Personal Workspace',
+    isolationHint: 'Voice Sessions, Notes and Tags here belong to your Personal Workspace and are not shared with other Users.',
+    providerHint: 'Transcription and Notes use Instance provider defaults. Contact a System Administrator to change provider configuration.',
   },
   errors: {
     invalid_credentials: 'Email or password is incorrect.',
@@ -610,7 +669,7 @@ const en: Dict = {
     queue: 'Processing queue',
     recordings: 'Recordings',
     users: 'Users',
-    registrationHint: 'Public registration is off by default. When enabled, new Users can register and receive an isolated Personal Workspace.',
+    registrationHint: 'Turning registration off only affects new registrations. Existing Users can still sign in.',
     enableRegistration: 'Enable public registration',
     disableRegistration: 'Disable public registration',
     registrationIsEnabled: 'Public registration is enabled',
@@ -618,15 +677,35 @@ const en: Dict = {
     createUser: 'Create User',
     displayName: 'Display name',
     email: 'Email',
-    password: 'Initial password (at least 10 characters)',
+    password: 'Initial password',
     locale: 'Interface language',
-    userCreated: 'User created.',
+    userCreated: 'User and Personal Workspace created. Share the initial password securely.',
     emailExists: 'This email is already in use.',
     systemAdmin: 'System Administrator',
     disabled: 'Disabled',
     disableUser: 'Disable',
     enableUser: 'Enable',
-    cannotDisable: 'Cannot disable this User. Check System Administrator status.'
+    cannotDisable: 'Cannot disable this User. Check System Administrator status.',
+    description: 'Manage Users and registration for this Instance. This does not grant access to other Users’ Personal Workspaces.',
+    registrationTitle: 'Public registration',
+    registrationOpenHint: 'Anyone who can reach this Instance can register and receive an independent Personal Workspace.',
+    registrationClosedHint: 'Only System Administrators can create new Users. Existing Users can still sign in.',
+    createHint: 'Creates an independent Personal Workspace without granting System Administrator permissions.',
+    passwordHint: 'At least 10 characters. Share the initial password with this User through a secure channel.',
+    creating: 'Creating…',
+    saving: 'Saving…',
+    userList: 'User directory',
+    searchUsers: 'Search name or email',
+    filterStatus: 'User status',
+    allUsers: 'All statuses',
+    active: 'Active',
+    noUsers: 'No matching Users.',
+    clearFilters: 'Clear filters',
+    disableTitle: 'Disable this User?',
+    disableHint: 'Ends their sign-in sessions immediately and prevents signing in again. Their Personal Workspace and content are kept. You can enable this User later.',
+    cancel: 'Cancel',
+    userDisabled: 'User disabled and sign-in sessions ended.',
+    userEnabled: 'User enabled. They can sign in again.',
   },
   notifications: {
     title: 'Notifications',
@@ -655,7 +734,7 @@ const en: Dict = {
   },
   settings: {
     title: 'Settings',
-    account: 'Account',
+    account: 'User profile',
     appearance: 'Appearance',
     admin: 'System administration',
     workspace: 'Workspace',

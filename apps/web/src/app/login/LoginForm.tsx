@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useApiMutation } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
+import { PasswordField } from '@/components/PasswordField';
 
 export function LoginForm({ dict, registrationEnabled }: { dict: Dictionary; registrationEnabled: boolean }) {
   const router = useRouter();
@@ -43,21 +44,12 @@ export function LoginForm({ dict, registrationEnabled }: { dict: Dictionary; reg
           <label htmlFor="email">{dict.login.email}</label>
           <input id="email" name="email" type="email" required autoComplete="email" />
         </div>
-        <div className="field">
-          <label htmlFor="password">{dict.login.password}</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            autoComplete="current-password"
-          />
-        </div>
+        <PasswordField id="password" label={dict.login.password} dict={dict} autoComplete="current-password" />
         <button type="submit" className="btn btn-primary btn-busy" disabled={pending}>
           {pending ? dict.login.submitting : dict.login.submit}
         </button>
       </form>
-      {registrationEnabled ? <p><Link href="/register">{dict.login.createAccount}</Link></p> : null}
+      {registrationEnabled ? <p className="auth-footer"><Link href="/register">{dict.login.createAccount}</Link></p> : null}
     </section>
   );
 }

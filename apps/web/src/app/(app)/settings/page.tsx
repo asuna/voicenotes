@@ -16,11 +16,11 @@ interface SessionPayload {
 
 export default async function SettingsPage() {
   const dict = await getDictionary();
-  const [meResponse, configsResponse] = await Promise.all([
-    apiFetch('/api/auth/me'),
-    apiFetch('/api/settings/provider-configs?scope=instance'),
-  ]);
+  const meResponse = await apiFetch('/api/auth/me');
   const session = meResponse?.ok ? ((await meResponse.json()) as SessionPayload) : null;
+  const configsResponse = session?.user.isSystemAdmin
+    ? await apiFetch('/api/settings/provider-configs?scope=instance')
+    : null;
   const configs: SettingsPayload = configsResponse?.ok
     ? ((await configsResponse.json()) as SettingsPayload)
     : { transcription: null, summary: null };
@@ -36,12 +36,18 @@ export default async function SettingsPage() {
             <dd>{session.user.displayName}</dd>
             <dt>{dict.init.email}</dt>
             <dd>{session.user.email}</dd>
-            <dt>{dict.settings.workspace}</dt>
-            <dd>{session.workspace.name} ({session.workspace.kind}/{session.workspace.role})</dd>
+            <dt>{dict.identity.personalWorkspace}</dt>
+            <dd>{session.workspace.name}</dd>
           </dl>
         ) : null}
+        <p className="page-description">{dict.identity.isolationHint}</p>
       </section>
-      <ProviderSettings dict={dict} initial={configs} />
+      {session?.user.isSystemAdmin ? <ProviderSettings dict={dict} initial={configs} /> : (
+        <section className="content-panel" aria-labelledby="provider-info-title">
+          <h2 id="provider-info-title" className="section-title">{dict.providers.title}</h2>
+          <p className="page-description">{dict.identity.providerHint}</p>
+        </section>
+      )}
     </div>
   );
 }

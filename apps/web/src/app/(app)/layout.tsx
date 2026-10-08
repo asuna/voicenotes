@@ -14,7 +14,7 @@ interface SessionPayload {
 
 /**
  * Authenticated workspace shell. Server-validated on every navigation; there
- * is no workspace switcher in the MVP — the personal workspace is the only one.
+ * is no workspace switcher in phase 2 — the personal workspace is the only one.
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const dict = await getDictionary();
@@ -35,7 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="workspace-card">
           <span className="workspace-avatar" aria-hidden="true">{session.workspace.name.slice(0, 1).toUpperCase()}</span>
           <div>
-            <span className="field-hint">{dict.settings.workspace}</span>
+            <span className="field-hint">{dict.identity.personalWorkspace}</span>
             <strong title={session.workspace.name}>{session.workspace.name}</strong>
           </div>
         </div>
@@ -49,9 +49,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           ) : null}
           <div className="sidebar-user">
             <span className="user-avatar" aria-hidden="true">{session.user.displayName.slice(0, 1).toUpperCase()}</span>
-            <span className="user-chip" data-testid="current-user" title={session.user.displayName}>
-              {session.user.displayName}
-            </span>
+            <div className="sidebar-identity">
+              <span className="user-chip" data-testid="current-user" title={session.user.displayName}>{session.user.displayName}</span>
+              <span className="sidebar-email" title={session.user.email}>{session.user.email}</span>
+            </div>
             <LogoutButton dict={dict} />
           </div>
         </div>

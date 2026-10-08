@@ -392,6 +392,49 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .auth-card .btn-primary { width: 100%; min-height: 46px; margin-top: 0.5rem; }
 .auth-card .field { margin-bottom: 1.4rem; }
 
+/* Phase 2: Instance policy, provisioning and User lifecycle stay visually separate. */
+.sidebar-identity { flex: 1; min-width: 0; }
+.sidebar-identity .user-chip, .sidebar-email { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-email { color: var(--text-muted); font-size: 0.7rem; }
+.auth-fields, .user-form-fields { border: 0; padding: 0; }
+.password-control { display: flex; align-items: stretch; border: 1px solid var(--input-border); border-radius: var(--radius); background: var(--surface); }
+.password-control input { flex: 1; width: 0; border: 0; background: transparent; }
+.password-toggle { flex-shrink: 0; padding: 0.5rem 0.65rem; border: 0; border-radius: var(--radius); background: transparent; color: var(--accent); font-size: 0.78rem; font-weight: 600; }
+.password-toggle:hover:not(:disabled) { background: var(--accent-muted); }
+.auth-privacy { display: flex; align-items: flex-start; gap: 0.5rem; margin: 1.25rem 0 0; color: var(--text-muted); font-size: 0.78rem; }
+.auth-privacy .icon { margin-top: 0.2rem; }
+.auth-footer { margin: 1.5rem 0 0; padding-top: 1.25rem; border-top: 1px solid var(--border); text-align: center; font-size: 0.85rem; }
+.user-administration { display: grid; gap: 1.75rem; }
+.user-administration > section { min-width: 0; }
+.registration-policy { padding: 1.25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.registration-policy .section-heading { flex-wrap: wrap; margin-bottom: 0.5rem; }
+.policy-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; margin-top: 1rem; }
+.policy-actions .field-hint { flex: 1; min-width: 12rem; margin: 0; }
+.user-create, .user-directory { border-top: 1px solid var(--border); padding-top: 1.5rem; }
+.user-create form { margin-top: 1.25rem; }
+.user-form-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.25rem; }
+.user-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 0.35fr); gap: 1rem; }
+.user-count { color: var(--text-muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.user-list { list-style: none; padding: 0; margin: 0; }
+.user-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; align-items: center; gap: 0.8rem; padding: 1rem 0; border-top: 1px solid var(--border); }
+.user-details { min-width: 0; display: grid; }
+.user-details strong, .user-email, .confirm-identity { overflow-wrap: anywhere; }
+.user-details strong { font-size: 0.88rem; }
+.user-email { color: var(--text-muted); font-size: 0.8rem; }
+.user-status { justify-self: start; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.65rem; border-radius: 999px; background: var(--surface-muted); color: var(--text-muted); font-size: 0.75rem; }
+.user-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.user-status.is-active { background: var(--accent-muted); color: var(--accent); }
+.user-row-feedback { grid-column: 1 / -1; }
+.success-banner { padding: 0.85rem 1rem; margin: 1rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--accent-muted); color: var(--accent); font-size: 0.85rem; overflow-wrap: anywhere; }
+.user-administration .error-banner { margin-top: 1rem; }
+.btn-danger-quiet { color: var(--danger); }
+.btn-danger { background: var(--danger); color: var(--surface); border-color: var(--danger); }
+.btn-danger:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); filter: brightness(0.92); }
+.user-confirm-dialog { width: min(460px, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--panel-radius); background: var(--surface); color: var(--text); box-shadow: var(--popover-shadow); }
+.user-confirm-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.user-confirm-dialog .form-actions { justify-content: flex-end; margin-top: 1.5rem; }
+.account-panel > .page-description { grid-column: 1 / -1; margin-top: 0; }
+
 /* Explicit tablet and mobile layouts. No horizontal page clipping to hide overflow. */
 @media (max-width: 1279px) {
   .app-shell { grid-template-columns: 208px minmax(0, 1fr); }
@@ -415,6 +458,7 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .sidebar-footer { display: flex; align-items: center; gap: 0.8rem; grid-column: 2; grid-row: 1; margin: 0; }
   .sidebar-user { border: 0; padding: 0; }
   .user-chip { max-width: 120px; }
+  .sidebar-identity { max-width: 120px; }
   .admin-link { padding: 0.5rem; min-height: 40px; }
   .admin-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .app-header { min-height: 64px; position: static; }
@@ -429,6 +473,8 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .sidebar-footer { gap: 0.25rem; }
   .user-avatar { display: none; }
   .user-chip { max-width: 70px; font-size: 0.75rem; }
+  .sidebar-identity { max-width: 70px; }
+  .sidebar-email { display: none; }
   .sidebar-user { gap: 0.25rem; }
   .app-nav { justify-content: space-between; gap: 0.25rem; }
   .app-nav a { flex: 1; justify-content: center; gap: 0.4rem; padding-inline: 0.5rem; font-size: 0.82rem; }
@@ -475,6 +521,18 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .auth-tagline { max-width: none; font-size: 1.1rem; line-height: 1.65; }
   .auth-card { padding: 1.75rem 1.5rem; }
   .auth-card h1 { font-size: 1.5rem; margin-bottom: 1.5rem; }
+  .user-form-fields, .user-filters { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .registration-policy { padding: 1rem; }
+  .registration-policy .section-heading { align-items: flex-start; gap: 0.6rem; }
+  .policy-actions { align-items: stretch; }
+  .policy-actions .btn { width: 100%; white-space: normal; }
+  .policy-actions .field-hint { min-width: 0; flex-basis: 100%; }
+  .user-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; }
+  .user-row .user-avatar { display: none; }
+  .user-details { grid-column: 1 / -1; }
+  .user-row > .btn { justify-self: end; min-height: 44px; }
+  .user-status { max-width: 100%; }
+  .user-confirm-dialog .btn { min-height: 44px; }
 }
 @media (max-width: 389px) {
   .sidebar-user .user-chip { max-width: 45px; }
