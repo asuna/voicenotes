@@ -259,11 +259,11 @@ const zh: Dict = {
     password: '密码',
     submit: '登录',
     submitting: '正在登录…',
-    createAccount: '创建账号',
+    createAccount: '注册用户',
   },
   register: {
-    title: '创建账号',
-    description: '创建账号后将获得独立的个人工作空间。',
+    title: '注册用户',
+    description: '注册后将获得独立的个人工作空间。',
     displayName: '显示名',
     email: '邮箱',
     password: '密码',
@@ -362,7 +362,7 @@ const zh: Dict = {
     disabled: '已停用',
     disableUser: '停用',
     enableUser: '启用',
-    cannotDisable: '无法停用：请检查系统管理员账户状态。',
+    cannotDisable: '无法停用此用户：请检查系统管理员状态。',
   },
   notifications: {
     title: '通知',
@@ -523,11 +523,11 @@ const en: Dict = {
     password: 'Password',
     submit: 'Sign in',
     submitting: 'Signing in…',
-    createAccount: 'Create account',
+    createAccount: 'Register User',
   },
   register: {
-    title: 'Create account',
-    description: 'Your account will have its own isolated Personal Workspace.',
+    title: 'Register User',
+    description: 'Each User receives an isolated Personal Workspace.',
     displayName: 'Display name',
     email: 'Email',
     password: 'Password',
@@ -626,7 +626,7 @@ const en: Dict = {
     disabled: 'Disabled',
     disableUser: 'Disable',
     enableUser: 'Enable',
-    cannotDisable: 'Cannot disable this account. Check System Administrator account status.'
+    cannotDisable: 'Cannot disable this User. Check System Administrator status.'
   },
   notifications: {
     title: 'Notifications',

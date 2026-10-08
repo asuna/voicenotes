@@ -30,7 +30,7 @@ test('System Administrator provisions Users and controls public registration', a
 
   await page.getByRole('button', { name: /退出登录|Sign out/ }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByRole('link', { name: /创建账号|Create account/ }).click();
+  await page.getByRole('link', { name: /注册用户|Register User/ }).click();
   await expect(page).toHaveURL(/\/register$/);
   await page.getByLabel(/显示名|Display name/).fill('Self Registered');
   await page.getByLabel(/^邮箱|Email/).fill('self-registered@example.com');
@@ -51,7 +51,7 @@ test('System Administrator provisions Users and controls public registration', a
   try {
     const isolatedPage = await isolatedContext.newPage();
     await isolatedPage.goto('/login');
-    await expect(isolatedPage.getByRole('link', { name: /创建账号|Create account/ })).toBeVisible();
+    await expect(isolatedPage.getByRole('link', { name: /注册用户|Register User/ })).toBeVisible();
     await isolatedPage.getByLabel(/邮箱|Email/).fill('owner@example.com');
     await isolatedPage.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
     await isolatedPage.getByRole('button', { name: /登录|Sign in/ }).click();

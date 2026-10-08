@@ -4,7 +4,7 @@ import { apiFetch } from '@/lib/api-server';
 import { getDictionary } from '@/lib/prefs';
 import { RegisterForm } from './RegisterForm';
 
-export const metadata = { title: 'Create account' };
+export const metadata = { title: 'Register User' };
 
 export default async function RegisterPage() {
   const dict = await getDictionary();
