@@ -3,10 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, createCredentialCipher, createPasswordHasher, loadEnv } from '@voicenotes/api';
-import { recordings, users, voiceSessions, workspaces } from '@voicenotes/db';
+import { recordings, voiceSessions } from '@voicenotes/db';
 import { newId } from '@voicenotes/domain';
 import { errorOf } from '@voicenotes/testing';
 import { startApiHarness, type ApiHarness } from './harness.js';
@@ -270,30 +269,30 @@ describe('upload and first recording (full-app seam)', () => {
   });
 
   it('hides other workspaces: sessions are only visible within their own workspace', async () => {
-    const { client, workspaceId } = await authedClient();
+    const { client } = await authedClient();
 
-    // Simulate a foreign workspace with its own session, directly in the DB.
-    const ownerId = (
-      await harness.db.select({ id: users.id }).from(users).where(eq(users.email, OWNER.email)).limit(1)
-    )[0]!.id;
-    const foreignWorkspaceId = newId();
-    const foreignSessionId = newId();
-    await harness.db.insert(workspaces).values({
-      id: foreignWorkspaceId,
-      kind: 'personal',
-      name: 'Foreign',
-      createdBy: ownerId,
+    // Provision a distinct User so the foreign Workspace is a valid Personal Workspace.
+    const provisioned = await client.post('/api/ops/users', {
+      email: 'foreign@example.com',
+      displayName: 'Foreign User',
+      password: 'another-correct-password',
     });
+    expect(provisioned.status).toBe(201);
+    const { user, workspace } = (await provisioned.json()) as {
+      user: { id: string };
+      workspace: { id: string };
+    };
+    const foreignSessionId = newId();
     await harness.db.insert(voiceSessions).values({
       id: foreignSessionId,
-      workspaceId: foreignWorkspaceId,
-      createdBy: ownerId,
+      workspaceId: workspace.id,
+      createdBy: user.id,
       title: 'foreign session',
     });
     await harness.db.insert(recordings).values({
       id: newId(),
       voiceSessionId: foreignSessionId,
-      workspaceId: foreignWorkspaceId,
+      workspaceId: workspace.id,
       storageKey: 'AAAArecorddoesnotexist000000',
       originalFilename: 'foreign.wav',
       mediaFormat: 'wav',
@@ -301,7 +300,6 @@ describe('upload and first recording (full-app seam)', () => {
       durationMs: 1,
       checksumSha256: 'x',
     });
-
     // Not in the list.
     const list = (await (await client.get('/api/sessions')).json()) as {
       sessions: Array<{ id: string }>;
@@ -312,7 +310,6 @@ describe('upload and first recording (full-app seam)', () => {
     const detail = await client.get(`/api/sessions/${foreignSessionId}`);
     expect(detail.status).toBe(404);
     expect((await errorOf(detail)).code).toBe('not_found');
-    void workspaceId;
   });
 
   it('requires authentication for uploads and session reads', async () => {
