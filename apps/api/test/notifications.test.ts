@@ -103,7 +103,7 @@ async function createFailedSummarySession(client: ReturnType<typeof harness.newC
     const failures = body.notifications.filter((notification) => notification.kind === 'note_failed');
     expect(failures).toHaveLength(1); // deduped
     expect(failures[0]).toMatchObject({ read: false, voiceSessionId });
-    expect(failures[0]!.title).toBe('纪要生成失败');
+    expect(failures[0]!.title).toBe('摘要生成失败');
     expect(failures[0]!.summary).toContain('provider_rate_limited');
     // Safe payloads only: no raw provider bodies.
     expect(JSON.stringify(body)).not.toContain('rate limited');

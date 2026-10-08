@@ -139,7 +139,7 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                 {
                   message: {
                     content: JSON.stringify({
-                      title: '会议纪要',
+                      title: '会议摘要',
                       sections: [
                         { heading: '概述', items: ['团队审阅了转录链路。'] },
                         { heading: '待办事项', items: ['确认发布时间。'] },

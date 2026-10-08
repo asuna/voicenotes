@@ -383,7 +383,7 @@ async function runSummaryStage(
       voiceSessionId: stage.voiceSessionId,
       kind: 'note_failed',
       dedupeKey: `stage_failed:${stage.id}:${attemptNumber}`,
-      title: '纪要生成失败',
+      title: '摘要生成失败',
       summary: `${errorCode}: ${summary}`,
     });
   }

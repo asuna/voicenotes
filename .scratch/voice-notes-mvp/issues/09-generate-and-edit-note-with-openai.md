@@ -6,7 +6,7 @@
 
 **Status:** resolved
 
-- [x] 自动纪要开启时，Transcript 成功后创建独立 summary Processing Stage；关闭时保留手动生成入口。
+- [x] 自动摘要开启时，Transcript 成功后创建独立 summary Processing Stage；关闭时保留手动生成入口。
 - [x] UI 展示等待生成、生成中、生成失败和已完成状态，summary 失败不影响 Transcript。
 - [x] OpenAI adapter 从 Transcript 生成包含概述、主题与关键观点、决策和待办章节的候选结果。
 - [x] 每个 Voice Session 最多一份当前 Note；编辑器结构化 JSON 是权威正文，Markdown 和纯文本为投影。

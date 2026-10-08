@@ -179,7 +179,7 @@ test('session filtering still uses the existing GET query contract without JavaS
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: state, viewport: { width: 390, height: 844 } });
   const noJs = await context.newPage();
   await noJs.goto(`${baseURL}/sessions`);
-  await noJs.getByLabel(/搜索标题、转录或纪要|Search title, transcript, or note/).fill('responsive-review');
+  await noJs.getByLabel(/搜索标题、转录或摘要|Search title, transcript, or note/).fill('responsive-review');
   await noJs.getByRole('button', { name: /筛选|Filter/ }).click();
   await expect(noJs).toHaveURL(/q=responsive-review/);
   await expectNoOverflow(noJs);

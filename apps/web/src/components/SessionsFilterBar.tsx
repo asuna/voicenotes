@@ -49,7 +49,7 @@ export async function SessionsFilterBar({
 }
 
 const zhLabels = {
-  search: '搜索标题、转录或纪要',
+  search: '搜索标题、转录或摘要',
   tag: '按标签',
   allTags: '全部标签',
   from: '开始日期',

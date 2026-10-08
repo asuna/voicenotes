@@ -1,4 +1,4 @@
-# Voice Notes (语音纪要)
+# Voice Notes (语音摘要)
 
 A self-hosted workspace-based product that turns uploaded spoken-media recordings
 into editable transcripts and notes that can be shared safely. See

@@ -68,11 +68,11 @@ _Avoid_: Chunk, Subtitle
 A participant label assigned to transcript segments and optionally renamed by a user.
 _Avoid_: Voice
 
-**Note（纪要）**:
+**Note（摘要）**:
 An editable summary document generated from a transcript and refined by a user.
 _Avoid_: Summary, Minutes
 
-**Note Preview（纪要预览）**:
+**Note Preview（摘要预览）**:
 An uncommitted candidate generated from the current transcript for a user to accept or discard without overwriting the current note.
 _Avoid_: Draft, Note Version
 
