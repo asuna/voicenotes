@@ -24,6 +24,7 @@ export interface ProviderAdapter {
 export const DEFAULT_BASE_URLS: Record<string, string> = {
   openai: 'https://api.openai.com/v1',
   elevenlabs: 'https://api.elevenlabs.io',
+  microsoft: '',
   'openai-compatible': '',
 };
 
@@ -72,6 +73,62 @@ export function probeElevenLabsAccount(config: NormalizedProviderConfig): Promis
     (body) => typeof body === 'object' && body !== null,
     config,
   );
+}
+
+/** POST {baseUrl}/sts/v1.0/issueToken to validate an Azure Speech resource key. */
+export async function probeMicrosoftSpeech(
+  config: NormalizedProviderConfig,
+): Promise<ProviderValidationOutcome> {
+  if (!config.baseUrl) {
+    return {
+      ok: false,
+      reason: 'provider_invalid_config',
+      message: 'A Microsoft Speech resource endpoint is required.',
+    };
+  }
+  const url = `${config.baseUrl.replace(/\/$/, '')}/sts/v1.0/issueToken`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        'Ocp-Apim-Subscription-Key': config.credential ?? '',
+      },
+      signal: controller.signal,
+    });
+    if (response.status === 401 || response.status === 403) {
+      return {
+        ok: false,
+        reason: 'provider_auth_failed',
+        message: 'Provider rejected the credential. Check the Speech resource key.',
+      };
+    }
+    if (response.status === 429) return providerRateLimited();
+    if (response.status >= 500) return providerUnreachable();
+    if (!response.ok) {
+      return {
+        ok: false,
+        reason: 'provider_invalid_config',
+        message: `Provider rejected the request (HTTP ${response.status}). Check the Speech resource endpoint.`,
+      };
+    }
+    const token = await response.text();
+    if (token.trim() === '') {
+      return {
+        ok: false,
+        reason: 'provider_malformed_response',
+        message: 'Provider returned an unexpected response shape.',
+      };
+    }
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') return providerTimeout();
+    return providerUnreachable();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function probeJson(
@@ -159,6 +216,19 @@ export function elevenLabsAdapter(): ProviderAdapter {
   };
 }
 
+export function microsoftAdapter(): ProviderAdapter {
+  return {
+    provider: 'microsoft',
+    capability: 'transcription',
+    async validate(config) {
+      if (!config.credential) {
+        return { ok: false, reason: 'provider_invalid_config', message: 'Speech resource key is required.' };
+      }
+      return probeMicrosoftSpeech(config);
+    },
+  };
+}
+
 export function openAiCompatibleAdapter(): ProviderAdapter {
   return {
     provider: 'openai-compatible',
@@ -183,6 +253,7 @@ const ADAPTERS: ProviderAdapter[] = [
   openAiAdapter('transcription'),
   openAiAdapter('summary'),
   elevenLabsAdapter(),
+  microsoftAdapter(),
   openAiCompatibleAdapter(),
 ];
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startApiHarness, type ApiHarness } from './harness.js';
-import { openAiTranscriptionAdapter, ProviderStageError } from '../src/modules/processing/transcription-adapters.js';
+import { microsoftTranscriptionAdapter, openAiTranscriptionAdapter, ProviderStageError } from '../src/modules/processing/transcription-adapters.js';
 
 let harness: ApiHarness;
 
@@ -70,4 +70,61 @@ describe('OpenAI transcription adapter contract', () => {
       expect(error).toBeInstanceOf(ProviderStageError);
     }
   });
+});
+
+
+describe('Microsoft MAI-Transcribe adapter contract', () => {
+  const adapter = microsoftTranscriptionAdapter();
+  const base = {
+    model: 'mai-transcribe-2',
+    language: 'en',
+    options: { diarize: true, expectedSpeakers: 2, transcribeStyle: 'clean' },
+    timeoutMs: 3_000,
+  };
+
+  function input(scenario = '', credential = 'good-key') {
+    return {
+      ...base,
+      baseUrl: `${harness.mockProviders.baseUrl}${scenario ? `/${scenario}` : ''}/microsoft`,
+      credential,
+      audioPath: '/dev/null',
+    };
+  }
+
+  it('normalizes phrase timestamps, speakers, and locale', async () => {
+    const result = await adapter.transcribe(input());
+    expect(result.language).toBe('en-US');
+    expect(result.segments).toEqual([
+      {
+        startMs: 0,
+        endMs: 2_000,
+        text: 'Good morning everyone.',
+        speakerLabel: 'speaker_0',
+      },
+      {
+        startMs: 2_000,
+        endMs: 4_500,
+        text: 'Let us begin the review.',
+        speakerLabel: 'speaker_1',
+      },
+    ]);
+  });
+
+  it('maps auth failure, rate limiting, timeout, and malformed shapes to safe codes', async () => {
+    await expect(adapter.transcribe(input('', 'bad-key'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_auth_failed',
+    });
+    await expect(adapter.transcribe(input('ratelimited'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_rate_limited',
+    });
+    await expect(adapter.transcribe(input('slow'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_timeout',
+    });
+    await expect(adapter.transcribe(input('malformed'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_malformed_response',
+    });
+    await expect(adapter.transcribe(input('wrongshape'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_malformed_response',
+    });
+  }, 30_000);
 });

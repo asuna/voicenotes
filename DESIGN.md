@@ -14,7 +14,7 @@ Voice Notes 将上传的音频或视频转为带时间轴和说话人的转录�
 
 1. 通过邮箱和密码登录单用户实例。
 2. 可靠上传最长 6 小时、最大 2 GB 的音频或视频。
-3. 使用 OpenAI 或 ElevenLabs 完成转录。
+3. 使用 OpenAI、ElevenLabs 或 Microsoft MAI-Transcribe-2 完成转录。
 4. 使用 OpenAI 或 OpenAI-compatible Chat API 生成纪要。
 5. 修订转录稿、说话人、纪要和结构化待办事项。
 6. 搜索、导出、删除和恢复自己的内容。
@@ -267,6 +267,7 @@ interface SummaryProvider {
 
 - `OpenAITranscriptionProvider`
 - `ElevenLabsTranscriptionProvider`
+- `MicrosoftMaiTranscriptionProvider`
 - `OpenAISummaryProvider`
 - `OpenAICompatibleSummaryProvider`
 
@@ -715,7 +716,7 @@ volumes:
 
 - 全新 Compose 环境能够初始化、重启、备份并恢复。
 - 唯一用户能够完成支持格式文件的可恢复上传。
-- OpenAI 和 ElevenLabs 转录适配器至少各通过一条真实凭证验收路径。
+- OpenAI、ElevenLabs 和 Microsoft MAI-Transcribe-2 转录适配器至少各通过一条真实凭证验收路径。
 - OpenAI 与 OpenAI-compatible 摘要适配器通过验收。
 - 所有处理阶段可观察、可取消、可安全重试。
 - 转录编辑、纪要预览、待办、搜索、分享和导出形成完整闭环。

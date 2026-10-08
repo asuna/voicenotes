@@ -20,6 +20,7 @@ const PROVIDERS_BY_CAPABILITY: Record<'transcription' | 'summary', Array<{ value
   transcription: [
     { value: 'openai', label: 'OpenAI' },
     { value: 'elevenlabs', label: 'ElevenLabs' },
+    { value: 'microsoft', label: 'Microsoft (MAI-Transcribe)' },
   ],
   summary: [
     { value: 'openai', label: 'OpenAI' },
@@ -147,7 +148,11 @@ function CapabilityForm({
         <select
           id={`${capability}-provider`}
           value={provider}
-          onChange={(event) => setProvider(event.target.value)}
+          onChange={(event) => {
+            const nextProvider = event.target.value;
+            setProvider(nextProvider);
+            if (nextProvider === 'microsoft') setModel('MAI-Transcribe-2');
+          }}
         >
           {PROVIDERS_BY_CAPABILITY[capability].map((option) => (
             <option key={option.value} value={option.value}>
@@ -173,7 +178,14 @@ function CapabilityForm({
           type="url"
           inputMode="url"
           value={baseUrl}
-          placeholder={capability === 'summary' && provider === 'openai-compatible' ? 'https://' : ''}
+          placeholder={
+            provider === 'microsoft'
+              ? 'https://<resource>.cognitiveservices.azure.com'
+              : capability === 'summary' && provider === 'openai-compatible'
+                ? 'https://'
+                : ''
+          }
+          required={provider === 'microsoft' || (capability === 'summary' && provider === 'openai-compatible')}
           onChange={(event) => setBaseUrl(event.target.value)}
         />
       </div>

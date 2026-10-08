@@ -60,6 +60,36 @@ describe('provider configuration (full-app seam)', () => {
     void workspaceId;
   });
 
+
+  it('validates and saves Microsoft MAI-Transcribe configuration', async () => {
+    const { client } = await authedClient();
+    const config = {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'microsoft',
+      model: 'MAI-Transcribe-2',
+      baseUrl: `${harness.mockProviders.baseUrl}/microsoft`,
+      credential: 'good-key',
+    };
+
+    const validated = await client.post('/api/settings/provider-configs/validate', config);
+    expect(validated.status).toBe(200);
+    expect(await validated.json()).toEqual({ ok: true });
+
+    const saved = await client.put('/api/settings/provider-configs', config);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({
+      provider: 'microsoft',
+      model: 'MAI-Transcribe-2',
+      hasCredential: true,
+    });
+
+    const invalid = await client.post('/api/settings/provider-configs/validate', {
+      ...config,
+      credential: 'wrong-key',
+    });
+    expect(await invalid.json()).toMatchObject({ ok: false, reason: 'provider_auth_failed' });
+  });
   it('rejects an invalid credential at validation and at save time', async () => {
     const { client } = await authedClient();
     const bad = {

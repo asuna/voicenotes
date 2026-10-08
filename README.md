@@ -76,7 +76,7 @@ When serving over HTTPS (e.g. behind Caddy), set `VN_COOKIE_SECURE=true` and
 ## Release notes (MVP)
 
 **Included**: single-login user + Personal Workspace; resumable chunked
-uploads (2 GB / 6 h caps); OpenAI + ElevenLabs transcription; OpenAI +
+uploads (2 GB / 6 h caps); OpenAI, ElevenLabs, and Microsoft MAI-Transcribe-2 transcription; OpenAI +
 OpenAI-compatible notes; transcript revision with stale-note detection; note
 preview regeneration; action items; full-text search + workspace tags;
 read-only shares (password/expiry/revocation); markdown/transcript/print-pdf

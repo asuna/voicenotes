@@ -280,9 +280,131 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
     },
   };
 }
+interface MicrosoftTranscriptionPhrase {
+  offsetMilliseconds?: number;
+  durationMilliseconds?: number;
+  text?: string;
+  speaker?: string | number;
+  locale?: string;
+}
+
+/**
+ * Microsoft MAI-Transcribe adapter: Azure Speech fast transcription with
+ * enhancedMode enabled, normalized from phrase-level millisecond timestamps.
+ */
+export function microsoftTranscriptionAdapter(): TranscriptionAdapter {
+  return {
+    provider: 'microsoft',
+    async transcribe(input: TranscribeInput): Promise<TranscriptionResult> {
+      const url = `${input.baseUrl.replace(/\/$/, '')}/speechtotext/transcriptions:transcribe?api-version=2025-10-15`;
+      const form = new FormData();
+      const { readFile } = await import('node:fs/promises');
+      const bytes = await readFile(input.audioPath);
+      const extension = input.audioPath.includes('.') ? input.audioPath.split('.').pop()! : 'wav';
+      form.append('audio', new Blob([new Uint8Array(bytes)]), `audio.${extension}`);
+
+      const transcribeStyle = input.options.transcribeStyle;
+      const modelOptions: Record<string, string> = { timestamps: 'segment' };
+      if (transcribeStyle === 'clean' || transcribeStyle === 'verbatim') {
+        modelOptions.transcribeStyle = transcribeStyle;
+      }
+      const model = input.model.toLowerCase() === 'mai-transcribe-2' ? 'MAI-Transcribe-2' : input.model;
+      const definition: Record<string, unknown> = {
+        enhancedMode: { enabled: true, model, modelOptions },
+      };
+      if (input.language && input.language !== 'auto') {
+        definition.locales = [input.language];
+      }
+      if (input.options.diarize !== false) {
+        const diarization: Record<string, unknown> = { enabled: true };
+        const expectedSpeakers = input.options.expectedSpeakers;
+        if (
+          typeof expectedSpeakers === 'number' &&
+          Number.isInteger(expectedSpeakers) &&
+          expectedSpeakers >= 2 &&
+          expectedSpeakers <= 35
+        ) {
+          diarization.maxSpeakers = expectedSpeakers;
+        }
+        definition.diarization = diarization;
+      }
+      form.append('definition', JSON.stringify(definition));
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), input.timeoutMs);
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Ocp-Apim-Subscription-Key': input.credential },
+          body: form,
+          signal: input.signal ?? controller.signal,
+        });
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') {
+          throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
+        }
+        throw new ProviderStageError('provider_unreachable', 'Provider could not be reached.');
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (!response.ok) throw mapHttpError(response.status);
+
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        throw new ProviderStageError(
+          'provider_malformed_response',
+          'Provider returned a response this integration cannot read.',
+        );
+      }
+
+      const payload = body as {
+        phrases?: MicrosoftTranscriptionPhrase[];
+      };
+      if (!Array.isArray(payload.phrases) || payload.phrases.length === 0) {
+        throw new ProviderStageError(
+          'provider_malformed_response',
+          'Provider returned an unexpected response shape.',
+        );
+      }
+
+      const segments = payload.phrases
+        .map((phrase) => {
+          const startMs = Math.max(0, Math.round(phrase.offsetMilliseconds ?? 0));
+          const durationMs = Math.max(0, Math.round(phrase.durationMilliseconds ?? 0));
+          return {
+            startMs,
+            endMs: startMs + durationMs,
+            text: (phrase.text ?? '').trim(),
+            speakerLabel:
+              phrase.speaker === undefined || phrase.speaker === null
+                ? 'speaker_1'
+                : `speaker_${String(phrase.speaker)}`,
+          };
+        })
+        .filter((segment) => segment.text !== '');
+      const firstLocale = payload.phrases.find((phrase) => typeof phrase.locale === 'string')?.locale;
+      const validated = TranscriptionResultSchema.safeParse({
+        language: firstLocale ?? (input.language && input.language !== 'auto' ? input.language : 'unknown'),
+        segments,
+      });
+      if (!validated.success || validated.data.segments.length === 0) {
+        throw new ProviderStageError(
+          'provider_malformed_response',
+          'Provider returned timestamps or text that cannot be normalized.',
+        );
+      }
+      return validated.data;
+    },
+  };
+}
 
 export function getTranscriptionAdapter(provider: string): TranscriptionAdapter | null {
   if (provider === 'openai') return openAiTranscriptionAdapter();
   if (provider === 'elevenlabs') return elevenLabsTranscriptionAdapter();
+  if (provider === 'microsoft') return microsoftTranscriptionAdapter();
   return null;
 }

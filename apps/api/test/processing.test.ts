@@ -25,18 +25,22 @@ beforeEach(async () => {
   await harness.resetData();
 });
 
-async function authed(options: { providerScenario?: string } = {}) {
+async function authed(options: { providerScenario?: string; provider?: 'openai' | 'microsoft' } = {}) {
   const client = harness.newClient();
   await client.primeCsrf();
   const init = await client.post('/api/instance/init', OWNER);
   if (init.status !== 201) throw new Error('init failed');
   const scenarioPrefix = options.providerScenario ? `/${options.providerScenario}` : '';
+  const provider = options.provider ?? 'openai';
   const save = await client.put('/api/settings/provider-configs', {
     scope: 'instance',
     capability: 'transcription',
-    provider: 'openai',
-    model: 'whisper-1',
-    baseUrl: `${harness.mockProviders.baseUrl}${scenarioPrefix}/openai/v1`,
+    provider,
+    model: provider === 'microsoft' ? 'MAI-Transcribe-2' : 'whisper-1',
+    baseUrl:
+      provider === 'microsoft'
+        ? `${harness.mockProviders.baseUrl}${scenarioPrefix}/microsoft`
+        : `${harness.mockProviders.baseUrl}${scenarioPrefix}/openai/v1`,
     credential: 'good-key',
   });
   if (save.status !== 200) throw new Error(`provider config failed: ${save.status}`);
@@ -101,7 +105,7 @@ async function waitForStage(
   }
 }
 
-describe('first transcript via OpenAI (full-app seam)', () => {
+describe('transcription processing (full-app seam)', () => {
   it('runs the upload → transcription vertical chain end to end', async () => {
     const client = await authed();
     const voiceSessionId = await uploadWav(client);
@@ -147,6 +151,33 @@ describe('first transcript via OpenAI (full-app seam)', () => {
     const attempts = await harness.db.select().from(processingAttempts);
     expect(attempts[0]!.status).toBe('succeeded');
     expect(attempts[0]!.provider).toBe('openai');
+  });
+
+
+  it('runs Microsoft MAI-Transcribe through the same processing pipeline', async () => {
+    const client = await authed({ provider: 'microsoft' });
+    const voiceSessionId = await uploadWav(client);
+    await waitForStage(client, voiceSessionId, 'succeeded');
+
+    const detail = await client.get(`/api/sessions/${voiceSessionId}`);
+    const body = (await detail.json()) as {
+      transcript: {
+        provider: string;
+        model: string;
+        language: string;
+        segments: Array<{ speaker: string | null; startMs: number; endMs: number }>;
+      } | null;
+    };
+    expect(body.transcript).toMatchObject({
+      provider: 'microsoft',
+      model: 'MAI-Transcribe-2',
+      language: 'en-US',
+    });
+    expect(body.transcript!.segments).toHaveLength(2);
+    expect(body.transcript!.segments.map((segment) => segment.speaker)).toEqual(['speaker_0', 'speaker_1']);
+
+    const attempts = await harness.db.select().from(processingAttempts);
+    expect(attempts[0]).toMatchObject({ provider: 'microsoft', model: 'MAI-Transcribe-2', status: 'succeeded' });
   });
 
   it('keeps the transcript single-row and status truthful when a job is delivered twice', async () => {

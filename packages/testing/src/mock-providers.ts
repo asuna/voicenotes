@@ -34,6 +34,31 @@ const SCRIBE_OK = {
   ],
 };
 
+const MICROSOFT_TRANSCRIPTION_OK = {
+  durationMilliseconds: 4_500,
+  combinedPhrases: [{ text: 'Good morning everyone. Let us begin the review.' }],
+  phrases: [
+    {
+      channel: 0,
+      speaker: 0,
+      offsetMilliseconds: 0,
+      durationMilliseconds: 2_000,
+      text: 'Good morning everyone.',
+      locale: 'en-US',
+      confidence: 0.97,
+    },
+    {
+      channel: 0,
+      speaker: 1,
+      offsetMilliseconds: 2_000,
+      durationMilliseconds: 2_500,
+      text: 'Let us begin the review.',
+      locale: 'en-US',
+      confidence: 0.96,
+    },
+  ],
+};
+
 /**
  * Controlled provider endpoints for contract tests. Scenario prefixes
  * (/slowtx/, /slow/, /ratelimited/, /malformed/, /wrongshape/) compose with
@@ -44,6 +69,8 @@ const SCRIBE_OK = {
  *   POST …/v1/audio/transcriptions          OpenAI verbose_json (EN segments)
  *   POST …/v1/speech-to-text/convert        ElevenLabs scribe JSON (ZH segments)
  *   GET|POST …/v1/user                      ElevenLabs account probe
+ *   POST …/sts/v1.0/issueToken             Microsoft Speech key probe
+ *   POST …/speechtotext/transcriptions:transcribe  MAI-Transcribe phrase JSON
  * Scenario behavior:
  *   /slowtx/    delays ONLY speech endpoints (8s) — validation stays instant
  *   /slow/      delays everything 6s (probe timeout is 5s)
@@ -60,7 +87,8 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
 
     const bearer = request.headers.authorization ?? '';
     const xiKey = request.headers['xi-api-key'] ?? '';
-    const authorized = bearer === 'Bearer good-key' || xiKey === 'good-key';
+    const microsoftKey = request.headers['ocp-apim-subscription-key'] ?? '';
+    const authorized = bearer === 'Bearer good-key' || xiKey === 'good-key' || microsoftKey === 'good-key';
 
     const isSlowSpeech = url.includes('/slowtx/');
     const isSlowAll = url.includes('/slow/');
@@ -165,6 +193,25 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
       return respond(200, { subscription: { tier: 'mock' } });
     }
 
+    // Microsoft Speech resource key probe.
+    if (url.endsWith('/sts/v1.0/issueToken')) {
+      if (!authorized) return respond(401, { error: { message: 'bad key' } });
+      if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
+      if (isSlowAll) {
+        setTimeout(() => respond(200, 'mock-access-token', 'text/plain'), 6_000);
+        return;
+      }
+      return respond(200, 'mock-access-token', 'text/plain');
+    }
+
+    // Microsoft MAI-Transcribe fast transcription.
+    if (url.includes('/speechtotext/transcriptions:transcribe')) {
+      if (!authorized) return respond(401, { error: { message: 'bad key' } });
+      if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
+      if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
+      if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      return respondLater(200, MICROSOFT_TRANSCRIPTION_OK);
+    }
     respond(404, { error: 'not found' });
   });
 

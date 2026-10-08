@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const CAPABILITIES = ['transcription', 'summary'] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
-export const TRANSCRIPTION_PROVIDERS = ['openai', 'elevenlabs'] as const;
+export const TRANSCRIPTION_PROVIDERS = ['openai', 'elevenlabs', 'microsoft'] as const;
 export const SUMMARY_PROVIDERS = ['openai', 'openai-compatible'] as const;
 export type TranscriptionProviderName = (typeof TRANSCRIPTION_PROVIDERS)[number];
 export type SummaryProviderName = (typeof SUMMARY_PROVIDERS)[number];
