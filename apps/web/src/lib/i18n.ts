@@ -71,6 +71,7 @@ interface Dict {
   sessions: {
     title: string;
     empty: string;
+    quickShare: string;
     statusLabels: Record<string, string>;
     duration: string;
     size: string;
@@ -413,6 +414,7 @@ const zh: Dict = {
   sessions: {
     title: '语音会话',
     empty: '还没有语音会话。',
+    quickShare: '快速分享',
     statusLabels: {
       uploaded: '已上传',
       queued_transcription: '等待转录',
@@ -771,6 +773,7 @@ const en: Dict = {
   sessions: {
     title: 'Voice Sessions',
     empty: 'No voice sessions yet.',
+    quickShare: 'Quick share',
     statusLabels: {
       uploaded: 'Uploaded',
       queued_transcription: 'Waiting for transcription',

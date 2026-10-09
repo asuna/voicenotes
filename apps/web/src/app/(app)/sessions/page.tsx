@@ -2,6 +2,8 @@ import { apiFetch } from '@/lib/api-server';
 import { getDictionary } from '@/lib/prefs';
 import { SessionsFilterBar } from '@/components/SessionsFilterBar';
 import { Icon } from '@/components/Icon';
+import { DeleteSessionButton } from '@/components/DeleteSessionButton';
+import { QuickShareButton } from '@/components/QuickShareButton';
 
 export const metadata = { title: 'Voice Sessions' };
 
@@ -59,7 +61,7 @@ export default async function SessionsPage({
       ) : (
         <ul className="session-list">
           {sessions.map((session) => (
-            <li key={session.id}>
+            <li key={session.id} className="session-list-item">
               <a className="session-link" href={`/sessions/${session.id}`}>
                 <span className="session-icon" aria-hidden="true"><Icon name="recording" size={22} /></span>
                 <span className="session-summary">
@@ -74,6 +76,10 @@ export default async function SessionsPage({
                 </span>
                 <span className="session-arrow" aria-hidden="true"><Icon name="forward" size={16} /></span>
               </a>
+              <div className="session-row-actions">
+                <QuickShareButton dict={dict} sessionId={session.id} />
+                <DeleteSessionButton dict={dict} sessionId={session.id} />
+              </div>
             </li>
           ))}
         </ul>

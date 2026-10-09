@@ -208,6 +208,16 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .empty-state .icon { color: var(--accent); }
 .session-list { list-style: none; margin: 0; padding: 0; }
 .session-list li + li { border-top: 1px solid var(--border); }
+.session-list-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 0.75rem; }
+.session-list-item .session-link { min-width: 0; }
+.session-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; }
+.session-row-actions .btn { min-height: 38px; padding: 0.45rem 0.7rem; font-size: 0.78rem; }
+.quick-share-action, .session-delete-action { display: flex; align-items: center; gap: 0.4rem; }
+.quick-share-result { position: absolute; z-index: 5; display: grid; gap: 0.45rem; width: min(360px, calc(100vw - 2rem)); padding: 0.8rem; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); box-shadow: var(--shadow); }
+.quick-share-result input { min-width: 0; font-size: 0.75rem; }
+.session-action-error { color: var(--danger); font-size: 0.75rem; }
+.quick-share-action { position: relative; }
+.quick-share-result { top: calc(100% + 0.4rem); right: 0; }
 .session-link { display: flex; align-items: center; width: 100%; min-width: 0; gap: 0.9rem; padding: 1.05rem 0.5rem; border-radius: 9px; color: var(--text); }
 .session-link:hover { background: var(--surface-hover); text-decoration: none; }
 .session-link:hover strong { color: var(--accent); }
@@ -497,6 +507,8 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .session-sidebar { gap: 1rem; }
   .session-title-row .page-title { flex-basis: 100%; }
   .session-list .session-link { flex-wrap: wrap; gap: 0.65rem; }
+  .session-list-item { grid-template-columns: minmax(0, 1fr); }
+  .session-row-actions { grid-column: 1; padding: 0 0.5rem 0.75rem; }
   .session-link .session-summary { flex-basis: calc(100% - 64px); }
   .session-link .status-chip { margin-left: 52px; }
   .session-arrow { margin-left: auto; }
