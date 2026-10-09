@@ -9,15 +9,19 @@ import {
   hashSessionToken,
   newId,
   newShareToken,
+  type NoteBlock,
 } from '@voicenotes/domain';
 import {
   notes,
   shares,
+  speakers as speakersTable,
   transcriptSegments,
   transcripts,
   voiceSessions,
   type Db,
 } from '@voicenotes/db';
+import { renderNotePdf } from '../exports/note-pdf.js';
+import { renderNoteDocx } from '../exports/note-docx.js';
 import { parseBody } from '../../lib/parse.js';
 import { enforceRateLimit, RATE_LIMITS } from '../../lib/rate-limit.js';
 import type { AppDeps } from '../../app-deps.js';
@@ -72,6 +76,16 @@ async function liveShare(
     .limit(1);
   if (sessionRows[0]?.deletedAt !== null) return null;
   return share;
+}
+
+
+function formatExportTime(milliseconds: number, srt = false): string {
+  const total = Math.max(0, Math.floor(milliseconds));
+  const hours = Math.floor(total / 3_600_000);
+  const minutes = Math.floor((total % 3_600_000) / 60_000);
+  const seconds = Math.floor((total % 60_000) / 1_000);
+  const clock = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  return srt ? `${clock},${String(total % 1_000).padStart(3, '0')}` : clock;
 }
 
 export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
@@ -191,8 +205,10 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
   // Public: unlock (optional password) + read. Rate limited per token.
   app.get('/api/public/shares/:id', { preHandler: app.requireAuthlessContext }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const token = (request.query as { token?: string }).token ?? '';
-    const password = (request.query as { password?: string }).password;
+    const query = request.query as { token?: string; password?: string; format?: string };
+    const token = query.token ?? '';
+    const format = query.format;
+    const password = query.password;
 
     const callerKey = `${id}:${request.ip}`;
     try {
@@ -251,18 +267,21 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
         const segments = await db
           .select({
             startMs: transcriptSegments.startMs,
+            endMs: transcriptSegments.endMs,
             text: transcriptSegments.text,
-            speakerLabel: sql<string>`coalesce(${transcriptSegments.text}, '')`,
+            speaker: sql<string | null>`coalesce(${speakersTable.displayName}, ${speakersTable.providerLabel})`,
           })
           .from(transcriptSegments)
+          .leftJoin(speakersTable, eq(speakersTable.id, transcriptSegments.speakerId))
           .where(eq(transcriptSegments.transcriptId, transcriptRows[0].id))
           .orderBy(transcriptSegments.seq);
         transcript = {
           language: transcriptRows[0].language,
           segments: segments.map((segment) => ({
             startMs: segment.startMs,
+            endMs: segment.endMs,
             text: segment.text,
-            speaker: segment.speakerLabel,
+            speaker: segment.speaker,
           })),
         };
       }
@@ -274,6 +293,47 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
       .where(eq(shares.id, share.id));
 
     reply.header('x-robots-tag', 'noindex, nofollow');
+    if (format) {
+      if (!['md', 'txt', 'pdf', 'docx', 'srt'].includes(format)) {
+        return reply.code(400).send({ error: { code: ErrorCode.ValidationError, message: 'Unsupported export format.' } });
+      }
+      if (!transcript) {
+        return reply.code(404).send({ error: { code: ErrorCode.NotFound, message: 'Transcript not available for export.' } });
+      }
+
+      const title = 'Transcript';
+      const lines = transcript.segments.map((segment) => {
+        const speaker = segment.speaker ? `${segment.speaker}: ` : '';
+        return `${formatExportTime(segment.startMs)} ${speaker}${segment.text}`;
+      });
+      let content: string | Buffer;
+      let contentType: string;
+      if (format === 'md') {
+        content = `# ${title}\n\n${lines.join('\n\n')}\n`;
+        contentType = 'text/markdown; charset=utf-8';
+      } else if (format === 'txt') {
+        content = `${lines.join('\n')}\n`;
+        contentType = 'text/plain; charset=utf-8';
+      } else if (format === 'srt') {
+        content = `${transcript.segments.map((segment, index) => {
+          const speaker = segment.speaker ? `${segment.speaker}: ` : '';
+          return `${index + 1}\n${formatExportTime(segment.startMs, true)} --> ${formatExportTime(Math.max(segment.startMs, segment.endMs), true)}\n${speaker}${segment.text}`;
+        }).join('\n\n')}\n`;
+        contentType = 'application/x-subrip; charset=utf-8';
+      } else {
+        const blocks: NoteBlock[] = transcript.segments.map((segment) => ({
+          type: 'paragraph',
+          text: `${formatExportTime(segment.startMs)} ${segment.speaker ? `${segment.speaker}: ` : ''}${segment.text}`,
+        }));
+        content = format === 'pdf' ? await renderNotePdf(title, blocks) : await renderNoteDocx(title, blocks);
+        contentType = format === 'pdf'
+          ? 'application/pdf'
+          : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      }
+      reply.header('content-type', contentType);
+      reply.header('content-disposition', `attachment; filename=transcript.${format}`);
+      return reply.send(content);
+    }
     return {
       note: note ? { title: note.title, markdown: note.markdown } : null,
       transcript,

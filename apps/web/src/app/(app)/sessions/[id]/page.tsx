@@ -2,6 +2,7 @@ import { apiFetch } from '@/lib/api-server';
 import { AutoRefresh } from '@/components/AutoRefresh';
 import { TranscriptPlayer } from '@/components/TranscriptPlayer';
 import { SessionTags } from '@/components/SessionTags';
+import { TranscriptSharePanel } from '@/components/TranscriptSharePanel';
 import { StageControls } from '@/components/StageControls';
 import { NoteEditor } from '@/components/NoteEditor';
 import { NotePreviewControls } from '@/components/NotePreviewControls';
@@ -197,6 +198,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
               </p>
             )}
           </details>
+          {detail.transcript ? <TranscriptSharePanel sessionId={detail.session.id} labels={dict.share} /> : null}
 
           {detail.actionItems.length > 0 ? (
             <section className="content-panel action-items-panel" aria-labelledby="action-items-title">

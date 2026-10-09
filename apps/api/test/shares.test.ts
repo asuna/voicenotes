@@ -183,6 +183,26 @@ describe('controlled shares (full-app seam)', () => {
     expect(unknown.status).toBe(404);
   });
 
+  it('exports a shared transcript as Markdown, text, PDF, Word, and SRT', async () => {
+    const { client, voiceSessionId } = await authedWithSessionAndNote();
+    const share = await createShare(client, voiceSessionId, { includeTranscript: true });
+
+    for (const format of ['md', 'txt', 'pdf', 'docx', 'srt'] as const) {
+      const response = await readShare(share.shareId, share.urlToken, { format });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-disposition')).toContain(`transcript.${format}`);
+      if (format === 'md' || format === 'txt' || format === 'srt') {
+        const text = await response.text();
+        expect(text.length).toBeGreaterThan(0);
+        if (format === 'md') expect(text).toContain('# Transcript');
+        if (format === 'srt') expect(text).toMatch(/1\n\d{2}:\d{2}:\d{2},\d{3} -->/);
+      } else {
+        const bytes = Buffer.from(await response.arrayBuffer());
+        expect(bytes.subarray(0, format === 'pdf' ? 5 : 2).toString('latin1')).toBe(format === 'pdf' ? '%PDF-' : 'PK');
+      }
+    }
+  });
+
   it('rate limits public share reads per share+ip', async () => {
     const { client, voiceSessionId } = await authedWithSessionAndNote();
     const share = await createShare(client, voiceSessionId, {});

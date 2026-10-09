@@ -554,3 +554,80 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .btn, .segmented, .status-chip, .app-nav a[aria-current='page'] { border: 1px solid ButtonText; }
   .segmented button[aria-pressed='true'], .session-tags .btn[aria-pressed='true'] { outline: 2px solid Highlight; }
 }
+
+.share-panel { display: grid; gap: 1rem; }
+.share-form { display: grid; gap: 0.8rem; max-width: 32rem; }
+.share-created { display: grid; gap: 0.5rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.share-created input { width: 100%; }
+.share-list { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.share-list-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.65rem 0; border-top: 1px solid var(--border); }
+/* Public shares preserve the workspace tokens, with a narrower reading measure.
+   Design dials: variance 3, motion 2, density 4. No media or decorative animation. */
+.public-share-page { width: min(960px, 100%); margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2rem) 2rem; }
+.public-share-masthead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 88px; }
+.public-share-readonly { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-muted); font-size: 0.8rem; }
+.public-share-card { padding: 0; overflow-wrap: anywhere; }
+.public-share-heading { padding: clamp(1.5rem, 4vw, 3rem); }
+.public-share-heading h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.25rem); line-height: 1.35; letter-spacing: -0.035em; }
+.public-share-heading > p { margin: 0.75rem 0 0; color: var(--text-muted); }
+.public-share-nav { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.6rem clamp(1rem, 4vw, 3rem); border-block: 1px solid var(--border); background: var(--surface); }
+.public-share-nav a { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0.5rem 0.85rem; border-radius: var(--radius); color: var(--text); font-weight: 600; }
+.public-share-nav a:hover { background: var(--accent-muted); color: var(--accent); text-decoration: none; }
+.public-share-section { padding: clamp(1.5rem, 4vw, 3rem); scroll-margin-top: 5rem; }
+.public-share-section + .public-share-section { border-top: 1px solid var(--border); }
+.public-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem; margin-bottom: 1.5rem; }
+.public-section-heading h2 { display: flex; align-items: center; gap: 0.6rem; margin: 0; font-size: 1.1rem; }
+.public-section-heading h2 .icon { color: var(--accent); }
+.public-share-note { max-width: 72ch; font-size: 1rem; line-height: 1.9; }
+.public-share-note > :first-child { margin-top: 0; }
+.public-share-note > :last-child { margin-bottom: 0; }
+.public-share-note h3 { margin: 1.8rem 0 0.6rem; font-size: 1.1rem; line-height: 1.5; }
+.public-share-note h4, .public-share-note h5, .public-share-note h6 { font-size: 1rem; }
+.public-share-note a { text-decoration: underline; }
+.public-share-note .contains-task-list { padding-left: 0; list-style: none; }
+.public-share-note .task-list-item input { margin-right: 0.5rem; }
+.public-share-note blockquote { margin-inline: 0; padding: 0.2rem 1rem; border-left: 3px solid var(--accent); color: var(--text-muted); background: var(--surface-muted); }
+.public-share-note pre { max-width: 100%; padding: 1rem; overflow-x: auto; border-radius: var(--radius); background: var(--surface-muted); font-size: 0.875rem; }
+.public-share-note code { overflow-wrap: anywhere; }
+.public-share-table { max-width: 100%; overflow-x: auto; margin-block: 1rem; }
+.public-share-table table { display: table; width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.public-share-table th, .public-share-table td { padding: 0.65rem 0.8rem; border: 1px solid var(--border); text-align: start; }
+.public-share-table th { background: var(--surface-muted); }
+.public-transcript-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; margin: 0 0 1.5rem; padding: 0.8rem; border-radius: var(--radius); background: var(--surface-muted); }
+.public-timestamp-toggle { display: inline-flex; align-items: center; gap: 0.55rem; min-height: 44px; color: var(--text-muted); font-size: 0.875rem; cursor: pointer; }
+.public-share-export { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.public-share-export select { font-size: 0.875rem; }
+.public-share-export .btn { white-space: nowrap; }
+.public-transcript { display: grid; gap: 1.6rem; margin: 0; padding: 0; list-style: none; }
+.public-transcript li { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: start; gap: 1rem; }
+.public-transcript time { padding-top: 0.1rem; color: var(--text-muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.public-transcript-text { min-width: 0; }
+.public-transcript strong { display: block; margin-bottom: 0.3rem; color: var(--accent); font-size: 0.8rem; font-weight: 650; }
+.public-transcript p { margin: 0; white-space: pre-wrap; font-size: 1rem; line-height: 1.9; }
+.public-transcript-continuous li { grid-template-columns: minmax(0, 1fr); }
+.public-share-state { display: grid; justify-items: center; gap: 0.75rem; padding: 2rem clamp(1.5rem, 4vw, 3rem) 3rem; text-align: center; }
+.public-share-state h2, .public-share-unlock h2 { margin: 0; font-size: 1.15rem; }
+.public-share-state p { max-width: 44ch; margin: 0; color: var(--text-muted); }
+.public-share-state .btn { margin-top: 0.5rem; }
+.public-share-state-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--panel-radius); background: var(--accent-muted); color: var(--accent); margin-bottom: 0.5rem; }
+.public-share-unlock { display: grid; gap: 1rem; width: min(100%, 26rem); margin: 0 auto; padding: 0 1.5rem 3rem; }
+.public-share-unlock .field-hint, .public-share-unlock .error-banner { margin: 0; }
+.public-share-unlock .field { margin: 0; }
+.public-share-loading { padding: 0 clamp(1.5rem, 4vw, 3rem) 3rem; }
+.public-share-skeleton { display: grid; gap: 1rem; }
+.public-share-skeleton span { height: 1rem; border-radius: 4px; background: var(--surface-muted); }
+.public-share-skeleton span:first-child { width: 30%; height: 1.5rem; margin-bottom: 1rem; }
+.public-share-skeleton span:last-child { width: 65%; }
+.public-share-footer { padding-top: 1.5rem; color: var(--text-muted); font-size: 0.8rem; text-align: center; }
+@media (max-width: 600px) {
+  .share-list-item { align-items: flex-start; flex-direction: column; }
+  .public-share-masthead { min-height: 76px; gap: 0.5rem; }
+  .public-share-masthead .brand { font-size: 1rem; gap: 0.5rem; }
+  .public-share-readonly { font-size: 0.75rem; }
+  .public-share-readonly .icon { display: none; }
+  .public-transcript-tools { align-items: stretch; flex-direction: column; }
+  .public-share-export { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .public-share-export .btn { padding-inline: 0.65rem; font-size: 0.8rem; }
+  .public-transcript li { grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
+  .public-transcript time { font-size: 0.75rem; }
+}

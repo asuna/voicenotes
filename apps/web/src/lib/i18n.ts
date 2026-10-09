@@ -229,6 +229,67 @@ interface Dict {
     timestamps: string;
     download: string;
   };
+  share: {
+    title: string;
+    hint: string;
+    includeTranscript: string;
+    password: string;
+    passwordHint: string;
+    expiresAt: string;
+    create: string;
+    creating: string;
+    copy: string;
+    copied: string;
+    revoke: string;
+    revoked: string;
+    expired: string;
+    active: string;
+    accessCount: string;
+    noShares: string;
+    linkReady: string;
+    createFailed: string;
+    publicTitle: string;
+    unlock: string;
+    passwordRequired: string;
+    wrongPassword: string;
+    unavailable: string;
+    speaker: string;
+    time: string;
+    downloadPdf: string;
+    downloadWord: string;
+    downloadSrt: string;
+    exportFailed: string;
+    downloadText: string;
+    downloadMarkdown: string;
+    readOnly: string;
+    publicHint: string;
+    noteTitle: string;
+    transcriptTitle: string;
+    contents: string;
+    loading: string;
+    unavailableTitle: string;
+    loadFailedTitle: string;
+    loadFailed: string;
+    rateLimited: string;
+    contactOwner: string;
+    retry: string;
+    accessPassword: string;
+    passwordHelp: string;
+    unlocking: string;
+    emptyTitle: string;
+    emptyContent: string;
+    emptyNote: string;
+    emptyTranscript: string;
+    noteTable: string;
+    completedItem: string;
+    openItem: string;
+    language: string;
+    showTimestamps: string;
+    exportFormat: string;
+    downloading: string;
+    downloadTranscript: string;
+    privacyHint: string;
+  };
   player: {
     title: string;
     play: string;
@@ -532,6 +593,67 @@ const zh: Dict = {
     timestamps: '在转写内容中包含时间戳',
     download: '导出下载',
   },
+  share: {
+    title: '分享摘要与转录稿',
+    hint: '通过只读链接分享摘要（如有）和转录稿，可设置密码和有效期。链接仅在创建时显示，请妥善保存。',
+    includeTranscript: '包含转写内容',
+    password: '访问密码（可选）',
+    passwordHint: '至少 6 个字符',
+    expiresAt: '有效期（可选）',
+    create: '创建分享链接',
+    creating: '正在创建…',
+    copy: '复制链接',
+    copied: '已复制链接',
+    revoke: '撤销',
+    revoked: '已撤销',
+    expired: '已过期',
+    active: '有效',
+    accessCount: '访问次数',
+    noShares: '尚未创建分享链接。',
+    linkReady: '分享链接已创建：',
+    createFailed: '创建分享链接失败，请重试。',
+    publicTitle: '分享内容',
+    unlock: '查看内容',
+    passwordRequired: '此分享受密码保护。',
+    wrongPassword: '密码不正确，请重试。',
+    unavailable: '此分享链接无效、已过期或已撤销。',
+    speaker: '说话人',
+    time: '时间',
+    downloadPdf: '下载 PDF',
+    downloadWord: '下载 Word',
+    downloadSrt: '下载 SRT 字幕',
+    exportFailed: '导出失败，请重试。',
+    downloadText: '下载纯文本',
+    downloadMarkdown: '下载 Markdown',
+    readOnly: '只读分享',
+    publicHint: '阅读分享的内容，按需查看完整转录稿。',
+    noteTitle: '摘要',
+    transcriptTitle: '转录稿',
+    contents: '分享内容导航',
+    loading: '正在加载分享内容…',
+    unavailableTitle: '分享暂不可用',
+    loadFailedTitle: '暂时无法加载',
+    loadFailed: '连接出现问题，请重试。',
+    rateLimited: '访问过于频繁，请稍后重试。',
+    contactOwner: '请联系分享者获取新的链接。',
+    retry: '重新加载',
+    accessPassword: '访问密码',
+    passwordHelp: '请输入分享者提供的密码以查看内容。',
+    unlocking: '正在验证…',
+    emptyTitle: '暂无分享内容',
+    emptyContent: '此分享尚无可展示的摘要或转录稿，请联系分享者。',
+    emptyNote: '摘要暂无正文。',
+    emptyTranscript: '转录稿暂无片段。',
+    noteTable: '摘要表格',
+    completedItem: '已完成的待办事项',
+    openItem: '未完成的待办事项',
+    language: '转录语言',
+    showTimestamps: '显示时间戳',
+    exportFormat: '转录稿下载格式',
+    downloading: '正在准备…',
+    downloadTranscript: '下载转录稿',
+    privacyHint: '此页面仅供阅读，不提供原始录音。',
+  },
   processing: {
     stageFailed: '处理失败',
     retry: '重试此阶段',
@@ -826,6 +948,67 @@ const en: Dict = {
     forward10: 'Forward 10 seconds',
     speed: 'Playback speed',
     jumpTo: 'Jump to',
+  },
+  share: {
+    title: 'Share note and transcript',
+    hint: 'Share the note (when available) and transcript with a read-only link. Set an optional password and expiry. The link is shown only once; save it somewhere safe.',
+    includeTranscript: 'Include transcript',
+    password: 'Access password (optional)',
+    passwordHint: 'At least 6 characters',
+    expiresAt: 'Expires at (optional)',
+    create: 'Create share link',
+    creating: 'Creating…',
+    copy: 'Copy link',
+    copied: 'Link copied',
+    revoke: 'Revoke',
+    revoked: 'Revoked',
+    expired: 'Expired',
+    active: 'Active',
+    accessCount: 'Views',
+    noShares: 'No share links yet.',
+    linkReady: 'Share link created:',
+    createFailed: 'Could not create the share link. Please try again.',
+    publicTitle: 'Shared content',
+    unlock: 'View content',
+    passwordRequired: 'This share is password-protected.',
+    wrongPassword: 'Incorrect password. Please try again.',
+    unavailable: 'This share link is invalid, expired, or revoked.',
+    speaker: 'Speaker',
+    time: 'Time',
+    downloadPdf: 'Download PDF',
+    downloadWord: 'Download Word',
+    downloadSrt: 'Download SRT subtitles',
+    exportFailed: 'Export failed. Please try again.',
+    downloadText: 'Download plain text',
+    downloadMarkdown: 'Download Markdown',
+    readOnly: 'Read-only share',
+    publicHint: 'Read the shared content and explore the full transcript when included.',
+    noteTitle: 'Note',
+    transcriptTitle: 'Transcript',
+    contents: 'Shared content navigation',
+    loading: 'Loading shared content…',
+    unavailableTitle: 'Share unavailable',
+    loadFailedTitle: 'Unable to load content',
+    loadFailed: 'There was a connection problem. Please try again.',
+    rateLimited: 'Too many requests. Please wait before trying again.',
+    contactOwner: 'Ask the sender for a new share link.',
+    retry: 'Try again',
+    accessPassword: 'Access password',
+    passwordHelp: 'Enter the password provided by the sender to read this content.',
+    unlocking: 'Verifying…',
+    emptyTitle: 'No shared content yet',
+    emptyContent: 'There is no note or transcript to display. Please contact the sender.',
+    emptyNote: 'This note has no content yet.',
+    emptyTranscript: 'This transcript has no segments yet.',
+    noteTable: 'Note table',
+    completedItem: 'Completed action item',
+    openItem: 'Incomplete action item',
+    language: 'Transcript language',
+    showTimestamps: 'Show timestamps',
+    exportFormat: 'Transcript download format',
+    downloading: 'Preparing…',
+    downloadTranscript: 'Download transcript',
+    privacyHint: 'This page is read-only. Original recordings are not shared.',
   },
   processing: {
     stageFailed: 'Processing failed',
