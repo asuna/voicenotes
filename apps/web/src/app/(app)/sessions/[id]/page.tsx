@@ -7,6 +7,7 @@ import { StageControls } from '@/components/StageControls';
 import { NoteEditor } from '@/components/NoteEditor';
 import { NotePreviewControls } from '@/components/NotePreviewControls';
 import { SessionTitleEditor } from '@/components/SessionTitleEditor';
+import { DeleteSessionButton } from '@/components/DeleteSessionButton';
 import { TranscriptEditBar } from '@/components/TranscriptEdit';
 import { getDictionary } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
@@ -140,6 +141,7 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
           status={detail.session.status}
           statusLabel={statusLabel}
         />
+        <DeleteSessionButton dict={dict} sessionId={detail.session.id} />
         <SessionTags dict={dict} sessionId={detail.session.id} allTags={allTags} currentTagIds={sessionTagIds} />
       </header>
 

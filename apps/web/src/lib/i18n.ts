@@ -80,6 +80,9 @@ interface Dict {
     open: string;
     editTitle: string;
     saveTitle: string;
+    deleteSession: string;
+    deleteConfirm: string;
+    deleteFailed: string;
     titleRequired: string;
     titleSaveFailed: string;
   };
@@ -431,6 +434,9 @@ const zh: Dict = {
     saveTitle: '保存标题',
     titleRequired: '标题不能为空。',
     titleSaveFailed: '标题保存失败，请重试。',
+    deleteSession: '删除会话',
+    deleteConfirm: '将此语音会话移入回收站？30 天后会永久删除，现有分享链接将立即失效。',
+    deleteFailed: '删除会话失败，请重试。',
   },
   ops: {
     health: '服务健康',
@@ -786,6 +792,9 @@ const en: Dict = {
     saveTitle: 'Save title',
     titleRequired: 'Title cannot be empty.',
     titleSaveFailed: 'Could not save the title. Please try again.',
+    deleteSession: 'Delete session',
+    deleteConfirm: 'Move this voice session to the recycle bin? It will be permanently deleted after 30 days, and existing share links will stop working immediately.',
+    deleteFailed: 'Could not delete the session. Please try again.',
   },
   ops: {
     health: 'Service health',
