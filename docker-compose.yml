@@ -142,3 +142,7 @@ volumes:
   pgdata:
   redisdata:
   mediadata:
+
+networks:
+  default:
+    name: voicenotes
