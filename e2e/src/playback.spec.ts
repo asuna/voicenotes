@@ -79,6 +79,20 @@ test.describe('playback and transcript sync', () => {
     await expect(page.getByRole('button', { name: /重命名说话人.*Meeting Host|Rename speaker.*Meeting Host/ })).toBeVisible();
     await expect(page.getByTestId('transcript').getByText('Meeting Host').first()).toBeVisible();
 
+    // Speaker filters highlight selected turns and can hide unselected turns.
+    const speakerOptions = page.locator('.speaker-filter-option');
+    await expect(speakerOptions).toHaveCount(2);
+    await speakerOptions.first().click();
+    await expect(speakerOptions.first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('transcript').getByRole('listitem').first()).toHaveClass(/speaker-selected/);
+    const onlySelected = page.getByLabel(/只看所选|Show selected only/);
+    await onlySelected.check();
+    await expect(page.getByTestId('transcript').getByRole('listitem')).toHaveCount(1);
+    await onlySelected.uncheck();
+    await expect(page.getByTestId('transcript').getByRole('listitem')).toHaveCount(2);
+    await page.getByRole('button', { name: /清除筛选|Clear filter/ }).click();
+    await expect(speakerOptions.first()).toHaveAttribute('aria-pressed', 'false');
+
     // Range requests power seeking: the audio element loads metadata.
     await expect(page.getByTestId('player-clock')).toContainText(/0:00 \//);
 

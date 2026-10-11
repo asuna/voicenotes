@@ -64,6 +64,16 @@ export function TranscriptPlayer({
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedIndex, setSpeedIndex] = useState(1);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [selectedSpeakers, setSelectedSpeakers] = useState<Set<string>>(() => new Set());
+  const [onlySelectedSpeakers, setOnlySelectedSpeakers] = useState(false);
+  const speakerOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const segment of segments) {
+      const key = segment.speakerId ?? segment.speaker;
+      if (key && !seen.has(key)) seen.set(key, segment.speaker ?? key);
+    }
+    return [...seen].map(([key, label]) => ({ key, label }));
+  }, [segments]);
 
   const bars = useMemo(
     () => Array.from({ length: 72 }, (_, index) => 0.25 + 0.75 * Math.abs(Math.sin(index * 12.9898 + sessionId.charCodeAt(0) * 7 + index * index * 0.37) % 1)),
@@ -112,6 +122,13 @@ export function TranscriptPlayer({
     if (audioRef.current) audioRef.current.playbackRate = SPEEDS[next]!;
   }
 
+  const visibleSegments = useMemo(
+    () => segments
+      .map((segment, index) => ({ segment, index }))
+      .filter(({ segment }) => !onlySelectedSpeakers || selectedSpeakers.has(segment.speakerId ?? segment.speaker ?? '')),
+    [segments, onlySelectedSpeakers, selectedSpeakers],
+  );
+
   const progress = durationMs > 0 ? Math.min(100, (currentMs / durationMs) * 100) : 0;
 
   return (
@@ -157,16 +174,57 @@ export function TranscriptPlayer({
           {SPEEDS[speedIndex]}×
         </button>
       </div>
+      {speakerOptions.length > 0 ? (
+        <div className="speaker-filter" aria-label={dict.player.filterSpeakers} data-testid="speaker-filter">
+          <span className="speaker-filter-label">{dict.player.filterSpeakers}</span>
+          <div className="speaker-filter-options">
+            {speakerOptions.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                className={`btn speaker-filter-option${selectedSpeakers.has(key) ? ' selected' : ''}`}
+                aria-pressed={selectedSpeakers.has(key)}
+                onClick={() => setSelectedSpeakers((current) => {
+                  const next = new Set(current);
+                  if (next.has(key)) next.delete(key);
+                  else next.add(key);
+                  return next;
+                })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className="speaker-filter-only">
+            <input
+              type="checkbox"
+              checked={onlySelectedSpeakers}
+              disabled={selectedSpeakers.size === 0}
+              onChange={(event) => setOnlySelectedSpeakers(event.target.checked)}
+            />
+            <span>{dict.player.onlySelected}</span>
+          </label>
+          {selectedSpeakers.size > 0 ? (
+            <button type="button" className="btn speaker-filter-clear" onClick={() => {
+              setSelectedSpeakers(new Set());
+              setOnlySelectedSpeakers(false);
+            }}>
+              {dict.player.clearSpeakerFilter}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <ol className="transcript-list transcript-sync" ref={listRef} tabIndex={0} data-testid="transcript">
-        {segments.map((segment, index) => {
+        {visibleSegments.map(({ segment, index }) => {
           const isActive = segment.id === activeId;
+          const isSpeakerSelected = selectedSpeakers.has(segment.speakerId ?? segment.speaker ?? '');
           const previous = segments[index - 1];
           return (
             <li
               key={segment.id}
               data-segment-id={segment.id}
               aria-current={isActive ? 'true' : undefined}
-              className={isActive ? 'segment active' : 'segment'}
+              className={`segment${isActive ? ' active' : ''}${isSpeakerSelected ? ' speaker-selected' : ''}`}
             >
               <button
                 type="button"

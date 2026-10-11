@@ -302,6 +302,9 @@ interface Dict {
     forward10: string;
     speed: string;
     jumpTo: string;
+    filterSpeakers: string;
+    onlySelected: string;
+    clearSpeakerFilter: string;
   };
   processing: {
     stageFailed: string;
@@ -583,6 +586,9 @@ const zh: Dict = {
     forward10: '前进 10 秒',
     speed: '播放速度',
     jumpTo: '跳转到',
+    filterSpeakers: '按说话人筛选',
+    onlySelected: '只看所选',
+    clearSpeakerFilter: '清除筛选',
   },
   export: {
     title: '导出',
@@ -960,6 +966,9 @@ const en: Dict = {
     forward10: 'Forward 10 seconds',
     speed: 'Playback speed',
     jumpTo: 'Jump to',
+    filterSpeakers: 'Filter by speaker',
+    onlySelected: 'Show selected only',
+    clearSpeakerFilter: 'Clear filter',
   },
   share: {
     title: 'Share note and transcript',
