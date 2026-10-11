@@ -93,6 +93,20 @@ export function deriveSessionStatusV2(stages: {
   summary: { status: StageStatus } | null;
 }): string {
   const { transcription, summary } = stages;
+  if (transcription) {
+    switch (transcription.status) {
+      case 'pending':
+        return 'queued_transcription';
+      case 'running':
+        return 'transcribing';
+      case 'failed':
+        return 'transcription_failed';
+      case 'cancelled':
+        return 'cancelled';
+      case 'succeeded':
+        break;
+    }
+  }
   if (summary) {
     switch (summary.status) {
       case 'running':
@@ -107,19 +121,8 @@ export function deriveSessionStatusV2(stages: {
         break;
     }
   }
-  if (transcription) {
-    switch (transcription.status) {
-      case 'pending':
-        return 'queued_transcription';
-      case 'running':
-        return 'transcribing';
-      case 'failed':
-        return 'transcription_failed';
-      case 'cancelled':
-        return 'cancelled';
-      case 'succeeded':
-        return summary === null ? 'completed' : 'queued_note';
-    }
+  if (transcription?.status === 'succeeded') {
+    return summary === null ? 'completed' : 'queued_note';
   }
   return 'uploaded';
 }

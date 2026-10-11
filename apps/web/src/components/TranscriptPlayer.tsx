@@ -21,6 +21,7 @@ export interface TranscriptRevisionState {
 }
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+const SPEAKER_COLOR_COUNT = 6;
 
 function formatClock(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -74,6 +75,10 @@ export function TranscriptPlayer({
     }
     return [...seen].map(([key, label]) => ({ key, label }));
   }, [segments]);
+  const speakerColorByKey = useMemo(
+    () => new Map(speakerOptions.map(({ key }, index) => [key, index % SPEAKER_COLOR_COUNT])),
+    [speakerOptions],
+  );
 
   const bars = useMemo(
     () => Array.from({ length: 72 }, (_, index) => 0.25 + 0.75 * Math.abs(Math.sin(index * 12.9898 + sessionId.charCodeAt(0) * 7 + index * index * 0.37) % 1)),
@@ -178,12 +183,13 @@ export function TranscriptPlayer({
         <div className="speaker-filter" aria-label={dict.player.filterSpeakers} data-testid="speaker-filter">
           <span className="speaker-filter-label">{dict.player.filterSpeakers}</span>
           <div className="speaker-filter-options">
-            {speakerOptions.map(({ key, label }) => (
+            {speakerOptions.map(({ key, label }, index) => (
               <button
                 key={key}
                 type="button"
                 className={`btn speaker-filter-option${selectedSpeakers.has(key) ? ' selected' : ''}`}
                 aria-pressed={selectedSpeakers.has(key)}
+                data-speaker-color={index % SPEAKER_COLOR_COUNT}
                 onClick={() => setSelectedSpeakers((current) => {
                   const next = new Set(current);
                   if (next.has(key)) next.delete(key);
@@ -217,12 +223,15 @@ export function TranscriptPlayer({
       <ol className="transcript-list transcript-sync" ref={listRef} tabIndex={0} data-testid="transcript">
         {visibleSegments.map(({ segment, index }) => {
           const isActive = segment.id === activeId;
-          const isSpeakerSelected = selectedSpeakers.has(segment.speakerId ?? segment.speaker ?? '');
+          const speakerKey = segment.speakerId ?? segment.speaker ?? '';
+          const speakerColor = speakerColorByKey.get(speakerKey);
+          const isSpeakerSelected = selectedSpeakers.has(speakerKey);
           const previous = segments[index - 1];
           return (
             <li
               key={segment.id}
               data-segment-id={segment.id}
+              data-speaker-color={speakerColor}
               aria-current={isActive ? 'true' : undefined}
               className={`segment${isActive ? ' active' : ''}${isSpeakerSelected ? ' speaker-selected' : ''}`}
             >

@@ -435,6 +435,7 @@ export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps)
       },
       stages: stageRows.map((stage) => ({
         stage: stage.stage,
+        purpose: stage.purpose,
         status: stage.status,
         attempts: stage.attemptsCount,
         lastErrorCode: stage.lastErrorCode,

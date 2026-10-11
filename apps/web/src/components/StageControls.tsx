@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
+import type { SpeakerMode, TranscriptLanguage } from '@voicenotes/domain';
 
 function formatElapsed(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
@@ -17,9 +18,7 @@ function formatElapsed(ms: number): string {
 }
 
 /**
- * Stage controls for failed (retry) and in-flight (cancel) processing.
- * Retry always shows the effective provider/model so configuration changes
- * are explicit before they apply to the new attempt.
+ * Stage controls for retries, retranscription settings, and in-flight cancellation.
  */
 export function StageControls({
   dict,
@@ -29,6 +28,9 @@ export function StageControls({
   effectiveProvider,
   transcriptProvider,
   durations,
+  hasTranscript,
+  retranscriptionBusy,
+  transcriptionSettings,
 }: {
   dict: Dictionary;
   sessionId: string;
@@ -37,9 +39,15 @@ export function StageControls({
   effectiveProvider: { provider: string; model: string } | null;
   transcriptProvider: { provider: string; model: string } | null;
   durations: { transcriptionMs: number | null; noteMs: number | null };
+  hasTranscript: boolean;
+  retranscriptionBusy: boolean;
+  transcriptionSettings: { transcriptLanguage: TranscriptLanguage; speakerMode: SpeakerMode; expectedSpeakers: number | null };
 }) {
   const router = useRouter();
-  const [busy, setBusy] = useState<'retry' | 'cancel' | null>(null);
+  const [busy, setBusy] = useState<'retry' | 'cancel' | 'retranscribe' | null>(null);
+  const [transcriptLanguage, setTranscriptLanguage] = useState(transcriptionSettings.transcriptLanguage);
+  const [speakerMode, setSpeakerMode] = useState(transcriptionSettings.speakerMode);
+  const [expectedSpeakers, setExpectedSpeakers] = useState<number | null>(transcriptionSettings.expectedSpeakers);
   const [notice, setNotice] = useState<string | null>(null);
 
   async function retry() {
@@ -57,6 +65,26 @@ export function StageControls({
       setBusy(null);
     }
   }
+  async function retranscribe(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy('retranscribe');
+    try {
+      const response = await apiFetch(`/api/sessions/${sessionId}/transcription/retranscribe`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ transcriptLanguage, speakerMode, expectedSpeakers }),
+      });
+      if (response.ok) {
+        setNotice(dict.processing.retranscribeQueued);
+        router.refresh();
+      } else {
+        setNotice(dict.errors.fallback);
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+
 
   async function cancel() {
     setBusy('cancel');
@@ -97,6 +125,44 @@ export function StageControls({
         <p className="field-hint" data-testid="note-duration">
           <strong>{dict.processing.noteDuration}:</strong> {formatElapsed(durations.noteMs)}
         </p>
+      ) : null}
+      {hasTranscript && !retranscriptionBusy ? (
+        <details className="retranscribe-options" data-testid="retranscribe-options">
+          <summary className="btn">{dict.processing.retranscribe}</summary>
+          <form className="retranscribe-form" onSubmit={(event) => void retranscribe(event)}>
+            <p className="field-hint">{dict.processing.retranscribeHint}</p>
+            <label className="field">
+              <span>{dict.home.transcriptLanguage}</span>
+              <select value={transcriptLanguage} onChange={(event) => setTranscriptLanguage(event.target.value as TranscriptLanguage)}>
+                <option value="auto">{dict.home.languageAuto}</option>
+                <option value="zh">中文</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>{dict.home.speakerMode}</span>
+              <select value={speakerMode} onChange={(event) => setSpeakerMode(event.target.value as SpeakerMode)}>
+                <option value="auto">{dict.home.speakerAuto}</option>
+                <option value="on">{dict.home.speakerOn}</option>
+                <option value="off">{dict.home.speakerOff}</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>{dict.home.expectedSpeakers}</span>
+              <input
+                type="number"
+                min={1}
+                max={12}
+                value={expectedSpeakers ?? ''}
+                onChange={(event) => setExpectedSpeakers(event.target.value === '' ? null : Number(event.target.value))}
+              />
+              <span className="field-hint">{dict.home.expectedSpeakersHint}</span>
+            </label>
+            <button type="submit" className="btn btn-primary" disabled={busy !== null || !effectiveProvider} data-testid="retranscribe-button">
+              {busy === 'retranscribe' ? dict.processing.retranscribing : dict.processing.retranscribe}
+            </button>
+          </form>
+        </details>
       ) : null}
       {failed ? (
         <>

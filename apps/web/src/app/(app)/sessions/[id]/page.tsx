@@ -38,6 +38,7 @@ interface SessionDetail {
   };
   stages: Array<{
     stage: 'transcription' | 'summary';
+    purpose: 'current' | 'preview';
     status: string;
     attempts: number;
     lastErrorCode: string | null;
@@ -123,6 +124,8 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
       : null;
   const running =
     detail.session.status === 'queued_transcription' || detail.session.status === 'transcribing';
+  const summaryStage = detail.stages.find((stage) => stage.stage === 'summary' && stage.purpose === 'current');
+  const retranscriptionBusy = running || summaryStage?.status === 'pending' || summaryStage?.status === 'running';
 
   return (
     <div className="session-page">
@@ -236,6 +239,13 @@ export default async function SessionDetailPage({ params }: { params: Promise<{ 
               effectiveProvider={effective.transcription}
               transcriptProvider={detail.transcript ? { provider: detail.transcript.provider, model: detail.transcript.model } : null}
               durations={detail.processingDurations}
+              hasTranscript={detail.transcript !== null}
+              retranscriptionBusy={retranscriptionBusy}
+              transcriptionSettings={{
+                transcriptLanguage: detail.session.transcriptLanguage as 'auto' | 'zh' | 'en',
+                speakerMode: detail.session.speakerMode as 'auto' | 'on' | 'off',
+                expectedSpeakers: detail.session.expectedSpeakers,
+              }}
             />
           </section>
           <section className="content-panel metadata-panel">

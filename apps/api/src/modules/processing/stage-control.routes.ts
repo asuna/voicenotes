@@ -1,19 +1,44 @@
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
-import { AppError, ErrorCode, type StageKind } from '@voicenotes/domain';
+import {
+  AppError,
+  ErrorCode,
+  SpeakerModeSchema,
+  TranscriptLanguageSchema,
+  type StageKind,
+} from '@voicenotes/domain';
 import { voiceSessions } from '@voicenotes/db';
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
-import { cancelStage, retryStage } from './processing.service.js';
+import { cancelStage, retranscribeStage, retryStage } from './processing.service.js';
 
 const StageParamsSchema = z.object({
   id: z.string().uuid(),
   stage: z.enum(['transcription', 'summary']),
 });
 
+
+const RetranscribeBodySchema = z.object({
+  transcriptLanguage: TranscriptLanguageSchema,
+  speakerMode: SpeakerModeSchema,
+  expectedSpeakers: z.number().int().min(1).max(12).nullable(),
+});
+
 /** User- and admin-facing stage controls: retry failed stages, cancel work. */
 export function registerStageControlRoutes(app: FastifyInstance, deps: AppDeps): void {
+  app.post(
+    '/api/sessions/:id/transcription/retranscribe',
+    { preHandler: app.requireAuth },
+    async (request) => {
+      const { id } = parseBody(request.params, z.object({ id: z.string().uuid() }));
+      const settings = parseBody(request.body, RetranscribeBodySchema);
+      const workspaceId = request.workspaceContext!.workspaceId;
+      const voiceSessionId = await assertOwnedSession(deps, id, workspaceId);
+      return retranscribeStage(deps, voiceSessionId, workspaceId, settings);
+    },
+  );
+
   app.post(
     '/api/sessions/:id/stages/:stage/retry',
     { preHandler: app.requireAuth },

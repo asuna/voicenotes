@@ -85,9 +85,18 @@ test.describe('playback and transcript sync', () => {
     await speakerOptions.first().click();
     await expect(speakerOptions.first()).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('transcript').getByRole('listitem').first()).toHaveClass(/speaker-selected/);
+    await speakerOptions.nth(1).click();
+    const firstColor = await speakerOptions.first().getAttribute('data-speaker-color');
+    const secondColor = await speakerOptions.nth(1).getAttribute('data-speaker-color');
+    expect(firstColor).not.toBe(secondColor);
+    const transcriptRows = page.getByTestId('transcript').getByRole('listitem');
+    await expect(transcriptRows.nth(0)).toHaveAttribute('data-speaker-color', firstColor!);
+    await expect(transcriptRows.nth(1)).toHaveAttribute('data-speaker-color', secondColor!);
     const onlySelected = page.getByLabel(/只看所选|Show selected only/);
     await onlySelected.check();
-    await expect(page.getByTestId('transcript').getByRole('listitem')).toHaveCount(1);
+    await expect(transcriptRows).toHaveCount(2);
+    await speakerOptions.nth(1).click();
+    await expect(transcriptRows).toHaveCount(1);
     await onlySelected.uncheck();
     await expect(page.getByTestId('transcript').getByRole('listitem')).toHaveCount(2);
     await page.getByRole('button', { name: /清除筛选|Clear filter/ }).click();
@@ -115,5 +124,34 @@ test.describe('playback and transcript sync', () => {
     if (count > 0) {
       await expect(current.first()).toContainText(/→/);
     }
+
+
+    await expect.poll(async () => {
+      const response = await page.request.get(`/api/sessions/${new URL(page.url()).pathname.split('/').at(-1)}`);
+      const detail = (await response.json()) as { stages: Array<{ stage: string; status: string }> };
+      const status = detail.stages.find((stage) => stage.stage === 'summary')?.status;
+      return status === 'pending' || status === 'running' ? 'active' : 'idle';
+    }, { timeout: 30_000 }).toBe('idle');
+    // A completed session can be retranscribed with new per-session settings.
+    const retranscribeOptions = page.getByTestId('retranscribe-options');
+    await retranscribeOptions.locator('summary').click();
+    await retranscribeOptions.getByLabel(/转录语言|Transcript language/).selectOption('zh');
+    await retranscribeOptions.getByLabel(/说话人分离|Speaker separation/).selectOption('off');
+    await retranscribeOptions.getByLabel(/预计说话人数|Expected speakers/).fill('3');
+    await retranscribeOptions.getByTestId('retranscribe-button').click();
+    const sessionId = new URL(page.url()).pathname.split('/').at(-1)!;
+    await expect.poll(async () => {
+      const response = await page.request.get(`/api/sessions/${sessionId}`);
+      const detail = (await response.json()) as {
+        session: { transcriptLanguage: string; speakerMode: string; expectedSpeakers: number | null };
+        transcript: { revision: number } | null;
+      };
+      return {
+        transcriptLanguage: detail.session.transcriptLanguage,
+        speakerMode: detail.session.speakerMode,
+        expectedSpeakers: detail.session.expectedSpeakers,
+        transcriptRevision: detail.transcript?.revision ?? 0,
+      };
+    }, { timeout: 30_000 }).toEqual({ transcriptLanguage: 'zh', speakerMode: 'off', expectedSpeakers: 3, transcriptRevision: 3 });
   });
 });

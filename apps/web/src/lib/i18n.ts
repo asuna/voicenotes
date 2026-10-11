@@ -320,6 +320,10 @@ interface Dict {
     configuredProvider: string;
     providerNotConfigured: string;
     transcriptionDuration: string;
+    retranscribe: string;
+    retranscribeHint: string;
+    retranscribing: string;
+    retranscribeQueued: string;
     noteDuration: string;
   };
   logout: string;
@@ -682,6 +686,10 @@ const zh: Dict = {
     configuredProvider: '当前转录配置',
     providerNotConfigured: '尚未配置转录供应商。',
     transcriptionDuration: '转写耗时',
+    retranscribe: '调整设置并重新转写',
+    retranscribeHint: '重新转写可能产生供应商费用；成功后新结果将替换当前转写，原摘要不会自动更新。',
+    retranscribing: '正在提交…',
+    retranscribeQueued: '已加入重新转写队列。',
     noteDuration: '摘要生成耗时',
   },
   logout: '退出登录',
@@ -1045,6 +1053,10 @@ const en: Dict = {
     configuredProvider: 'Configured transcription provider',
     providerNotConfigured: 'No transcription provider is configured.',
     transcriptionDuration: 'Transcription time',
+    retranscribe: 'Adjust settings and retranscribe',
+    retranscribeHint: 'Retranscription may incur provider costs. On success, it replaces the current transcript; the existing note is not regenerated.',
+    retranscribing: 'Submitting…',
+    retranscribeQueued: 'Retranscription queued.',
     noteDuration: 'Note generation time',
   },
   logout: 'Sign out',

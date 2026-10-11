@@ -154,6 +154,43 @@ describe('cancel, recover, and retry processing stages (full-app seam)', () => {
     expect((await errorOf(retrySucceeded)).code).toBe('conflict');
   });
 
+
+  it('retranscribes an existing transcript with updated per-session settings', async () => {
+    const client = await authedWithProvider();
+    const voiceSessionId = await uploadWav(client);
+    await waitForStage(client, voiceSessionId, 'succeeded');
+    await expect.poll(async () => {
+      const detailResponse = await client.get(`/api/sessions/${voiceSessionId}`);
+      const detail = (await detailResponse.json()) as { stages: Array<{ stage: string; status: string }> };
+      const status = detail.stages.find((stage) => stage.stage === 'summary')?.status;
+      return status === 'pending' || status === 'running' ? 'active' : 'idle';
+    }, { timeout: 30_000 }).toBe('idle');
+
+    const initialResponse = await client.get(`/api/sessions/${voiceSessionId}`);
+    const initial = (await initialResponse.json()) as { transcript: { revision: number } | null };
+    expect(initial.transcript).not.toBeNull();
+
+    const response = await client.post(`/api/sessions/${voiceSessionId}/transcription/retranscribe`, {
+      transcriptLanguage: 'zh',
+      speakerMode: 'off',
+      expectedSpeakers: 4,
+    });
+    expect(response.status).toBe(200);
+    await expect.poll(async () => {
+      const detailResponse = await client.get(`/api/sessions/${voiceSessionId}`);
+      const detail = (await detailResponse.json()) as {
+        session: { transcriptLanguage: string; speakerMode: string; expectedSpeakers: number | null };
+        transcript: { revision: number } | null;
+      };
+      return {
+        transcriptLanguage: detail.session.transcriptLanguage,
+        speakerMode: detail.session.speakerMode,
+        expectedSpeakers: detail.session.expectedSpeakers,
+        revision: detail.transcript?.revision ?? 0,
+      };
+    }, { timeout: 30_000 }).toEqual({ transcriptLanguage: 'zh', speakerMode: 'off', expectedSpeakers: 4, revision: initial.transcript!.revision + 1 });
+  });
+
   it('cancels a stage that is still pending (before any attempt)', async () => {
     // The real worker claims in milliseconds, so this exercises the service
     // path directly: a pending stage cancels immediately, no attempt is made.

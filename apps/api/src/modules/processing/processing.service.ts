@@ -8,6 +8,8 @@ import {
   type StageKind,
   type StageStatus,
   type TranscriptionResult,
+  type SpeakerMode,
+  type TranscriptLanguage,
 } from '@voicenotes/domain';
 import {
   actionItems,
@@ -514,7 +516,11 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
     }
 
     const sessionRows = await db
-      .select({ transcriptLanguage: voiceSessions.transcriptLanguage })
+      .select({
+        transcriptLanguage: voiceSessions.transcriptLanguage,
+        speakerMode: voiceSessions.speakerMode,
+        expectedSpeakers: voiceSessions.expectedSpeakers,
+      })
       .from(voiceSessions)
       .where(eq(voiceSessions.id, stage.voiceSessionId))
       .limit(1);
@@ -528,7 +534,14 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
         baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
         credential: resolved.credential ?? '',
         language: sessionRows[0]?.transcriptLanguage ?? 'auto',
-        options: resolved.meta.options,
+        options: {
+          ...resolved.meta.options,
+          ...(sessionRows[0]?.speakerMode === 'on' ? { diarize: true } : {}),
+          ...(sessionRows[0]?.speakerMode === 'off' ? { diarize: false } : {}),
+          ...(sessionRows[0]?.expectedSpeakers !== null && sessionRows[0]?.expectedSpeakers !== undefined
+            ? { expectedSpeakers: sessionRows[0].expectedSpeakers }
+            : {}),
+        },
         timeoutMs: 10 * 60 * 1000,
         signal: cancelController.signal,
       });
@@ -577,8 +590,23 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
         .from(transcripts)
         .where(eq(transcripts.voiceSessionId, stage.voiceSessionId))
         .limit(1);
-      if (existing.length === 0) {
-        const transcriptId = newId();
+      let transcriptId: string;
+      if (existing[0]) {
+        transcriptId = existing[0].id;
+        await tx.delete(transcriptSegments).where(eq(transcriptSegments.transcriptId, transcriptId));
+        await tx.delete(speakers).where(eq(speakers.voiceSessionId, stage.voiceSessionId));
+        await tx
+          .update(transcripts)
+          .set({
+            language: result.language,
+            revision: sql`${transcripts.revision} + 1`,
+            provider: resolved.meta.provider,
+            model: resolved.meta.model,
+            updatedAt: new Date(),
+          })
+          .where(eq(transcripts.id, transcriptId));
+      } else {
+        transcriptId = newId();
         await tx.insert(transcripts).values({
           id: transcriptId,
           voiceSessionId: stage.voiceSessionId,
@@ -587,32 +615,32 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
           provider: resolved.meta.provider,
           model: resolved.meta.model,
         });
+      }
 
-        const speakerLabels = [...new Set(result.segments.map((s) => s.speakerLabel ?? 'speaker_1'))];
-        const speakerIds = new Map<string, string>();
-        for (const [index, label] of speakerLabels.entries()) {
-          const speakerId = newId();
-          speakerIds.set(label, speakerId);
-          await tx.insert(speakers).values({
-            id: speakerId,
-            voiceSessionId: stage.voiceSessionId,
-            providerLabel: label,
-            sortOrder: index,
-          });
-        }
+      const speakerLabels = [...new Set(result.segments.map((s) => s.speakerLabel ?? 'speaker_1'))];
+      const speakerIds = new Map<string, string>();
+      for (const [index, label] of speakerLabels.entries()) {
+        const speakerId = newId();
+        speakerIds.set(label, speakerId);
+        await tx.insert(speakers).values({
+          id: speakerId,
+          voiceSessionId: stage.voiceSessionId,
+          providerLabel: label,
+          sortOrder: index,
+        });
+      }
 
-        const segmentRows = result.segments.map((segment, index) => ({
-          id: newId(),
-          transcriptId,
-          speakerId: segment.speakerLabel ? (speakerIds.get(segment.speakerLabel) ?? null) : null,
-          seq: index,
-          startMs: segment.startMs,
-          endMs: segment.endMs,
-          text: segment.text,
-        }));
-        if (segmentRows.length > 0) {
-          await tx.insert(transcriptSegments).values(segmentRows);
-        }
+      const segmentRows = result.segments.map((segment, index) => ({
+        id: newId(),
+        transcriptId,
+        speakerId: segment.speakerLabel ? (speakerIds.get(segment.speakerLabel) ?? null) : null,
+        seq: index,
+        startMs: segment.startMs,
+        endMs: segment.endMs,
+        text: segment.text,
+      }));
+      if (segmentRows.length > 0) {
+        await tx.insert(transcriptSegments).values(segmentRows);
       }
 
       await tx
@@ -680,11 +708,11 @@ export async function loadStageStatuses(
   voiceSessionId: string,
 ): Promise<{ transcription: { status: StageStatus } | null; summary: { status: StageStatus } | null }> {
   const rows = await db
-    .select({ stage: processingStages.stage, status: processingStages.status })
+    .select({ stage: processingStages.stage, purpose: processingStages.purpose, status: processingStages.status })
     .from(processingStages)
     .where(eq(processingStages.voiceSessionId, voiceSessionId));
   const pick = (kind: StageKind) => {
-    const row = rows.find((candidate) => candidate.stage === kind);
+    const row = rows.find((candidate) => candidate.stage === kind && (kind !== 'summary' || candidate.purpose === 'current'));
     return row ? { status: row.status as StageStatus } : null;
   };
   return { transcription: pick('transcription'), summary: pick('summary') };
@@ -812,6 +840,107 @@ export async function retryStage(
     { removeOnComplete: 100, removeOnFail: 100 },
   );
   return { stage, status: 'pending', provider: snapshot.provider, model: snapshot.model };
+}
+
+
+export async function retranscribeStage(
+  deps: AppDeps,
+  voiceSessionId: string,
+  workspaceId: string,
+  settings: { transcriptLanguage: TranscriptLanguage; speakerMode: SpeakerMode; expectedSpeakers: number | null },
+): Promise<StageControlResult> {
+  const { resolveProviderConfig } = await import('../providers/provider.service.js');
+  const resolved = await resolveProviderConfig(deps.db, deps.cipher, workspaceId, 'transcription');
+  if (!resolved) {
+    throw new AppError(ErrorCode.ProviderNotConfigured, 'No transcription provider is configured.');
+  }
+  const snapshot: ProviderSnapshot = {
+    provider: resolved.meta.provider,
+    model: resolved.meta.model,
+    baseUrl: resolved.meta.baseUrl,
+  };
+  const transcriptRows = await deps.db
+    .select({ id: transcripts.id })
+    .from(transcripts)
+    .where(eq(transcripts.voiceSessionId, voiceSessionId))
+    .limit(1);
+  if (!transcriptRows[0]) {
+    throw new AppError(ErrorCode.Conflict, 'A transcript is required before it can be retranscribed.');
+  }
+
+  const updated = await deps.db.transaction(async (tx) => {
+    const stages = await tx
+      .select({ id: processingStages.id, status: processingStages.status })
+      .from(processingStages)
+      .where(
+        and(
+          eq(processingStages.voiceSessionId, voiceSessionId),
+          eq(processingStages.workspaceId, workspaceId),
+          eq(processingStages.stage, 'transcription'),
+        ),
+      )
+      .for('update')
+      .limit(1);
+    const stage = stages[0];
+    if (!stage) throw new AppError(ErrorCode.NotFound, 'Transcription stage not found.');
+    if (stage.status === 'pending' || stage.status === 'running') {
+      throw new AppError(ErrorCode.Conflict, 'Transcription is already in progress.');
+    }
+
+    const summaries = await tx
+      .select({ status: processingStages.status })
+      .from(processingStages)
+      .where(
+        and(
+          eq(processingStages.voiceSessionId, voiceSessionId),
+          eq(processingStages.workspaceId, workspaceId),
+          eq(processingStages.stage, 'summary'),
+          eq(processingStages.purpose, 'current'),
+        ),
+      )
+      .for('update')
+      .limit(1);
+    if (summaries[0]?.status === 'pending' || summaries[0]?.status === 'running') {
+      throw new AppError(ErrorCode.Conflict, 'Wait for note generation to finish before retranscribing.');
+    }
+
+    await tx
+      .update(voiceSessions)
+      .set(settings)
+      .where(and(eq(voiceSessions.id, voiceSessionId), eq(voiceSessions.workspaceId, workspaceId)));
+    const changed = await tx
+      .update(processingStages)
+      .set({
+        status: 'pending',
+        providerSnapshot: snapshot,
+        cancelRequestedAt: null,
+        lastErrorCode: null,
+        lastErrorSummary: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(processingStages.id, stage.id),
+          sql`${processingStages.status} in ('succeeded', 'failed', 'cancelled')`,
+        ),
+      )
+      .returning({ id: processingStages.id });
+    if (!changed[0]) throw new AppError(ErrorCode.Conflict, 'Transcription state changed. Please try again.');
+    return changed[0];
+  });
+
+  const runId = newId();
+  await deps.processingQueue.add(
+    'transcription',
+    {
+      idempotencyKey: `${updated.id}:retranscribe:${runId}`,
+      stageId: updated.id,
+      voiceSessionId,
+      stage: 'transcription',
+    } satisfies ProcessingJobData,
+    { jobId: `${updated.id}:retranscribe:${runId}`, removeOnComplete: 100, removeOnFail: 100 },
+  );
+  return { stage: 'transcription', status: 'pending', provider: snapshot.provider, model: snapshot.model };
 }
 
 /** Cooperative cancellation. Pending stages cancel immediately; running ones

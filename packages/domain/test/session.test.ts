@@ -7,6 +7,7 @@ import {
   normalizeEmail,
   refreshedIdleExpiry,
   InstanceInitInputSchema,
+  deriveSessionStatusV2,
 } from '../src/index.js';
 
 describe('session expiry rules', () => {
@@ -81,5 +82,19 @@ describe('media format detection', () => {
 
   it('rejects unknown bytes', () => {
     expect(detectMediaFormat(Buffer.from('plain text file, definitely not media'))).toBeNull();
+  });
+});
+
+
+describe('session status during retranscription', () => {
+  it('shows active transcription ahead of a previously completed summary', () => {
+    expect(deriveSessionStatusV2({
+      transcription: { status: 'pending' },
+      summary: { status: 'succeeded' },
+    })).toBe('queued_transcription');
+    expect(deriveSessionStatusV2({
+      transcription: { status: 'running' },
+      summary: { status: 'succeeded' },
+    })).toBe('transcribing');
   });
 });
