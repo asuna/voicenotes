@@ -34,6 +34,10 @@ export function createDb(databaseUrl: string): Db {
   return drizzle(createDbClient(databaseUrl), { schema });
 }
 
+export async function closeDb(db: Db): Promise<void> {
+  await (db as Db & { $client: ReturnType<typeof createDbClient> }).$client.end();
+}
+
 export async function runMigrations(db: Db): Promise<void> {
   await migrate(db, { migrationsFolder: migrationsFolder() });
 }

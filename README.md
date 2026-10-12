@@ -60,6 +60,18 @@ of the Personal Workspace. Later visits go straight to login.
 When serving over HTTPS (e.g. behind Caddy), set `VN_COOKIE_SECURE=true` and
 `VN_TRUST_PROXY=true` in `.env`.
 
+## Reset a User password
+
+Run the reset from the API container. The new password is read from stdin (not a command-line argument), and all of the user's active sessions are revoked:
+
+```bash
+read -rsp "New password: " VN_NEW_PASSWORD; echo
+printf '%s' "$VN_NEW_PASSWORD" | docker compose exec -T api pnpm --filter @voicenotes/api reset-password -- user@example.com
+unset VN_NEW_PASSWORD
+```
+
+The password must be 10–200 characters. Set `DATABASE_URL` when running the command outside Docker Compose.
+
 ## Conventions
 
 - All content is workspace-scoped; every resource query matches resource ID and
