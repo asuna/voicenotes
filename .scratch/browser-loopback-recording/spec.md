@@ -30,7 +30,7 @@ before declaring corruption. The recorded fixture lives at
 
 - Chrome/Edge on Windows: true system audio ("Entire screen" + share system audio).
 - Chrome on Linux (PipeWire/portal): monitor of the output device.
-- Chrome on macOS: tab audio only unless a loopback device (e.g. BlackHole) is installed.
+- Chrome 141+ on macOS 14.2+ (Feb 2026): system audio via Core Audio taps, no virtual device needed; older macOS/Chrome builds fall back to tab audio only (BlackHole remained the workaround before that).
 - Non-Chromium browsers and non-secure contexts: unsupported → visible hint, feature disabled.
 
 ## Invariants
