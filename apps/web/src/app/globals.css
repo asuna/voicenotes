@@ -253,6 +253,26 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .upload-options .field-hint { font-size: 0.73rem; }
 .upload-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; padding-top: 1.25rem; }
 .upload-actions .btn-primary { width: 100%; }
+/* Loopback recorder: second capture path on the home grid. */
+.home-capture { display: grid; gap: 1.5rem; min-width: 0; }
+.loopback-card { border-top: 3px solid var(--danger); }
+.loopback-form > p { margin: 0.5rem 0 1rem; }
+.loopback-unsupported { border-radius: 7px; padding: 0.6rem 0.8rem; background: var(--warning-muted); color: var(--warning); }
+.loopback-language-field { max-width: 280px; }
+.loopback-live { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.1rem; margin-block: 0.9rem; padding: 0.85rem 1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.loopback-timer { display: inline-flex; align-items: center; gap: 0.55rem; font-variant-numeric: tabular-nums; font-size: 1.05rem; font-weight: 600; }
+.loopback-dot { width: 10px; height: 10px; border-radius: 999px; background: var(--danger); animation: loopback-pulse 1.6s ease-in-out infinite; }
+.loopback-dot[data-paused] { animation: none; background: var(--text-muted); }
+.loopback-uploaded { color: var(--text-muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.loopback-actions .btn-primary { width: auto; }
+.loopback-discard { color: var(--danger); }
+@keyframes loopback-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loopback-dot { animation: none; }
+}
 .recent-panel .section-heading { flex-wrap: wrap; }
 .recent-panel .session-icon { flex-basis: 36px; height: 40px; }
 

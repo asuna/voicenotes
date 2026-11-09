@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { AppError, ErrorCode, MEDIA_ERROR_CODES } from '@voicenotes/domain';
 
@@ -55,14 +57,27 @@ export async function probeMedia(filePath: string): Promise<MediaProbeResult> {
   const streams = parsed.streams ?? [];
   const audio = streams.find((stream) => stream.codec_type === 'audio');
   const video = streams.find((stream) => stream.codec_type === 'video');
-  const formatDurationMs = parseDurationMs(parsed.format?.duration);
-  if (!parsed.format?.format_name || formatDurationMs === null) {
+  if (!parsed.format?.format_name) {
+    throw new AppError(ErrorCode.MediaCorrupt, 'Media could not be read.');
+  }
+
+  // Browser recorders (Chrome's MediaRecorder) emit WebM laid out like a live
+  // stream: no container Duration and no stream duration. Fall back to a
+  // stream-copy measurement before declaring the media corrupt.
+  const formatDurationMs = parseDurationMs(parsed.format.duration);
+  const streamDurationMs = streams.reduce<number | null>((best, stream) => {
+    const value = parseDurationMs(stream.duration);
+    return value !== null && (best === null || value > best) ? value : best;
+  }, null);
+  const durationMs =
+    formatDurationMs ?? streamDurationMs ?? (await measureWithoutContainerDuration(filePath));
+  if (durationMs === null) {
     throw new AppError(ErrorCode.MediaCorrupt, 'Media could not be read.');
   }
 
   return {
     formatName: parsed.format.format_name,
-    durationMs: formatDurationMs,
+    durationMs,
     audioDurationMs: parseDurationMs(audio?.duration),
     hasAudio: Boolean(audio),
     hasVideo: Boolean(video),
@@ -71,6 +86,33 @@ export async function probeMedia(filePath: string): Promise<MediaProbeResult> {
   };
 }
 
+/**
+ * Measures a duration-less container by stream-copying it into a throwaway
+ * Matroska file — the remux muxer finalizes the header with a real Duration
+ * while copying packets untouched (no re-encode). Bounded by explicit
+ * timeouts like every other media-lib invocation.
+ */
+async function measureWithoutContainerDuration(filePath: string): Promise<number | null> {
+  const remuxPath = `${filePath}.probe-${randomUUID().slice(0, 8)}.mkv`;
+  try {
+    await execFileAsync(
+      'ffmpeg',
+      ['-v', 'error', '-i', filePath, '-c', 'copy', '-f', 'matroska', '-y', remuxPath],
+      { timeout: 120_000, maxBuffer: 1024 * 1024 },
+    );
+    const { stdout } = await execFileAsync(
+      'ffprobe',
+      ['-v', 'quiet', '-print_format', 'json', '-show_entries', 'format=duration', remuxPath],
+      { timeout: 30_000, maxBuffer: 1024 * 1024 },
+    );
+    const parsed = JSON.parse(stdout) as { format?: { duration?: string } };
+    return parseDurationMs(parsed.format?.duration);
+  } catch {
+    return null;
+  } finally {
+    await rm(remuxPath, { force: true }).catch(() => undefined);
+  }
+}
 function parseDurationMs(value: string | undefined): number | null {
   if (value === undefined) return null;
   const seconds = Number(value);

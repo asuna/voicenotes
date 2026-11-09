@@ -17,9 +17,9 @@ import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play';
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus';
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/ssr/ShieldCheck';
 import { SignOutIcon } from '@phosphor-icons/react/dist/ssr/SignOut';
+import { StopIcon } from '@phosphor-icons/react/dist/ssr/Stop';
 import { SunIcon } from '@phosphor-icons/react/dist/ssr/Sun';
 import { UploadSimpleIcon } from '@phosphor-icons/react/dist/ssr/UploadSimple';
-
 const icons = {
   back: ArrowLeftIcon,
   forward: ArrowRightIcon,
@@ -41,6 +41,7 @@ const icons = {
   admin: ShieldCheckIcon,
   logout: SignOutIcon,
   light: SunIcon,
+  stop: StopIcon,
   upload: UploadSimpleIcon,
 } as const;
 

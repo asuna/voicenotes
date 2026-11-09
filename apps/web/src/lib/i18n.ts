@@ -67,6 +67,23 @@ interface Dict {
     resumableFound: string;
     resumeUpload: string;
     discardUpload: string;
+    loopbackCta: string;
+    loopbackHint: string;
+    loopbackStart: string;
+    loopbackRequesting: string;
+    loopbackRecording: string;
+    loopbackPaused: string;
+    loopbackFinishing: string;
+    loopbackStop: string;
+    loopbackDiscard: string;
+    loopbackDiscardConfirm: string;
+    loopbackUnsupported: string;
+    loopbackNoAudio: string;
+    loopbackDenied: string;
+    loopbackFailed: string;
+    loopbackUploaded: string;
+    loopbackAutoOptions: string;
+    loopbackFilePrefix: string;
   };
   sessions: {
     title: string;
@@ -417,6 +434,23 @@ const zh: Dict = {
     resumableFound: '检测到未完成的上传，可以继续。',
     resumeUpload: '继续上传',
     discardUpload: '放弃',
+    loopbackCta: '内录系统声音',
+    loopbackHint: '捕获系统正在播放的声音：选择“标签页”或“整个屏幕”，并勾选“同时共享音频”。无需上传文件。',
+    loopbackStart: '开始内录',
+    loopbackRequesting: '正在等待屏幕共享授权…',
+    loopbackRecording: '正在内录系统声音',
+    loopbackPaused: '已暂停',
+    loopbackFinishing: '正在上传剩余音频…',
+    loopbackStop: '停止并转写',
+    loopbackDiscard: '丢弃',
+    loopbackDiscardConfirm: '确定丢弃这段内录吗？已录制的内容将被删除。',
+    loopbackUnsupported: '当前环境不支持内录：需要 HTTPS 与最新版 Chrome / Edge（Windows 可录系统声音，macOS 仅标签页声音）。',
+    loopbackNoAudio: '未捕获到音频：请在共享对话框勾选“同时共享音频”后重试。',
+    loopbackDenied: '屏幕共享已取消。',
+    loopbackFailed: '内录中断，本次录音未能完成。',
+    loopbackUploaded: '已上传',
+    loopbackAutoOptions: '处理选项：自动说话人分离、自动生成摘要；可在会话详情中调整。',
+    loopbackFilePrefix: '系统内录',
   },
   sessions: {
     title: '语音会话',
@@ -783,6 +817,23 @@ const en: Dict = {
     resumableFound: 'An unfinished upload can be resumed.',
     resumeUpload: 'Resume upload',
     discardUpload: 'Discard',
+    loopbackCta: 'Record system audio',
+    loopbackHint: 'Capture what your system is playing: pick a tab or the entire screen and tick "Also share audio". No file upload needed.',
+    loopbackStart: 'Start recording',
+    loopbackRequesting: 'Waiting for the screen-share prompt…',
+    loopbackRecording: 'Recording system audio',
+    loopbackPaused: 'Paused',
+    loopbackFinishing: 'Uploading the remaining audio…',
+    loopbackStop: 'Stop and transcribe',
+    loopbackDiscard: 'Discard',
+    loopbackDiscardConfirm: 'Discard this recording? Everything captured so far will be deleted.',
+    loopbackUnsupported: 'Loopback capture is unavailable here: it needs a secure context and a current Chrome or Edge build (Windows captures system audio; macOS is tab audio only).',
+    loopbackNoAudio: 'No audio was shared: tick "Also share audio" in the picker and try again.',
+    loopbackDenied: 'Screen sharing was cancelled.',
+    loopbackFailed: 'The recording failed and could not be completed.',
+    loopbackUploaded: 'Uploaded',
+    loopbackAutoOptions: 'Processing: automatic speaker separation and an auto-generated note; adjust later on the session page.',
+    loopbackFilePrefix: 'System loopback',
   },
   sessions: {
     title: 'Voice Sessions',

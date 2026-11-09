@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary } from '@/lib/prefs';
+import { LoopbackRecorder } from '@/components/LoopbackRecorder';
 import { UploadForm } from '@/components/UploadForm';
 import { Icon } from '@/components/Icon';
 
@@ -39,9 +40,14 @@ export default async function HomePage() {
         <a className="btn" href="/sessions">{dict.sessions.title}<Icon name="forward" size={16} /></a>
       </div>
       <div className="home-grid">
-        <section className="hero-card upload-card">
-          <UploadForm dict={dict} effectiveTranscription={effective.transcription} />
-        </section>
+        <div className="home-capture">
+          <section className="hero-card upload-card">
+            <UploadForm dict={dict} effectiveTranscription={effective.transcription} />
+          </section>
+          <section className="hero-card loopback-card">
+            <LoopbackRecorder dict={dict} effectiveTranscription={effective.transcription} />
+          </section>
+        </div>
         <section className="recent-panel" aria-labelledby="recent-title">
           <div className="section-heading">
             <h2 id="recent-title" className="section-title">{dict.home.recent}</h2>
