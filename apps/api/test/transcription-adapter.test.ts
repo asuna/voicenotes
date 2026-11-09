@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startApiHarness, type ApiHarness } from './harness.js';
-import { microsoftTranscriptionAdapter, openAiTranscriptionAdapter, ProviderStageError } from '../src/modules/processing/transcription-adapters.js';
+import {
+  elevenLabsTranscriptionAdapter,
+  microsoftTranscriptionAdapter,
+  openAiTranscriptionAdapter,
+  ProviderStageError,
+} from '../src/modules/processing/transcription-adapters.js';
 
 let harness: ApiHarness;
 
@@ -127,4 +132,70 @@ describe('Microsoft MAI-Transcribe adapter contract', () => {
       stageErrorCode: 'provider_malformed_response',
     });
   }, 30_000);
+});
+
+/**
+ * ElevenLabs Scribe adapter contract: word-level grouping, and the
+ * silent-audio outcomes the real API returns for short/quiet recordings.
+ */
+describe('ElevenLabs Scribe transcription adapter contract', () => {
+  const adapter = elevenLabsTranscriptionAdapter();
+  const base = { model: 'scribe_v2', language: null, options: {}, timeoutMs: 3_000 };
+
+  function input(scenario = '', credential = 'good-key') {
+    return {
+      ...base,
+      baseUrl: `${harness.mockProviders.baseUrl}${scenario ? `/${scenario}` : ''}/elevenlabs`,
+      credential,
+      audioPath: '/dev/null', // the mock never reads the audio bytes
+    };
+  }
+
+  it('groups word entries into speaker/punctuation segments and keeps language', async () => {
+    const result = await adapter.transcribe(input());
+    expect(result.language).toBe('zh');
+    expect(result.segments).toHaveLength(2);
+    expect(result.segments[0]).toMatchObject({
+      startMs: 0,
+      endMs: 1300,
+      text: '大家好。',
+      speakerLabel: 'spk_A',
+    });
+    expect(result.segments[1]).toMatchObject({
+      startMs: 2200,
+      endMs: 4300,
+      text: '我们开始吧。',
+      speakerLabel: 'spk_B',
+    });
+  });
+
+  it('classifies a 200 with empty words (silent audio) as provider_no_speech', async () => {
+    await expect(adapter.transcribe(input('nospeech'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_no_speech',
+    });
+  });
+
+  it('classifies spacing/audio_event-only words as provider_no_speech', async () => {
+    await expect(adapter.transcribe(input('audioeventonly'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_no_speech',
+    });
+  });
+
+  it('falls back to a single audio-length span when only plain text is returned', async () => {
+    const result = await adapter.transcribe(input('textonly'));
+    expect(result.language).toBe('en');
+    expect(result.segments).toHaveLength(1);
+    expect(result.segments[0]).toMatchObject({
+      startMs: 0,
+      endMs: 12_500,
+      text: 'Hello there.',
+      speakerLabel: 'speaker_1',
+    });
+  });
+
+  it('keeps genuinely unexpected shapes as provider_malformed_response', async () => {
+    await expect(adapter.transcribe(input('wrongshape'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_malformed_response',
+    });
+  });
 });

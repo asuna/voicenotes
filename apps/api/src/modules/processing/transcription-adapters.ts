@@ -245,25 +245,44 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
       const payload = body as {
         language_code?: string;
         text?: string;
+        audio_duration_secs?: number;
         words?: ScribeWord[];
         segments?: Array<{ start?: number; end?: number; text?: string; speaker_id?: string }>;
       };
 
-      let normalized: Array<{ startMs: number; endMs: number; text: string; speakerLabel: string }>;
+      let normalized: Array<{ startMs: number; endMs: number; text: string; speakerLabel: string }> = [];
       if (Array.isArray(payload.words) && payload.words.length > 0) {
         normalized = groupScribeWords(payload.words);
-      } else if (Array.isArray(payload.segments) && payload.segments.length > 0) {
+      } else if (Array.isArray(payload.segments)) {
         normalized = payload.segments.map((segment) => ({
           startMs: Math.max(0, Math.round((segment.start ?? 0) * 1000)),
           endMs: Math.max(0, Math.round((segment.end ?? segment.start ?? 0) * 1000)),
           text: (segment.text ?? '').trim(),
           speakerLabel: segment.speaker_id ?? 'speaker_1',
         }));
-      } else {
-        throw new ProviderStageError(
-          'provider_malformed_response',
-          'Provider returned an unexpected response shape.',
-        );
+      }
+
+      if (normalized.length === 0) {
+        // A 200 without usable word timings is not a malformed response: the
+        // Scribe API returns empty `words` for silent or too-faint audio (and
+        // may carry only spacing/audio_event entries). A plain `text` without
+        // timings still yields one audio-length span so transcription proceeds.
+        const looksLikeScribe = typeof payload.text === 'string' || Array.isArray(payload.words);
+        const plainText = looksLikeScribe ? (payload.text ?? '').trim() : '';
+        if (plainText !== '') {
+          const durationMs = Math.max(0, Math.round((payload.audio_duration_secs ?? 0) * 1000));
+          normalized = [{ startMs: 0, endMs: durationMs, text: plainText, speakerLabel: 'speaker_1' }];
+        } else if (looksLikeScribe) {
+          throw new ProviderStageError(
+            'provider_no_speech',
+            'Provider heard no recognizable speech; the recording may be silent or too faint.',
+          );
+        } else {
+          throw new ProviderStageError(
+            'provider_malformed_response',
+            'Provider returned an unexpected response shape.',
+          );
+        }
       }
 
       const validated = TranscriptionResultSchema.safeParse({

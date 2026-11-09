@@ -180,6 +180,26 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
       if (url.includes('/ratelimited/')) return respond(429, { detail: { status: 'rate_limit_exceeded' } });
       if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
       if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      if (url.includes('/nospeech/')) {
+        return respond(200, { language_code: 'en', language_probability: 0.9, text: '', words: [] });
+      }
+      if (url.includes('/audioeventonly/')) {
+        return respond(200, {
+          language_code: 'en',
+          language_probability: 0.9,
+          text: '',
+          words: [{ text: '[laughter]', start: 1, end: 2, type: 'audio_event' }],
+        });
+      }
+      if (url.includes('/textonly/')) {
+        return respond(200, {
+          language_code: 'en',
+          language_probability: 0.9,
+          text: 'Hello there.',
+          audio_duration_secs: 12.5,
+          words: [],
+        });
+      }
       return respondLater(200, SCRIBE_OK);
     }
 

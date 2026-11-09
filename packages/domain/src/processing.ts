@@ -78,6 +78,7 @@ export const STAGE_ERROR_CODES = [
   'provider_timeout',
   'provider_unreachable',
   'provider_malformed_response',
+  'provider_no_speech',
   'provider_invalid_request',
   'stage_cancelled',
   'internal_error',
