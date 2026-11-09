@@ -66,7 +66,7 @@ test.beforeEach(async ({ page }) => {
  * Replaces getDisplayMedia with a synthetic loopback source so the recorder
  * component runs its real capture → MediaRecorder → live-upload logic while
  * the "screen share" is a generated oscillator track (real Opus bytes, no
- * microphone or desktop permissions needed).
+ * desktop permissions needed).
  */
 async function fakeLoopbackAudio(page: import('@playwright/test').Page): Promise<void> {
   await page.addInitScript(() => {
@@ -85,12 +85,23 @@ async function fakeLoopbackAudio(page: import('@playwright/test').Page): Promise
   });
 }
 
-// Headless Chromium keeps autoplay-restricted contexts suspended; the fake
-// loopback oscillator needs a running AudioContext to emit frames.
-test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } });
+// Headless Chromium needs both flags: the fake device provides getUserMedia
+// microphone audio, and a running AudioContext for the fake loopback source.
+test.use({
+  launchOptions: {
+    args: [
+      '--autoplay-policy=no-user-gesture-required',
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+    ],
+  },
+  permissions: ['microphone'],
+});
 
-test.describe('loopback recording (系统环回内录)', () => {
-  test('records, streams chunks live, and completes into a voice session', async ({ page }, testInfo) => {
+test.describe('recorder card (录音)', () => {
+  test('records the microphone, streams chunks live, and completes into a voice session', async ({
+    page,
+  }, testInfo) => {
     test.setTimeout(150_000);
     const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
     testInfo.skip(!mockBase, 'mock provider URL not provided');
@@ -109,24 +120,49 @@ test.describe('loopback recording (系统环回内录)', () => {
     });
     expect(await save.text()).toContain('"hasCredential":true');
 
-    await fakeLoopbackAudio(page);
+    // Re-render so the recorder card sees the just-configured provider.
     await page.reload();
-    await expect(page.getByRole('heading', { name: /内录系统声音|Record system audio/ })).toBeVisible();
-
-    await page.getByRole('button', { name: /开始内录|Start recording/ }).click();
+    await expect(page.getByRole('heading', { name: /^录音$|Record audio/ })).toBeVisible();
+    await page.getByRole('button', { name: /录麦克风|Record microphone/ }).click();
 
     // Recording state appears with a running timer.
-    await expect(page.locator('.loopback-live')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('.loopback-timer')).toContainText(/\d{2}:\d{2}/);
+    await expect(page.locator('.recorder-live')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.recorder-timer')).toContainText(/\d{2}:\d{2}/);
+    await expect(page.locator('.recorder-source')).toHaveText(/正在录麦克风|Recording microphone/);
 
     // Chunks are streamed while recording (timeslice 5s) — not only at stop.
     // Zero bytes would render as "0 KB" — require real streamed data.
-    await expect(page.locator('.loopback-uploaded')).not.toContainText('0 KB', { timeout: 15_000 });
+    await expect(page.locator('.recorder-uploaded')).not.toContainText('0 KB', { timeout: 15_000 });
 
     await page.getByRole('button', { name: /停止并转写|Stop and transcribe/ }).click();
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 
-    // The completed loopback file went through the normal pipeline.
+    // The completed mic file went through the normal pipeline.
+    await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/语音录音|Voice recording/);
+    await expect(page.getByTestId('session-status')).toHaveText(/已完成|Completed/, { timeout: 30_000 });
+  });
+
+  test('records system audio via the loopback path and completes into a voice session', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(150_000);
+    const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+    testInfo.skip(!mockBase, 'mock provider URL not provided');
+
+    await fakeLoopbackAudio(page);
+    await page.goto('/home');
+    await expect(page.getByRole('heading', { name: /^录音$|Record audio/ })).toBeVisible();
+
+    await page.getByRole('button', { name: /录系统声音|Record system audio/ }).click();
+
+    await expect(page.locator('.recorder-live')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.recorder-source')).toHaveText(/正在内录系统声音|Recording system audio/);
+    await expect(page.locator('.recorder-uploaded')).not.toContainText('0 KB', { timeout: 15_000 });
+
+    await page.getByRole('button', { name: /停止并转写|Stop and transcribe/ }).click();
+    await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/系统内录|System loopback/);
     await expect(page.getByTestId('session-status')).toHaveText(/已完成|Completed/, { timeout: 30_000 });
@@ -145,22 +181,41 @@ test.describe('loopback recording (系统环回内录)', () => {
       });
     });
     await page.reload();
-    await expect(page.getByRole('heading', { name: /内录系统声音|Record system audio/ })).toBeVisible();
-    await page.getByRole('button', { name: /开始内录|Start recording/ }).click();
+    await expect(page.getByRole('heading', { name: /^录音$|Record audio/ })).toBeVisible();
+    await page.getByRole('button', { name: /录系统声音|Record system audio/ }).click();
     await expect(page.getByText(/未捕获到音频|No audio was shared/)).toBeVisible();
-    // The start action is offered again after the failed attempt.
-    await expect(page.getByRole('button', { name: /开始内录|Start recording/ })).toBeVisible();
+    // The start actions are offered again after the failed attempt.
+    await expect(page.getByRole('button', { name: /录麦克风|Record microphone/ })).toBeVisible();
   });
 
-  test('shows the unsupported hint when getDisplayMedia is missing', async ({ page }) => {
+  test('explains when the microphone permission is denied', async ({ page }) => {
+    // Deterministic denial: the headless shell's getUserMedia rejection path
+    // varies by audio backend, so fake the API the way the browser rejects it.
     await page.addInitScript(() => {
-      Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        configurable: true,
+        value: async () => {
+          throw new DOMException('Permission denied', 'NotAllowedError');
+        },
+      });
+    });
+    await page.goto('/home');
+    await page.getByRole('button', { name: /录麦克风|Record microphone/ }).click();
+    await expect(page.getByText(/麦克风权限被拒绝|Microphone access was denied/)).toBeVisible();
+    // System recording is unaffected by the mic denial.
+    await expect(page.getByRole('button', { name: /录系统声音|Record system audio/ })).toBeEnabled();
+  });
+
+  test('shows the unsupported hint when capture APIs are missing', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'mediaDevices', {
         configurable: true,
         get: () => undefined,
       });
     });
     await page.goto('/home');
-    await expect(page.getByText(/当前环境不支持内录|Loopback capture is unavailable/)).toBeVisible();
-    await expect(page.getByRole('button', { name: /开始内录|Start recording/ })).toBeDisabled();
+    await expect(page.getByText(/当前环境不支持网页录音|In-browser recording is unavailable/)).toBeVisible();
+    await expect(page.getByRole('button', { name: /录麦克风|Record microphone/ })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /录系统声音|Record system audio/ })).toBeDisabled();
   });
 });

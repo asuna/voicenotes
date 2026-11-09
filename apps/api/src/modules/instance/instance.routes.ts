@@ -73,7 +73,7 @@ export function registerInstanceRoutes(app: FastifyInstance, deps: AppDeps): voi
   });
 
   app.post('/api/auth/login', async (request, reply) => {
-    await enforceRateLimit(redis, RATE_LIMITS.login, clientKeyOf(request));
+    await enforceRateLimit(redis, { ...RATE_LIMITS.login, limit: env.VN_LOGIN_RATE_LIMIT }, clientKeyOf(request));
     const input = parseBody(request.body, LoginInputSchema);
 
     const { token, identity } = await loginWithPassword(db, hasher, input);

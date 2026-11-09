@@ -62,6 +62,9 @@ export async function bootStack(): Promise<Stack> {
         VN_TRUST_PROXY: 'false',
         NODE_ENV: 'test',
         VN_UPLOAD_CHUNK_BYTES: String(16 * 1024),
+        // The suite makes ~19 form logins in one fixed 5-minute window; the
+        // production default (20) is order-dependent flake at this scale.
+        VN_LOGIN_RATE_LIMIT: '200',
         VN_DEBUG_PROCESSING: 'true',
       });
       const redis = createRedis(backend.redisUrl);

@@ -4,25 +4,27 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/Icon';
 import {
+  CaptureError,
   isLoopbackSupported,
+  isMicSupported,
   requestLoopbackCapture,
-  LoopbackCaptureError,
-} from '@/lib/loopback-capture';
-import { LoopbackUploader } from '@/lib/loopback-upload';
+  requestMicCapture,
+  type AudioCapture,
+} from '@/lib/audio-capture';
+import { LiveUploader } from '@/lib/live-upload';
 import type { Dictionary } from '@/lib/i18n';
 
 /**
- * System-audio loopback recorder (系统环回内录).
- *
- * Captures the loopback audio track via getDisplayMedia and streams
- * MediaRecorder chunks straight into a resumable upload session, so a crash
- * never loses confirmed bytes. Stop behaves like the upload flow: complete the
- * session, then navigate to the fresh voice session for transcription.
+ * Unified home-page recorder card (录音): microphone and system-loopback
+ * sources behind one phase machine. Captured audio streams into a resumable
+ * upload session chunk by chunk, so a crash never loses confirmed bytes.
+ * Stop completes the session and navigates to the fresh voice session.
  */
 
 const TIMESLICE_MS = 5000;
 
 type Phase = 'idle' | 'requesting' | 'recording' | 'paused' | 'finishing' | 'error';
+type Source = 'mic' | 'system';
 
 const ACTIVE_PHASES: Phase[] = ['recording', 'paused', 'finishing'];
 
@@ -43,7 +45,7 @@ function formatUploaded(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function loopbackFilename(prefix: string, extension: string): string {
+function recordingFilename(prefix: string, extension: string): string {
   const d = new Date();
   const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(
     d.getHours(),
@@ -51,7 +53,7 @@ function loopbackFilename(prefix: string, extension: string): string {
   return `${prefix}-${stamp}.${extension}`;
 }
 
-export function LoopbackRecorder({
+export function Recorder({
   dict,
   effectiveTranscription,
 }: {
@@ -62,12 +64,13 @@ export function LoopbackRecorder({
   const configured = effectiveTranscription !== null;
 
   const [phase, setPhase] = useState<Phase>('idle');
+  const [source, setSource] = useState<Source | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [supported, setSupported] = useState(false);
+  const [supports, setSupports] = useState({ mic: false, system: false });
   const [tick, setTick] = useState(0);
   const [uploadedBytes, setUploadedBytes] = useState(0);
 
-  const uploaderRef = useRef<LoopbackUploader | null>(null);
+  const uploaderRef = useRef<LiveUploader | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const startedAtRef = useRef(0);
@@ -79,7 +82,7 @@ export function LoopbackRecorder({
 
   // Feature detection only on the client to avoid a hydration mismatch.
   useEffect(() => {
-    setSupported(isLoopbackSupported());
+    setSupports({ mic: isMicSupported(), system: isLoopbackSupported() });
   }, []);
 
   // Warn before leaving with an in-flight recording; the MediaRecorder stream
@@ -147,13 +150,14 @@ export function LoopbackRecorder({
     pausedAccumRef.current = 0;
     stoppingRef.current = false;
     lastPushRef.current = Promise.resolve();
+    setSource(null);
     setUploadedBytes(0);
     setPhase('idle');
   }
 
   async function discard(): Promise<void> {
     if (!ACTIVE_PHASES.includes(phase) && phase !== 'error') return;
-    if (!window.confirm(dict.home.loopbackDiscardConfirm)) return;
+    if (!window.confirm(dict.home.recorderDiscardConfirm)) return;
     stoppingRef.current = true;
     const recorder = recorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
@@ -167,34 +171,43 @@ export function LoopbackRecorder({
     resetToIdle();
   }
 
-  async function start(): Promise<void> {
+  function captureErrorText(next: Source, captureError: unknown): string {
+    if (!(captureError instanceof CaptureError)) return dict.home.recorderFailed;
+    if (next === 'mic') {
+      if (captureError.kind === 'no-device') return dict.home.micNoDevice;
+      if (captureError.kind === 'denied') return dict.home.micDenied;
+      return dict.home.recorderUnsupported;
+    }
+    if (captureError.kind === 'no-audio') return dict.home.loopbackNoAudio;
+    if (captureError.kind === 'denied') return dict.home.loopbackDenied;
+    return dict.home.recorderUnsupported;
+  }
+
+  async function start(next: Source): Promise<void> {
     if (!configured || phase === 'requesting') return;
     setPhase('requesting');
+    setSource(next);
     setError(null);
 
-    let capture: Awaited<ReturnType<typeof requestLoopbackCapture>>;
+    let capture: AudioCapture;
     try {
-      capture = await requestLoopbackCapture();
+      capture = next === 'mic' ? await requestMicCapture() : await requestLoopbackCapture();
     } catch (captureError) {
       setPhase('idle');
-      setError(
-        captureError instanceof LoopbackCaptureError
-          ? captureError.kind === 'no-audio'
-            ? dict.home.loopbackNoAudio
-            : captureError.kind === 'denied'
-              ? dict.home.loopbackDenied
-              : dict.home.loopbackUnsupported
-          : dict.home.loopbackFailed,
-      );
+      setSource(null);
+      setError(captureErrorText(next, captureError));
       return;
     }
     streamRef.current = capture.stream;
 
-    const uploader = new LoopbackUploader();
+    const uploader = new LiveUploader();
     uploaderRef.current = uploader;
     try {
       await uploader.open(
-        loopbackFilename(dict.home.loopbackFilePrefix, capture.extension),
+        recordingFilename(
+          next === 'mic' ? dict.home.micFilePrefix : dict.home.loopbackFilePrefix,
+          capture.extension,
+        ),
         {
           transcriptLanguage: languageRef.current?.value ?? 'auto',
           speakerMode: 'auto',
@@ -207,7 +220,8 @@ export function LoopbackRecorder({
       stopTracks();
       uploaderRef.current = null;
       setPhase('idle');
-      setError(dict.home.loopbackFailed);
+      setSource(null);
+      setError(dict.home.recorderFailed);
       return;
     }
 
@@ -217,11 +231,11 @@ export function LoopbackRecorder({
       const chunk = event.data;
       if (!chunk || chunk.size === 0) return;
       const pending = uploader.push(chunk).catch(() => {
-        failRecording(dict.home.loopbackFailed);
+        failRecording(dict.home.recorderFailed);
       });
       lastPushRef.current = pending;
     };
-    // The browser's own "Stop sharing" affordance ends the audio track.
+    // The browser's own "stop sharing"/device-removal affordance ends the track.
     capture.stream.getAudioTracks()[0]?.addEventListener('ended', () => {
       if (!stoppingRef.current) void stopAndComplete();
     });
@@ -270,7 +284,7 @@ export function LoopbackRecorder({
         recorderRef.current = null;
         stopTracks();
         setPhase('error');
-        setError(dict.home.loopbackFailed);
+        setError(dict.home.recorderFailed);
       }
     };
 
@@ -292,12 +306,12 @@ export function LoopbackRecorder({
   const active = ACTIVE_PHASES.includes(phase);
 
   return (
-    <section aria-labelledby="loopback-title" className="loopback-form">
+    <section aria-labelledby="recorder-title" className="recorder-form">
       <div className="upload-heading">
-        <span className="section-icon"><Icon name="system" size={22} /></span>
-        <h2 id="loopback-title" className="section-title">{dict.home.loopbackCta}</h2>
+        <span className="section-icon"><Icon name="microphone" size={22} /></span>
+        <h2 id="recorder-title" className="section-title">{dict.home.recorderCta}</h2>
       </div>
-      <p className="field-hint">{dict.home.loopbackHint}</p>
+      <p className="field-hint">{dict.home.recorderHint}</p>
 
       {configured ? null : (
         <div className="error-banner" role="alert">
@@ -307,14 +321,14 @@ export function LoopbackRecorder({
         </div>
       )}
 
-      {supported ? null : (
-        <p className="field-hint loopback-unsupported" role="note">{dict.home.loopbackUnsupported}</p>
+      {supports.mic || supports.system ? null : (
+        <p className="field-hint recorder-unsupported" role="note">{dict.home.recorderUnsupported}</p>
       )}
 
-      <div className="field loopback-language-field">
-        <label htmlFor="loopback-transcriptLanguage">{dict.home.transcriptLanguage}</label>
+      <div className="field recorder-language-field">
+        <label htmlFor="recorder-transcriptLanguage">{dict.home.transcriptLanguage}</label>
         <select
-          id="loopback-transcriptLanguage"
+          id="recorder-transcriptLanguage"
           ref={languageRef}
           defaultValue="auto"
           disabled={!configured || active}
@@ -324,20 +338,26 @@ export function LoopbackRecorder({
           <option value="en">English</option>
         </select>
       </div>
-      <p className="field-hint">{dict.home.loopbackAutoOptions}</p>
+      <p className="field-hint">{dict.home.recorderAutoOptions}</p>
 
       {phase === 'recording' || phase === 'paused' || phase === 'finishing' ? (
-        <div className="loopback-live" role="status">
-          <span className="loopback-timer" aria-label={dict.home.loopbackRecording}>
-            <span className="loopback-dot" data-paused={phase === 'paused' ? '' : undefined} aria-hidden="true" />
+        <div className="recorder-live" role="status">
+          <span
+            className="recorder-timer"
+            aria-label={source === 'mic' ? dict.home.micRecording : dict.home.loopbackRecording}
+          >
+            <span className="recorder-dot" data-paused={phase === 'paused' ? '' : undefined} aria-hidden="true" />
             {phase === 'paused'
-              ? dict.home.loopbackPaused
+              ? dict.home.recorderPaused
               : phase === 'finishing'
-                ? dict.home.loopbackFinishing
+                ? dict.home.recorderFinishing
                 : formatElapsed(elapsed)}
           </span>
-          <span className="loopback-uploaded">
-            {dict.home.loopbackUploaded} {formatUploaded(uploadedBytes)}
+          <span className="recorder-uploaded">
+            {dict.home.recorderUploaded} {formatUploaded(uploadedBytes)}
+          </span>
+          <span className="recorder-source">
+            {source === 'mic' ? dict.home.micRecording : dict.home.loopbackRecording}
           </span>
         </div>
       ) : null}
@@ -348,16 +368,33 @@ export function LoopbackRecorder({
         </p>
       ) : null}
 
-      <div className="upload-actions loopback-actions">
-        {phase === 'idle' || phase === 'error' || phase === 'requesting' ? (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => void start()}
-            disabled={!configured || !supported || phase === 'requesting'}
-          >
-            <Icon name="microphone" size={18} />
-            {phase === 'requesting' ? dict.home.loopbackRequesting : dict.home.loopbackStart}
+      <div className="upload-actions recorder-actions">
+        {phase === 'idle' || phase === 'error' ? (
+          <>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void start('mic')}
+              disabled={!configured || !supports.mic}
+            >
+              <Icon name="microphone" size={18} />
+              {dict.home.micStart}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void start('system')}
+              disabled={!configured || !supports.system}
+            >
+              <Icon name="system" size={18} />
+              {dict.home.systemStart}
+            </button>
+          </>
+        ) : null}
+
+        {phase === 'requesting' ? (
+          <button type="button" className="btn btn-busy" disabled>
+            {dict.home.recorderRequesting}
           </button>
         ) : null}
 
@@ -369,7 +406,7 @@ export function LoopbackRecorder({
             </button>
             <button type="button" className="btn btn-primary" onClick={() => void stopAndComplete()}>
               <Icon name="stop" size={18} />
-              {dict.home.loopbackStop}
+              {dict.home.recorderStop}
             </button>
           </>
         ) : null}
@@ -382,20 +419,20 @@ export function LoopbackRecorder({
             </button>
             <button type="button" className="btn btn-primary" onClick={() => void stopAndComplete()}>
               <Icon name="stop" size={18} />
-              {dict.home.loopbackStop}
+              {dict.home.recorderStop}
             </button>
           </>
         ) : null}
 
         {phase === 'finishing' ? (
           <button type="button" className="btn btn-busy" disabled>
-            {dict.home.loopbackFinishing}
+            {dict.home.recorderFinishing}
           </button>
         ) : null}
 
-        {phase !== 'idle' && phase !== 'finishing' && phase !== 'error' ? (
-          <button type="button" className="btn loopback-discard" onClick={() => void discard()}>
-            {dict.home.loopbackDiscard}
+        {phase !== 'idle' && phase !== 'finishing' && phase !== 'error' && phase !== 'requesting' ? (
+          <button type="button" className="btn recorder-discard" onClick={() => void discard()}>
+            {dict.home.recorderDiscard}
           </button>
         ) : null}
       </div>

@@ -67,22 +67,27 @@ interface Dict {
     resumableFound: string;
     resumeUpload: string;
     discardUpload: string;
-    loopbackCta: string;
-    loopbackHint: string;
-    loopbackStart: string;
-    loopbackRequesting: string;
+    recorderCta: string;
+    recorderHint: string;
+    recorderRequesting: string;
+    recorderPaused: string;
+    recorderFinishing: string;
+    recorderStop: string;
+    recorderDiscard: string;
+    recorderDiscardConfirm: string;
+    recorderUnsupported: string;
+    recorderFailed: string;
+    recorderUploaded: string;
+    recorderAutoOptions: string;
+    micStart: string;
+    micRecording: string;
+    micDenied: string;
+    micNoDevice: string;
+    micFilePrefix: string;
+    systemStart: string;
     loopbackRecording: string;
-    loopbackPaused: string;
-    loopbackFinishing: string;
-    loopbackStop: string;
-    loopbackDiscard: string;
-    loopbackDiscardConfirm: string;
-    loopbackUnsupported: string;
     loopbackNoAudio: string;
     loopbackDenied: string;
-    loopbackFailed: string;
-    loopbackUploaded: string;
-    loopbackAutoOptions: string;
     loopbackFilePrefix: string;
   };
   sessions: {
@@ -434,22 +439,27 @@ const zh: Dict = {
     resumableFound: '检测到未完成的上传，可以继续。',
     resumeUpload: '继续上传',
     discardUpload: '放弃',
-    loopbackCta: '内录系统声音',
-    loopbackHint: '捕获系统正在播放的声音：选择“标签页”或“整个屏幕”，并勾选“同时共享音频”。无需上传文件。',
-    loopbackStart: '开始内录',
-    loopbackRequesting: '正在等待屏幕共享授权…',
+    recorderCta: '录音',
+    recorderHint: '录下麦克风或系统正在播放的声音，边录边传，停止后自动转写成语音会话。',
+    recorderRequesting: '正在等待授权…',
+    recorderPaused: '已暂停',
+    recorderFinishing: '正在上传剩余音频…',
+    recorderStop: '停止并转写',
+    recorderDiscard: '丢弃',
+    recorderDiscardConfirm: '确定丢弃这段录音吗？已录制的内容将被删除。',
+    recorderUnsupported: '当前环境不支持网页录音：需要 HTTPS 与支持 MediaRecorder 的现代浏览器。',
+    recorderFailed: '录音中断，本次录音未能完成。',
+    recorderUploaded: '已上传',
+    recorderAutoOptions: '处理选项：自动说话人分离、自动生成摘要；可在会话详情中调整。',
+    micStart: '录麦克风',
+    micRecording: '正在录麦克风',
+    micDenied: '麦克风权限被拒绝：请在浏览器地址栏允许麦克风后重试。',
+    micNoDevice: '未检测到可用的麦克风设备。',
+    micFilePrefix: '语音录音',
+    systemStart: '录系统声音',
     loopbackRecording: '正在内录系统声音',
-    loopbackPaused: '已暂停',
-    loopbackFinishing: '正在上传剩余音频…',
-    loopbackStop: '停止并转写',
-    loopbackDiscard: '丢弃',
-    loopbackDiscardConfirm: '确定丢弃这段内录吗？已录制的内容将被删除。',
-    loopbackUnsupported: '当前环境不支持内录：需要 HTTPS 与较新的 Chromium 浏览器（Windows、macOS 14.2+ 的 Chrome 141+、Wayland + PipeWire 的 Linux 可录系统声音；旧系统仅标签页声音）。',
     loopbackNoAudio: '未捕获到音频：请在共享对话框勾选“同时共享音频”后重试。',
     loopbackDenied: '屏幕共享已取消。',
-    loopbackFailed: '内录中断，本次录音未能完成。',
-    loopbackUploaded: '已上传',
-    loopbackAutoOptions: '处理选项：自动说话人分离、自动生成摘要；可在会话详情中调整。',
     loopbackFilePrefix: '系统内录',
   },
   sessions: {
@@ -817,22 +827,27 @@ const en: Dict = {
     resumableFound: 'An unfinished upload can be resumed.',
     resumeUpload: 'Resume upload',
     discardUpload: 'Discard',
-    loopbackCta: 'Record system audio',
-    loopbackHint: 'Capture what your system is playing: pick a tab or the entire screen and tick "Also share audio". No file upload needed.',
-    loopbackStart: 'Start recording',
-    loopbackRequesting: 'Waiting for the screen-share prompt…',
+    recorderCta: 'Record audio',
+    recorderHint: 'Record your microphone or what your system is playing; chunks stream while recording and transcription starts on stop.',
+    recorderRequesting: 'Waiting for permission…',
+    recorderPaused: 'Paused',
+    recorderFinishing: 'Uploading the remaining audio…',
+    recorderStop: 'Stop and transcribe',
+    recorderDiscard: 'Discard',
+    recorderDiscardConfirm: 'Discard this recording? Everything captured so far will be deleted.',
+    recorderUnsupported: 'In-browser recording is unavailable here: it needs a secure context and a modern browser with MediaRecorder support.',
+    recorderFailed: 'The recording failed and could not be completed.',
+    recorderUploaded: 'Uploaded',
+    recorderAutoOptions: 'Processing: automatic speaker separation and an auto-generated note; adjust later on the session page.',
+    micStart: 'Record microphone',
+    micRecording: 'Recording microphone',
+    micDenied: 'Microphone access was denied: allow the microphone for this site and try again.',
+    micNoDevice: 'No usable microphone was found.',
+    micFilePrefix: 'Voice recording',
+    systemStart: 'Record system audio',
     loopbackRecording: 'Recording system audio',
-    loopbackPaused: 'Paused',
-    loopbackFinishing: 'Uploading the remaining audio…',
-    loopbackStop: 'Stop and transcribe',
-    loopbackDiscard: 'Discard',
-    loopbackDiscardConfirm: 'Discard this recording? Everything captured so far will be deleted.',
-    loopbackUnsupported: 'Loopback capture is unavailable here: it needs a secure context and a recent Chromium build (system audio works on Windows, on macOS 14.2+ with Chrome 141+, and on Linux with Wayland + PipeWire; older systems capture tab audio only).',
     loopbackNoAudio: 'No audio was shared: tick "Also share audio" in the picker and try again.',
     loopbackDenied: 'Screen sharing was cancelled.',
-    loopbackFailed: 'The recording failed and could not be completed.',
-    loopbackUploaded: 'Uploaded',
-    loopbackAutoOptions: 'Processing: automatic speaker separation and an auto-generated note; adjust later on the session page.',
     loopbackFilePrefix: 'System loopback',
   },
   sessions: {

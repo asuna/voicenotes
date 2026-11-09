@@ -3,7 +3,7 @@
 import { apiFetch } from '@/lib/api-client';
 
 /**
- * Ordered live uploader for loopback recordings.
+ * Ordered live uploader for live recordings.
  *
  * MediaRecorder hands us Blob chunks on a timer; they must reach the storage
  * key strictly in production order, so every chunk is appended to a promise
@@ -33,7 +33,7 @@ export class LoopbackUploadClosedError extends Error {
   }
 }
 
-export class LoopbackUploader {
+export class LiveUploader {
   private sessionId: string | null = null;
   private offset = 0;
   private tail: Promise<void> = Promise.resolve();

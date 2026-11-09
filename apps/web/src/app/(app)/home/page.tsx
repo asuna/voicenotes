@@ -1,6 +1,6 @@
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary } from '@/lib/prefs';
-import { LoopbackRecorder } from '@/components/LoopbackRecorder';
+import { Recorder } from '@/components/Recorder';
 import { UploadForm } from '@/components/UploadForm';
 import { Icon } from '@/components/Icon';
 
@@ -44,8 +44,8 @@ export default async function HomePage() {
           <section className="hero-card upload-card">
             <UploadForm dict={dict} effectiveTranscription={effective.transcription} />
           </section>
-          <section className="hero-card loopback-card">
-            <LoopbackRecorder dict={dict} effectiveTranscription={effective.transcription} />
+          <section className="hero-card recorder-card">
+            <Recorder dict={dict} effectiveTranscription={effective.transcription} />
           </section>
         </div>
         <section className="recent-panel" aria-labelledby="recent-title">

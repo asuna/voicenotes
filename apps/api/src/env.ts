@@ -22,6 +22,8 @@ export const envSchema = z.object({
   VN_MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).default(2 * 1024 * 1024 * 1024),
   VN_MAX_MEDIA_DURATION_MS: z.coerce.number().int().min(1000).default(6 * 60 * 60 * 1000),
   VN_UPLOAD_CHUNK_BYTES: z.coerce.number().int().min(1024).default(8 * 1024 * 1024),
+  /** Login attempts per IP per 5-minute window (RATE_LIMITS.login default). */
+  VN_LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(20),
 });
 
 export type Env = z.infer<typeof envSchema>;
