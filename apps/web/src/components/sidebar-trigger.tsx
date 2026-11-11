@@ -9,7 +9,7 @@ export function SidebarTrigger({ label, className = '' }: { label: string; class
   return (
     <button
       type="button"
-      className={`ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon md:hidden ${className}`}
+      className={`ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon ds-mobile-only ${className}`}
       aria-label={label}
       aria-expanded={mobileOpen}
       onClick={() => setMobileOpen(!mobileOpen)}

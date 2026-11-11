@@ -163,7 +163,7 @@ export function AppSidebar({
             <LogoutButton dict={dict} />
             <button
               type="button"
-              className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon max-md:hidden"
+              className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon ds-desktop-only"
               onClick={toggle}
               aria-label={collapsed ? dict.shell.expand : dict.shell.collapse}
               aria-expanded={!collapsed}
