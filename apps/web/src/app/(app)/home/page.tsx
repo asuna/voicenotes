@@ -173,7 +173,7 @@ export default async function HomePage() {
                 </p>
               </div>
             ) : (
-              <div className="ds-card overflow-hidden" data-testid="recent-sessions">
+              <div className="ds-card overflow-x-auto" data-testid="recent-sessions">
                 <table className="ds-table">
                   <thead>
                     <tr>
@@ -183,7 +183,7 @@ export default async function HomePage() {
                       </th>
                       <th style={{ width: 118 }}>{dict.sessions.status}</th>
                       <th style={{ width: 80 }}>{dict.sessions.duration}</th>
-                      <th className="hidden xl:table-cell" style={{ width: 120 }}>
+                      <th className="hidden lg:table-cell" style={{ width: 120 }}>
                         {dict.sessions.createdAt}
                       </th>
                       <th style={{ width: 56 }}>
@@ -231,7 +231,7 @@ export default async function HomePage() {
                           <StatusBadge status={session.status} dict={dict} />
                         </td>
                         <td className="mono">{formatClock(session.durationMs)}</td>
-                        <td className="hidden xl:table-cell text-fg-muted" style={{ fontSize: '0.8rem' }}>
+                        <td className="hidden lg:table-cell text-fg-muted" style={{ fontSize: '0.8rem' }}>
                           {dateFmt.format(Date.parse(session.createdAt))}
                         </td>
                         <td>

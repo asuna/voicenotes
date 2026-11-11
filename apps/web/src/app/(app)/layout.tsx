@@ -3,6 +3,7 @@ import { apiFetch } from '@/lib/api-server';
 import { getDictionary, getLocale, getThemePreference } from '@/lib/prefs';
 import type { ThemePreference } from '@/lib/i18n';
 import { AppSidebar } from '@/components/app-sidebar';
+import { SidebarProvider } from '@/components/sidebar-context';
 import { ShellHeader } from '@/components/shell-header';
 import { MainPane } from '@/components/main-pane';
 
@@ -12,9 +13,9 @@ interface SessionPayload {
 }
 
 /**
- * Authenticated workspace shell: collapsible sidebar + route-aware main pane.
- * Server-validated on every navigation; there is no workspace switcher in
- * phase 2 — the personal workspace is the only one.
+ * Authenticated workspace shell: collapsible sidebar (overlay drawer below
+ * md) + route-aware main pane. Server-validated on every navigation; there
+ * is no workspace switcher in phase 2 — the personal workspace is the only one.
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const dict = await getDictionary();
@@ -26,20 +27,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [theme, locale] = await Promise.all([getThemePreference(), getLocale()]);
 
   return (
-    <div className="flex flex-col md:flex-row h-dvh overflow-hidden">
-      <AppSidebar
-        dict={dict}
-        user={{
-          displayName: session.user.displayName,
-          email: session.user.email,
-          isSystemAdmin: session.user.isSystemAdmin,
-        }}
-        workspaceName={session.workspace.name}
-      />
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col md:h-dvh">
-        <ShellHeader dict={dict} locale={locale} theme={theme as ThemePreference} />
-        <MainPane>{children}</MainPane>
+    <SidebarProvider>
+      <div className="flex flex-col md:flex-row h-dvh overflow-hidden">
+        <AppSidebar
+          dict={dict}
+          user={{
+            displayName: session.user.displayName,
+            email: session.user.email,
+            isSystemAdmin: session.user.isSystemAdmin,
+          }}
+          workspaceName={session.workspace.name}
+        />
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col md:h-dvh">
+          <ShellHeader dict={dict} locale={locale} theme={theme as ThemePreference} />
+          <MainPane>{children}</MainPane>
+        </div>
       </div>
-    </div>
+    </SidebarProvider>
   );
 }

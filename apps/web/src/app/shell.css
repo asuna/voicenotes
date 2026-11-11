@@ -111,14 +111,16 @@
   .ds-chip-active { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 
   /* Sidebar */
-  /* Sidebar: full-width top bar below md, animated rail above (width comes
-     from the --sb-w variable so the JS toggle only affects desktop). */
-  .ds-sb { width: 100%; }
+  /* Sidebar: below md it is an overlay drawer (transform/visibility), above
+     md a static rail whose width animates via --sb-w. Label hiding only
+     applies to the desktop rail so the drawer keeps labels even when the
+     collapse preference is on. */
+  .ds-sb { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.3s, width 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
   @media (min-width: 768px) {
-    .ds-sb { width: var(--sb-w, 232px); transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+    .ds-sb { width: var(--sb-w, 232px); }
+    .ds-sb.ds-collapsed .ds-sb-label { opacity: 0; pointer-events: none; }
   }
   .ds-sb .ds-sb-label { transition: opacity 0.18s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ds-sb.ds-collapsed .ds-sb-label { opacity: 0; pointer-events: none; }
   .ds-sb-link {
     display: flex; align-items: center; gap: 0.65rem; padding: 0.5rem 0.7rem;
     border-radius: var(--radius); color: var(--text-muted); cursor: pointer;
@@ -233,3 +235,14 @@
   .ds-tab::after, .ds-table tbody tr, .ds-progress > i,
   .ds-page-enter, .ds-list-card { animation: none !important; transition: none !important; }
 }
+
+@media (max-width: 480px) {
+  /* Legacy header switches shrink so notifications / language / theme fit
+     next to the hamburger on tiny viewports. Unlayered: must out-specify
+     globals.css's own .segmented rules. */
+  .segmented.theme-switch button,
+  .segmented.language-switch button { padding-inline: 0.3rem; }
+  .segmented.theme-switch,
+  .segmented.language-switch { gap: 0; padding: 2px; }
+}
+

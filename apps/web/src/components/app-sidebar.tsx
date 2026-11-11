@@ -6,16 +6,18 @@ import { useEffect, useState } from 'react';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
 import { LogoutButton } from '@/components/ShellControls';
+import { useSidebar } from '@/components/sidebar-context';
 
 const STORAGE_KEY = 'vn-sidebar-collapsed';
 const WIDE = 232;
 const NARROW = 64;
 
 /**
- * Workspace sidebar. Below the md breakpoint it is a CSS-only horizontal top
- * bar (works without JavaScript); above md it is a vertical rail that
- * collapses to an icon strip (width animates via the --sb-w variable and the
- * preference persists in localStorage).
+ * Workspace sidebar.
+ * - ≥md: static vertical rail; collapses 232px ↔ 64px (width animates via the
+ *   --sb-w variable; the preference persists in localStorage).
+ * - <md: overlay drawer that slides in from the left on top of the page,
+ *   opened via SidebarTrigger, closed by backdrop tap, Escape, or navigation.
  */
 export function AppSidebar({
   dict,
@@ -27,6 +29,7 @@ export function AppSidebar({
   workspaceName: string;
 }) {
   const pathname = usePathname();
+  const { mobileOpen, setMobileOpen } = useSidebar();
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -36,6 +39,15 @@ export function AppSidebar({
       /* storage unavailable (private mode) — stay expanded */
     }
   }, []);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen, setMobileOpen]);
 
   function toggle() {
     setCollapsed((prev) => {
@@ -55,100 +67,114 @@ export function AppSidebar({
   ];
 
   return (
-    <aside
-      className={`ds-sb ${collapsed ? 'ds-collapsed' : ''} flex-none flex flex-row flex-wrap items-center gap-1 border-b border-border bg-surface px-3 py-2 md:h-dvh md:flex-col md:items-stretch md:gap-1 md:border-b-0 md:border-r md:px-2.5 md:py-3 overflow-hidden`}
-      data-testid="app-sidebar"
-      style={{ ['--sb-w' as string]: `${collapsed ? NARROW : WIDE}px` }}
-    >
-      <Link
-        href="/home"
-        className="flex items-center gap-2.5 px-1.5 md:pb-2 no-underline text-fg md:px-1.5"
-      >
-        <span
-          aria-hidden="true"
-          className="flex-none flex items-center justify-center rounded-lg font-bold text-xs bg-accent text-accent-fg"
-          style={{ width: 32, height: 32 }}
-        >
-          VN
-        </span>
-        <span className="ds-sb-label font-semibold max-[480px]:hidden">{dict.appName}</span>
-      </Link>
-
-      <div
-        className="ds-sb-label ds-card ds-lift hidden md:flex items-center gap-2.5 px-2.5 py-2 mb-2 mx-0.5"
-        title={workspaceName}
-      >
-        <span
-          aria-hidden="true"
-          className="flex-none flex items-center justify-center rounded-md text-xs font-bold bg-surface-muted"
-          style={{ width: 26, height: 26 }}
-        >
-          {workspaceName.slice(0, 1).toUpperCase()}
-        </span>
-        <div className="min-w-0">
-          <div className="text-[10px] leading-none text-fg-muted">{dict.identity.personalWorkspace}</div>
-          <div className="text-xs font-semibold truncate">{workspaceName}</div>
-        </div>
-      </div>
-
-      <nav
-        aria-label={dict.appName}
-        className="flex flex-row items-center gap-1 md:flex-col md:items-stretch md:gap-1 md:w-full"
-      >
-        {nav.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={item.active ? 'page' : undefined}
-            className="ds-sb-link"
-            title={item.label}
-          >
-            <Icon name={item.icon} size={17} />
-            <span className="ds-sb-label text-xs md:text-[0.87rem] max-[480px]:hidden">{item.label}</span>
-          </Link>
-        ))}
-      </nav>
-
-      <div className="flex flex-row items-center gap-1 ml-auto md:ml-0 md:mt-auto md:flex-col md:items-stretch md:gap-1 md:w-full md:pt-1">
-        {user.isSystemAdmin ? (
-          <Link href="/ops" className="ds-sb-link" title={dict.settings.admin}>
-            <Icon name="admin" size={17} />
-            <span className="ds-sb-label text-xs md:text-[0.87rem]">{dict.settings.admin}</span>
-          </Link>
-        ) : null}
+    <>
+      {mobileOpen ? (
         <div
-          className="ds-sb-label flex items-center gap-2.5 md:px-2 pt-2 pb-1 flex-1 md:flex-none"
-          title={`${user.displayName} · ${user.email}`}
+          className="fixed inset-0 z-40 bg-black/40 md:hidden"
+          onClick={() => setMobileOpen(false)}
+          aria-hidden="true"
+          data-testid="sidebar-backdrop"
+        />
+      ) : null}
+      <aside
+        className={`ds-sb flex flex-col overflow-hidden border-border bg-surface px-3 py-3 md:static md:z-auto md:h-dvh md:w-[var(--sb-w)] md:translate-x-0 md:visible md:border-r md:px-2.5 ${
+          mobileOpen
+            ? 'max-md:translate-x-0 max-md:visible max-md:shadow-2xl'
+            : 'max-md:invisible max-md:-translate-x-full'
+        } max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:w-[min(78vw,290px)] max-md:border-r max-md:transition-all max-md:duration-300`}
+        data-testid="app-sidebar"
+        aria-label={dict.appName}
+        style={{ ['--sb-w' as string]: `${collapsed ? NARROW : WIDE}px` }}
+      >
+        <Link href="/home" className="flex items-center gap-2.5 px-1.5 pb-2 no-underline text-fg">
+          <span
+            aria-hidden="true"
+            className="flex-none flex items-center justify-center rounded-lg font-bold text-xs bg-accent text-accent-fg"
+            style={{ width: 32, height: 32 }}
+          >
+            VN
+          </span>
+          <span className="ds-sb-label font-semibold">{dict.appName}</span>
+        </Link>
+
+        <div
+          className={`ds-sb-label ds-card ds-lift mb-2 mx-0.5 hidden items-center gap-2.5 px-2.5 py-2 md:flex ${
+            collapsed ? 'md:hidden' : ''
+          }`}
+          title={workspaceName}
         >
           <span
             aria-hidden="true"
-            className="flex-none flex items-center justify-center rounded-full text-xs font-bold bg-accent-soft text-accent"
-            style={{ width: 30, height: 30 }}
+            className="flex-none flex items-center justify-center rounded-md text-xs font-bold bg-surface-muted"
+            style={{ width: 26, height: 26 }}
           >
-            {user.displayName.slice(0, 1).toUpperCase()}
+            {workspaceName.slice(0, 1).toUpperCase()}
           </span>
-          <div className="min-w-0 hidden md:block">
-            <div className="text-xs font-semibold truncate" data-testid="current-user">
-              {user.displayName}
-            </div>
-            <div className="text-[10px] truncate text-fg-muted">{user.email}</div>
+          <div className="min-w-0">
+            <div className="text-[10px] leading-none text-fg-muted">{dict.identity.personalWorkspace}</div>
+            <div className="text-xs font-semibold truncate">{workspaceName}</div>
           </div>
         </div>
-        <div className="flex items-center gap-1 md:w-full md:justify-between">
-          <LogoutButton dict={dict} />
-          <button
-            type="button"
-            className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon max-md:hidden"
-            onClick={toggle}
-            aria-label={collapsed ? dict.shell.expand : dict.shell.collapse}
-            aria-expanded={!collapsed}
-            title={collapsed ? dict.shell.expand : dict.shell.collapse}
-            data-testid="sidebar-toggle"
-          >
-            <Icon name="panel" size={15} />
-          </button>
+
+        <nav aria-label={dict.appName} className="flex flex-col gap-1">
+          {nav.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={item.active ? 'page' : undefined}
+              className="ds-sb-link"
+              title={item.label}
+              onClick={() => setMobileOpen(false)}
+            >
+              <Icon name={item.icon} size={17} />
+              <span className="ds-sb-label">{item.label}</span>
+            </Link>
+          ))}
+        </nav>
+
+        <div className="mt-auto flex flex-col gap-1">
+          {user.isSystemAdmin ? (
+            <Link
+              href="/ops"
+              className="ds-sb-link"
+              title={dict.settings.admin}
+              onClick={() => setMobileOpen(false)}
+            >
+              <Icon name="admin" size={17} />
+              <span className="ds-sb-label">{dict.settings.admin}</span>
+            </Link>
+          ) : null}
+          <div className="ds-sb-label flex items-center gap-2.5 px-2 pt-2 pb-1" title={`${user.displayName} · ${user.email}`}>
+            <span
+              aria-hidden="true"
+              className="flex-none flex items-center justify-center rounded-full text-xs font-bold bg-accent-soft text-accent"
+              style={{ width: 30, height: 30 }}
+            >
+              {user.displayName.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold truncate" data-testid="current-user">
+                {user.displayName}
+              </div>
+              <div className="text-[10px] truncate text-fg-muted">{user.email}</div>
+            </div>
+          </div>
+          <div className="flex items-center justify-between pt-1">
+            <LogoutButton dict={dict} />
+            <button
+              type="button"
+              className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon max-md:hidden"
+              onClick={toggle}
+              aria-label={collapsed ? dict.shell.expand : dict.shell.collapse}
+              aria-expanded={!collapsed}
+              title={collapsed ? dict.shell.expand : dict.shell.collapse}
+              data-testid="sidebar-toggle"
+            >
+              <Icon name="panel" size={15} />
+            </button>
+          </div>
         </div>
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }

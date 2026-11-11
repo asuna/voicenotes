@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 import type { Dictionary, ThemePreference } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
+import { SidebarTrigger } from '@/components/sidebar-trigger';
 import { StatusBadge } from '@/components/ui/badge';
 import { NotificationCenter } from '@/components/NotificationCenter';
 import { LanguageSwitch, ThemeSwitch } from '@/components/ShellControls';
@@ -132,6 +133,7 @@ export function SessionsMasterPane({
     >
       <div className="flex-none px-4 pt-4 pb-2">
         <div className="flex items-center mb-3">
+          <SidebarTrigger label={dict.shell.expand} />
           <h2 className="text-base font-bold m-0">{dict.sessions.title}</h2>
           <div className="ml-auto flex gap-2">
             <Link href="/home" className="ds-btn ds-btn-primary ds-btn-sm" title={dict.sessions.upload}>

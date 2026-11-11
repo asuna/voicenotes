@@ -127,7 +127,13 @@ test.describe('initialization, login, and workspace shell', () => {
     await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
     await page.getByRole('button', { name: /登录|Sign in/ }).click();
     await expect(page).toHaveURL(/\/home$/);
+    // Narrow viewports hide the sidebar behind a hamburger; the drawer
+    // opens over the page and Escape closes it.
     const nav = page.getByRole('navigation');
+    await expect(nav.getByRole('link', { name: /首页|Home/ })).toBeHidden();
+    await page.getByTestId('sidebar-menu-button').click();
     await expect(nav.getByRole('link', { name: /首页|Home/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(nav.getByRole('link', { name: /首页|Home/ })).toBeHidden();
   });
 });

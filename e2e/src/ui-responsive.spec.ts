@@ -5,17 +5,22 @@ import { join } from 'node:path';
 // Runs against global-setup's disposable Postgres/Redis, never the deployed instance.
 async function login(page: Page) {
   await page.goto('/login');
-  await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
-  await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
-  await page.getByRole('button', { name: /登录|Sign in/ }).click();
-  await expect(page).toHaveURL(/\/home$/);
+  try {
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com', { timeout: 8000 });
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click({ timeout: 8000 });
+    await expect(page).toHaveURL(/\/home$/);
+  } catch (error) {
+    console.log('LOGIN DEBUG url=', page.url());
+    throw error;
+  }
 }
 
 async function expectNoOverflow(page: Page) {
   const overflow = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const controls = [...document.querySelectorAll('main input, main select, main textarea, main button, main summary, nav a')]
-      .filter((element) => element.getClientRects().length > 0)
+      .filter((element) => element.getClientRects().length > 0 && !element.closest('[data-testid="app-sidebar"]'))
       .filter((element) => {
         const rect = element.getBoundingClientRect();
         return rect.left < -1 || rect.right > width + 1 ||
@@ -69,9 +74,16 @@ test('workspace pages and notifications fit desktop, tablet and narrow mobile in
       await page.goto(route);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('data-theme', view.theme);
+      // Narrow viewports hide the sidebar behind a hamburger drawer.
+      const mobile = view.width < 768;
+      if (mobile) await page.getByTestId('sidebar-menu-button').click();
       await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(3);
       await expectNoOverflow(page);
       await page.screenshot({ path: testInfo.outputPath(`${route.slice(1)}-${view.width}-${view.theme}.png`), fullPage: true });
+      if (mobile) {
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('sidebar-backdrop')).toBeHidden();
+      }
     }
     await page.getByTestId('notifications-button').click();
     const panel = page.getByTestId('notifications-panel');
