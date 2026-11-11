@@ -26,6 +26,7 @@ import { ClockIcon } from '@phosphor-icons/react/dist/ssr/Clock';
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/ssr/CalendarBlank';
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/ssr/SidebarSimple';
 import { SparkleIcon } from '@phosphor-icons/react/dist/ssr/Sparkle';
+import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown';
 const icons = {
   back: ArrowLeftIcon,
   forward: ArrowRightIcon,
@@ -53,12 +54,13 @@ const icons = {
   calendar: CalendarBlankIcon,
   panel: SidebarSimpleIcon,
   sparkles: SparkleIcon,
+  caretDown: CaretDownIcon,
   stop: StopIcon,
   upload: UploadSimpleIcon,
 } as const;
 
 /** Decorative icons only: the enclosing control owns its accessible label. */
-export function Icon({ name, size = 20 }: { name: keyof typeof icons; size?: number }) {
+export function Icon({ name, size = 20, className }: { name: keyof typeof icons; size?: number; className?: string }) {
   const Glyph = icons[name];
-  return <Glyph size={size} weight="regular" className="icon" aria-hidden="true" focusable="false" />;
+  return <Glyph size={size} weight="regular" className={className ? `icon ${className}` : 'icon'} aria-hidden="true" focusable="false" />;
 }

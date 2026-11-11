@@ -42,7 +42,8 @@ test.describe('initialization, login, and workspace shell', () => {
     await page.getByRole('button', { name: /登录|Sign in/ }).click();
     await expect(page).toHaveURL(/\/home$/);
 
-    await page.getByRole('button', { name: /退出登录|Sign out/ }).click();
+    await page.getByTestId('user-menu-button').click();
+    await page.getByTestId('menu-signout').click();
     await expect(page).toHaveURL(/\/login$/);
 
     await page.goto('/home');

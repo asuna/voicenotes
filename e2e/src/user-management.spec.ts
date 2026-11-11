@@ -29,7 +29,8 @@ test('System Administrator provisions Users and controls public registration', a
   await expect(page.locator('.user-row').filter({ hasText: 'provisioned@example.com' })).toContainText('Provisioned');
   await expect(page.getByRole('status').filter({ hasText: /个人工作空间已创建|Personal Workspace created/ })).toBeVisible();
 
-  await page.getByRole('button', { name: /退出登录|Sign out/ }).click();
+  await page.getByTestId('user-menu-button').click();
+  await page.getByTestId('menu-signout').click();
   await expect(page).toHaveURL(/\/login$/);
   await page.getByRole('link', { name: /注册用户|Register User/ }).click();
   await expect(page).toHaveURL(/\/register$/);

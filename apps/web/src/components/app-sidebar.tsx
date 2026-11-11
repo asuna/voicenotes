@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
-import { LogoutButton } from '@/components/ShellControls';
+import { UserMenu } from '@/components/ui/user-menu';
 import { useSidebar } from '@/components/sidebar-context';
 
 const STORAGE_KEY = 'vn-sidebar-collapsed';
@@ -144,23 +144,10 @@ export function AppSidebar({
               <span className="ds-sb-label">{dict.settings.admin}</span>
             </Link>
           ) : null}
-          <div className="ds-sb-label flex items-center gap-2.5 px-2 pt-2 pb-1" title={`${user.displayName} · ${user.email}`}>
-            <span
-              aria-hidden="true"
-              className="flex-none flex items-center justify-center rounded-full text-xs font-bold bg-accent-soft text-accent"
-              style={{ width: 30, height: 30 }}
-            >
-              {user.displayName.slice(0, 1).toUpperCase()}
-            </span>
-            <div className="min-w-0">
-              <div className="text-xs font-semibold truncate" data-testid="current-user">
-                {user.displayName}
-              </div>
-              <div className="text-[10px] truncate text-fg-muted">{user.email}</div>
-            </div>
+          <div className={`flex items-center px-2 pt-2 pb-1 ${collapsed ? 'md:justify-center md:px-0' : ''}`}>
+            <UserMenu dict={dict} user={user} collapsed={collapsed} />
           </div>
-          <div className="flex items-center justify-between pt-1">
-            <LogoutButton dict={dict} />
+          <div className={`flex items-center ${collapsed ? 'md:flex-col md:items-center md:gap-1' : 'justify-between'}`}>
             <button
               type="button"
               className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon ds-desktop-only"

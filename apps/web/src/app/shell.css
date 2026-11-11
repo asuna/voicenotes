@@ -117,9 +117,12 @@
 .ds-sb { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.3s, width 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
 @media (min-width: 768px) {
   .ds-sb { width: var(--sb-w, 232px); }
-  .ds-sb.ds-collapsed .ds-sb-label { opacity: 0; pointer-events: none; }
+  .ds-sb.ds-collapsed .ds-sb-label { opacity: 0; pointer-events: none; max-width: 0; }
 }
-.ds-sb .ds-sb-label { transition: opacity 0.18s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-sb .ds-sb-label { transition: opacity 0.18s ease, max-width 0.28s cubic-bezier(0.4, 0, 0.2, 1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+@media (min-width: 768px) {
+  .ds-sb.ds-collapsed .ds-sb-link { justify-content: center; gap: 0; padding-inline: 0; }
+}
 .ds-sb-link {
   display: flex; align-items: center; gap: 0.65rem; padding: 0.5rem 0.7rem;
   border-radius: var(--radius); color: var(--text-muted); cursor: pointer;
