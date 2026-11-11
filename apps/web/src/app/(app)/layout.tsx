@@ -4,6 +4,7 @@ import { getDictionary, getLocale, getThemePreference } from '@/lib/prefs';
 import type { ThemePreference } from '@/lib/i18n';
 import { AppSidebar } from '@/components/app-sidebar';
 import { SidebarProvider } from '@/components/sidebar-context';
+import { UpdateNotifier } from '@/components/update-notifier';
 import { ShellHeader } from '@/components/shell-header';
 import { MainPane } from '@/components/main-pane';
 
@@ -38,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           }}
           workspaceName={session.workspace.name}
         />
+        <UpdateNotifier dict={dict} />
         <div className="flex-1 min-w-0 min-h-0 flex flex-col md:h-dvh">
           <ShellHeader dict={dict} locale={locale} theme={theme as ThemePreference} />
           <MainPane>{children}</MainPane>

@@ -25,6 +25,7 @@ import { ShareNetworkIcon } from '@phosphor-icons/react/dist/ssr/ShareNetwork';
 import { ClockIcon } from '@phosphor-icons/react/dist/ssr/Clock';
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/ssr/CalendarBlank';
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/ssr/SidebarSimple';
+import { SparkleIcon } from '@phosphor-icons/react/dist/ssr/Sparkle';
 const icons = {
   back: ArrowLeftIcon,
   forward: ArrowRightIcon,
@@ -51,6 +52,7 @@ const icons = {
   clock: ClockIcon,
   calendar: CalendarBlankIcon,
   panel: SidebarSimpleIcon,
+  sparkles: SparkleIcon,
   stop: StopIcon,
   upload: UploadSimpleIcon,
 } as const;

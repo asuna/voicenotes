@@ -13,3 +13,4 @@ test-results/
 playwright-report/
 .blob/
 .DS_Store
+apps/web/src/build-version.generated.ts

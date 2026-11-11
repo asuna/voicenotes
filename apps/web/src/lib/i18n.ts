@@ -10,6 +10,7 @@ interface Dict {
   nav: { home: string; sessions: string; todos: string; settings: string };
   a11y: { skipToContent: string };
   shell: { collapse: string; expand: string };
+  updates: { available: string; body: string; action: string; dismiss: string };
   theme: { label: string; light: string; dark: string; system: string };
   language: { label: string; zh: string; en: string };
   init: {
@@ -384,6 +385,12 @@ const zh: Dict = {
   tagline: '把录音变成可检索、可修订、可分享的文字成果',
   nav: { home: '首页', sessions: '语音会话', todos: '待办事项', settings: '设置' },
   shell: { collapse: '收起侧边栏', expand: '展开侧边栏' },
+  updates: {
+    available: '发现新版本',
+    body: '界面已更新,刷新后即可使用最新版本。',
+    action: '立即刷新',
+    dismiss: '稍后',
+  },
   a11y: { skipToContent: '跳到主要内容' },
   theme: { label: '主题', light: '浅色', dark: '深色', system: '跟随系统' },
   language: { label: '界面语言', zh: '中文', en: 'English' },
@@ -800,6 +807,12 @@ const en: Dict = {
   tagline: 'Turn spoken recordings into searchable, editable, shareable text',
   nav: { home: 'Home', sessions: 'Voice Sessions', todos: 'Action Items', settings: 'Settings' },
   shell: { collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
+  updates: {
+    available: 'New version available',
+    body: 'The interface has been updated. Refresh to get the latest version.',
+    action: 'Refresh now',
+    dismiss: 'Later',
+  },
   a11y: { skipToContent: 'Skip to main content' },
   theme: { label: 'Theme', light: 'Light', dark: 'Dark', system: 'System' },
   language: { label: 'Interface language', zh: '中文', en: 'English' },
