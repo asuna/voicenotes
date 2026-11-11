@@ -46,6 +46,7 @@ function formatClock(ms: number): string {
  * ?selected= so the reading pane re-renders server-side.
  */
 export function SessionsMasterPane({
+  hideOnMobile = false,
   dict,
   locale,
   theme,
@@ -63,6 +64,7 @@ export function SessionsMasterPane({
   query: string;
   monthDurationLabel: string;
   openTodoCount: number;
+  hideOnMobile?: boolean;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -128,7 +130,7 @@ export function SessionsMasterPane({
 
   return (
     <section
-      className="w-full lg:w-[360px] lg:flex-none h-full flex flex-col border-b lg:border-b-0 border-r border-border bg-surface"
+      className={`w-full lg:w-[360px] lg:flex-none lg:h-full flex flex-col border-b lg:border-b-0 border-r border-border bg-surface ${hideOnMobile ? "max-lg:hidden" : "max-lg:flex-1"}`}
       data-testid="sessions-master"
     >
       <div className="flex-none px-4 pt-4 pb-2">
@@ -205,7 +207,7 @@ export function SessionsMasterPane({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-0.5 max-h-[38vh] lg:max-h-none" data-testid="sessions-list">
+      <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-0.5" data-testid="sessions-list">
         {visible.length === 0 ? (
           <p className="text-xs text-center py-10 m-0 text-fg-muted">{dict.sessions.empty}</p>
         ) : (

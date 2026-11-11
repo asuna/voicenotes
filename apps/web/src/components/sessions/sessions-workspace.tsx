@@ -122,7 +122,11 @@ export async function SessionsWorkspace({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+      {/* Narrow viewports show the panes exclusively: list without a
+          selection, full-screen reading pane with one selected. */}
+      {!detail ? <h1 className="sr-only">{dict.sessions.title}</h1> : null}
       <SessionsMasterPane
+        hideOnMobile={!!detail}
         dict={dict}
         locale={locale}
         theme={await getThemePreference()}
@@ -142,6 +146,7 @@ export async function SessionsWorkspace({
           tab={activeTab}
           buildHref={buildHref}
           dateFmt={dateFmt}
+          backQuery={q}
         />
       ) : (
         <ReadingPaneEmpty dict={dict} />

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { AutoRefresh } from '@/components/AutoRefresh';
 import { TranscriptPlayer } from '@/components/TranscriptPlayer';
 import { SessionTags } from '@/components/SessionTags';
@@ -106,6 +107,7 @@ export function SessionReadingPane({
   tab,
   buildHref,
   dateFmt,
+  backQuery,
 }: {
   dict: Dictionary;
   detail: SessionDetail;
@@ -115,6 +117,7 @@ export function SessionReadingPane({
   tab: ReadingTab;
   buildHref: (tab: ReadingTab) => string;
   dateFmt: Intl.DateTimeFormat;
+  backQuery?: string;
 }) {
   const statusLabel = dict.sessions.statusLabels[detail.session.status] ?? detail.session.status;
   const transcriptionStage = detail.stages.find((stage) => stage.stage === 'transcription');
@@ -154,7 +157,15 @@ export function SessionReadingPane({
         </div>
       ) : null}
 
-      <header className="flex-none flex items-center gap-3 flex-wrap px-6 py-3.5 border-b border-border bg-surface">
+      <header className="flex-none flex items-center gap-2 flex-wrap px-4 sm:px-6 py-3.5 border-b border-border bg-surface">
+        <Link
+          href={`/sessions${backQuery ? `?q=${encodeURIComponent(backQuery)}` : ''}`}
+          className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon lg:hidden"
+          aria-label={dict.sessions.title}
+          title={dict.sessions.title}
+        >
+          <Icon name="back" size={15} />
+        </Link>
         <div className="min-w-0 flex items-center gap-2 flex-wrap">
           <SessionTitleEditor
             dict={dict}
@@ -392,8 +403,7 @@ export function SessionReadingPane({
 /** Empty state when no session is selected. */
 export function ReadingPaneEmpty({ dict }: { dict: Dictionary }) {
   return (
-    <section className="flex-1 min-w-0 w-full lg:h-full flex flex-col items-center justify-center" data-testid="session-reading-empty">
-      <h1 className="sr-only">{dict.sessions.title}</h1>
+    <section className="flex-1 min-w-0 w-full max-lg:hidden lg:h-full flex flex-col items-center justify-center" data-testid="session-reading-empty">
       <span aria-hidden="true" className="mb-3 text-fg-muted">
         <Icon name="recording" size={40} />
       </span>
