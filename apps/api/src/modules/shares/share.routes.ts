@@ -91,6 +91,41 @@ function formatExportTime(milliseconds: number, srt = false): string {
 export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
   const { db } = deps;
 
+  // Owner: list active shares across the workspace (home rail + stats).
+  app.get('/api/shares', { preHandler: app.requireAuth }, async (request) => {
+    const workspaceId = request.workspaceContext!.workspaceId;
+    const rows = await db
+      .select({
+        id: shares.id,
+        voiceSessionId: shares.voiceSessionId,
+        sessionTitle: voiceSessions.title,
+        hasPassword: sql<boolean>`${shares.passwordHash} is not null`,
+        expiresAt: shares.expiresAt,
+        revokedAt: shares.revokedAt,
+        accessCount: shares.accessCount,
+        createdAt: shares.createdAt,
+      })
+      .from(shares)
+      .innerJoin(voiceSessions, eq(voiceSessions.id, shares.voiceSessionId))
+      .where(eq(voiceSessions.workspaceId, workspaceId))
+      .orderBy(desc(shares.createdAt))
+      .limit(50);
+    return {
+      shares: rows
+        .map((row) => ({
+          id: row.id,
+          voiceSessionId: row.voiceSessionId,
+          sessionTitle: row.sessionTitle,
+          hasPassword: row.hasPassword,
+          expired: row.expiresAt !== null && row.expiresAt <= new Date(),
+          expiresAt: row.expiresAt?.toISOString() ?? null,
+          revoked: row.revokedAt !== null,
+          accessCount: row.accessCount,
+          createdAt: row.createdAt.toISOString(),
+        }))
+        .filter((share) => !share.revoked && !share.expired),
+    };
+  });
   // Owner: list shares of a session.
   app.get(
     '/api/sessions/:id/shares',

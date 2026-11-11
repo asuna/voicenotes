@@ -64,11 +64,12 @@ test.describe('playback and transcript sync', () => {
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
 
     // Completed transcription should leave useful provider details in Processing settings.
+    // Processing settings and note regeneration live in the 摘要 tab rail.
+    await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
     await expect(page.getByTestId('stage-controls')).toContainText('whisper-1');
-
-    // Rename a speaker and verify the updated display name appears in every segment.
-    // Regeneration is available from the session note panel once a transcript exists.
     await expect(page.getByTestId('note-regenerate')).toBeVisible();
+    // Speaker renaming lives in the transcript pane.
+    await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
 
     const renameSpeaker = page.getByRole('button', { name: /重命名说话人|Rename speaker/ }).first();
     await expect(renameSpeaker).toBeVisible();
@@ -127,19 +128,22 @@ test.describe('playback and transcript sync', () => {
 
 
     await expect.poll(async () => {
-      const response = await page.request.get(`/api/sessions/${new URL(page.url()).pathname.split('/').at(-1)}`);
+      const sessionId = new URL(page.url()).searchParams.get('selected') ?? new URL(page.url()).pathname.split('/').at(-1)!;
+      const response = await page.request.get(`/api/sessions/${sessionId}`);
       const detail = (await response.json()) as { stages: Array<{ stage: string; status: string }> };
       const status = detail.stages.find((stage) => stage.stage === 'summary')?.status;
       return status === 'pending' || status === 'running' ? 'active' : 'idle';
     }, { timeout: 30_000 }).toBe('idle');
     // A completed session can be retranscribed with new per-session settings.
+    // Processing settings live in the 摘要 tab rail.
+    await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
     const retranscribeOptions = page.getByTestId('retranscribe-options');
     await retranscribeOptions.locator('summary').click();
     await retranscribeOptions.getByLabel(/转录语言|Transcript language/).selectOption('zh');
     await retranscribeOptions.getByLabel(/说话人分离|Speaker separation/).selectOption('off');
     await retranscribeOptions.getByLabel(/预计说话人数|Expected speakers/).fill('3');
     await retranscribeOptions.getByTestId('retranscribe-button').click();
-    const sessionId = new URL(page.url()).pathname.split('/').at(-1)!;
+    const sessionId = new URL(page.url()).searchParams.get('selected') ?? new URL(page.url()).pathname.split('/').at(-1)!;
     await expect.poll(async () => {
       const response = await page.request.get(`/api/sessions/${sessionId}`);
       const detail = (await response.json()) as {

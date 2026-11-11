@@ -1,6 +1,12 @@
 /* Voice Notes: a quiet, teal-accented workspace. Native controls retain their behavior.
    Radius scale: controls 9px, panels 16px, status pills fully rounded.
-   Layers: sidebar/header 10, notifications 20, keyboard skip link 30. */
+   Layers: sidebar/header 10, notifications 20, keyboard skip link 30.
+
+   Tailwind v4 utilities are layered in WITHOUT preflight: legacy hand-written
+   pages keep their exact look, redesigned pages use ds-* classes + utilities. */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import './shell.css';
 :root {
   color-scheme: light;
   --bg: #f5f7f7;

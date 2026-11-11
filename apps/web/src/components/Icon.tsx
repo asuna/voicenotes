@@ -20,6 +20,11 @@ import { SignOutIcon } from '@phosphor-icons/react/dist/ssr/SignOut';
 import { StopIcon } from '@phosphor-icons/react/dist/ssr/Stop';
 import { SunIcon } from '@phosphor-icons/react/dist/ssr/Sun';
 import { UploadSimpleIcon } from '@phosphor-icons/react/dist/ssr/UploadSimple';
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass';
+import { ShareNetworkIcon } from '@phosphor-icons/react/dist/ssr/ShareNetwork';
+import { ClockIcon } from '@phosphor-icons/react/dist/ssr/Clock';
+import { CalendarBlankIcon } from '@phosphor-icons/react/dist/ssr/CalendarBlank';
+import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/ssr/SidebarSimple';
 const icons = {
   back: ArrowLeftIcon,
   forward: ArrowRightIcon,
@@ -41,6 +46,11 @@ const icons = {
   admin: ShieldCheckIcon,
   logout: SignOutIcon,
   light: SunIcon,
+  search: MagnifyingGlassIcon,
+  share: ShareNetworkIcon,
+  clock: ClockIcon,
+  calendar: CalendarBlankIcon,
+  panel: SidebarSimpleIcon,
   stop: StopIcon,
   upload: UploadSimpleIcon,
 } as const;

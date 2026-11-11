@@ -87,10 +87,11 @@ test.describe('upload and first recording', () => {
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
     const sessionUrl = page.url();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('meeting-recording');
+    // Recording metadata (filename, durations) lives in the 摘要 tab rail.
+    await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
     await expect(page.getByText('meeting-recording.wav')).toBeVisible();
-
-    // The transcription pipeline completes and the transcript appears with
-    // provider, model, detected language, and speaker-attributed segments.
+    // The transcription pipeline completes; the transcript tab shows the segments.
+    await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('.transcript-provider')).toContainText('openai / whisper-1');
     await expect(page.getByText(/检测语言|Detected language/)).toContainText('en');
@@ -99,19 +100,21 @@ test.describe('upload and first recording', () => {
 
     // Auto-note produced a note with provenance; editing saves explicitly.
     await page.goto(sessionUrl);
+    // Tabs replace the former stacked disclosures: note pane lives on 摘要.
+    await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
     await expect(page.getByTestId('note')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('note-markdown')).toContainText('Overview');
     await expect(page.getByTestId('transcription-duration')).toBeVisible();
     await expect(page.getByTestId('note-duration')).toBeVisible();
     await expect(page.getByTestId('note-title-input')).toHaveCount(0);
+    // The transcript tab keeps its own scroll container.
+    await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
     await expect(page.getByTestId('transcript')).toHaveCSS('overflow-y', 'auto');
-    await page.getByTestId('note-disclosure').locator('summary').click();
+    // Panes are exclusive now: switching tabs hides the other content.
+    await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
+    await expect(page.getByTestId('note-markdown')).toBeVisible();
+    await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
     await expect(page.getByTestId('note-markdown')).toBeHidden();
-    await page.getByTestId('note-disclosure').locator('summary').click();
-    await page.getByTestId('transcript-disclosure').locator('summary').click();
-    await expect(page.getByTestId('transcript')).toBeHidden();
-    await page.getByTestId('transcript-disclosure').locator('summary').click();
-
     await page.getByTestId('session-title-edit').click();
     await expect(page.getByTestId('session-title-input')).toHaveValue('meeting-recording');
     await page.getByTestId('session-title-input').fill('Weekly Team Sync');
@@ -119,6 +122,8 @@ test.describe('upload and first recording', () => {
     await expect(page.getByTestId('session-title')).toHaveText('Weekly Team Sync');
     await page.reload();
     await expect(page.getByTestId('session-title')).toHaveText('Weekly Team Sync');
+    await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
+    await expect(page.getByTestId('note')).toBeVisible();
     await page.getByTestId('note-edit').click();
     await page.getByTestId('note-title-input').fill('Discarded draft');
     await page.getByTestId('note-cancel').click();
@@ -131,6 +136,7 @@ test.describe('upload and first recording', () => {
     await expect(page.getByTestId('note-edit')).toBeVisible();
     await expect(page.getByTestId('note')).toContainText('Reviewed Meeting');
     await page.reload();
+    await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
     await expect(page.getByTestId('note')).toContainText('Reviewed Meeting');
 
     // The sessions list reflects the completed status.

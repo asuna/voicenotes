@@ -9,6 +9,7 @@ interface Dict {
   tagline: string;
   nav: { home: string; sessions: string; todos: string; settings: string };
   a11y: { skipToContent: string };
+  shell: { collapse: string; expand: string };
   theme: { label: string; light: string; dark: string; system: string };
   language: { label: string; zh: string; en: string };
   init: {
@@ -38,6 +39,23 @@ interface Dict {
     uploadHint: string;
     recent: string;
     empty: string;
+    kpiSessions: string;
+    kpiSessionsHint: string;
+    kpiDuration: string;
+    kpiDurationHint: string;
+    kpiHours: string;
+    kpiTodos: string;
+    kpiTodosHint: string;
+    kpiShares: string;
+    kpiSharesHint: string;
+    railLive: string;
+    railTasks: string;
+    railLiveEmpty: string;
+    railTodos: string;
+    railTodosBadge: string;
+    railShares: string;
+    shareViews: string;
+    shareExpiresIn: string;
     fileLabel: string;
     fileHint: string;
     optionsTitle: string;
@@ -93,6 +111,16 @@ interface Dict {
   sessions: {
     title: string;
     empty: string;
+    searchPlaceholder: string;
+    upload: string;
+    record: string;
+    filterAll: string;
+    filterActive: string;
+    filterDone: string;
+    speakers: string;
+    createdAt: string;
+    status: string;
+    filter: string;
     quickShare: string;
     statusLabels: Record<string, string>;
     duration: string;
@@ -355,6 +383,7 @@ const zh: Dict = {
   appName: '语音摘要',
   tagline: '把录音变成可检索、可修订、可分享的文字成果',
   nav: { home: '首页', sessions: '语音会话', todos: '待办事项', settings: '设置' },
+  shell: { collapse: '收起侧边栏', expand: '展开侧边栏' },
   a11y: { skipToContent: '跳到主要内容' },
   theme: { label: '主题', light: '浅色', dark: '深色', system: '跟随系统' },
   language: { label: '界面语言', zh: '中文', en: 'English' },
@@ -410,6 +439,23 @@ const zh: Dict = {
     uploadHint: '支持 MP3、M4A、WAV、OGG、FLAC、MP4、MOV 和 WebM。',
     recent: '最近的语音会话',
     empty: '还没有语音会话。',
+    kpiSessions: '本月会话',
+    kpiSessionsHint: '近 30 天',
+    kpiDuration: '本月时长',
+    kpiDurationHint: '近 30 天合计',
+    kpiHours: '小时',
+    kpiTodos: '待处理待办',
+    kpiTodosHint: '未完成',
+    kpiShares: '有效分享',
+    kpiSharesHint: '未撤销且未过期',
+    railLive: '进行中',
+    railTasks: '{count} 个任务',
+    railLiveEmpty: '队列空闲',
+    railTodos: '待办速览',
+    railTodosBadge: '{open} 项 · {done} 已完成',
+    railShares: '最近分享',
+    shareViews: '{views} 次查看',
+    shareExpiresIn: '{expires}天后失效',
     fileLabel: '选择文件',
     fileHint: '最长 6 小时、最大 2 GB。',
     optionsTitle: '处理选项',
@@ -465,6 +511,16 @@ const zh: Dict = {
   sessions: {
     title: '语音会话',
     empty: '还没有语音会话。',
+    searchPlaceholder: '搜索标题、转录或摘要',
+    upload: '上传',
+    record: '录音',
+    filterAll: '全部',
+    filterActive: '进行中',
+    filterDone: '已完成',
+    speakers: '说话人',
+    createdAt: '创建时间',
+    status: '状态',
+    filter: '筛选',
     quickShare: '快速分享',
     statusLabels: {
       uploaded: '已上传',
@@ -743,6 +799,7 @@ const en: Dict = {
   appName: 'Voice Notes',
   tagline: 'Turn spoken recordings into searchable, editable, shareable text',
   nav: { home: 'Home', sessions: 'Voice Sessions', todos: 'Action Items', settings: 'Settings' },
+  shell: { collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
   a11y: { skipToContent: 'Skip to main content' },
   theme: { label: 'Theme', light: 'Light', dark: 'Dark', system: 'System' },
   language: { label: 'Interface language', zh: '中文', en: 'English' },
@@ -798,6 +855,23 @@ const en: Dict = {
     uploadHint: 'Supports MP3, M4A, WAV, OGG, FLAC, MP4, MOV, and WebM.',
     recent: 'Recent voice sessions',
     empty: 'No voice sessions yet.',
+    kpiSessions: 'Sessions this month',
+    kpiSessionsHint: 'last 30 days',
+    kpiDuration: 'Duration this month',
+    kpiDurationHint: 'total, last 30 days',
+    kpiHours: 'h',
+    kpiTodos: 'Open action items',
+    kpiTodosHint: 'not completed',
+    kpiShares: 'Active shares',
+    kpiSharesHint: 'not revoked, not expired',
+    railLive: 'In progress',
+    railTasks: '{count} tasks',
+    railLiveEmpty: 'Queue is idle',
+    railTodos: 'Todo digest',
+    railTodosBadge: '{open} open · {done} done',
+    railShares: 'Recent shares',
+    shareViews: '{views} views',
+    shareExpiresIn: 'expires in {expires} days',
     fileLabel: 'Choose file',
     fileHint: 'Up to 6 hours and 2 GB.',
     optionsTitle: 'Processing options',
@@ -853,6 +927,16 @@ const en: Dict = {
   sessions: {
     title: 'Voice Sessions',
     empty: 'No voice sessions yet.',
+    searchPlaceholder: 'Search title, transcript, or note',
+    upload: 'Upload',
+    record: 'Record',
+    filterAll: 'All',
+    filterActive: 'In progress',
+    filterDone: 'Completed',
+    speakers: 'Speakers',
+    createdAt: 'Created',
+    status: 'Status',
+    filter: 'Filter',
     quickShare: 'Quick share',
     statusLabels: {
       uploaded: 'Uploaded',

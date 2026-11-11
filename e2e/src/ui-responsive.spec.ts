@@ -108,12 +108,15 @@ test('session detail preserves title, note, transcript, preview and export inter
   });
   await page.getByRole('button', { name: /上传录音|Upload recording/ }).click();
   await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
+  await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
   await expect(page.getByTestId('note')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
   await expect(page.getByTestId('transcript')).toBeVisible();
   const url = page.url();
   for (const view of viewports) {
     await preferences(page, view);
     await page.goto(url);
+    await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
     await expect(page.getByTestId('note')).toBeVisible();
     await expectNoOverflow(page);
     await page.screenshot({ path: testInfo.outputPath(`detail-${view.width}-${view.theme}.png`), fullPage: true });
@@ -139,6 +142,7 @@ test('session detail preserves title, note, transcript, preview and export inter
   await expect(page.getByRole('button', { name: longTag })).toBeVisible();
   await expectNoOverflow(page);
 
+  await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
   await page.getByRole('button', { name: /重命名说话人|Rename speaker/ }).first().click();
   await page.getByTestId('speaker-rename-input').fill('SpeakerWithALongDisplayName'.repeat(3));
   await page.locator('.speaker-rename-form').getByRole('button', { name: /保存|Save/ }).click();
@@ -150,12 +154,13 @@ test('session detail preserves title, note, transcript, preview and export inter
   await expectNoOverflow(page);
   await transcript.locator('.segment-edit-form').getByRole('button', { name: /取消|Cancel/ }).click();
 
-  const disclosure = page.getByTestId('note-disclosure');
-  await disclosure.locator('summary').click();
-  await expect(page.getByTestId('note')).toBeHidden();
-  await disclosure.locator('summary').click();
+  // Tab panes are exclusive: switching tabs hides the other pane.
+  await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
   await expect(page.getByTestId('note')).toBeVisible();
-
+  await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
+  await expect(page.getByTestId('note')).toBeHidden();
+  await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
+  await expect(page.getByTestId('note')).toBeVisible();
   await page.getByTestId('note-regenerate').click();
   await expect(page.getByTestId('note-preview')).toBeVisible({ timeout: 30_000 });
   await expectNoOverflow(page);

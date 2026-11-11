@@ -6,6 +6,7 @@ import {
   notes,
   processingStages,
   recordings,
+  speakers,
   tags,
   transcriptSegments,
   transcripts,
@@ -169,6 +170,45 @@ export function registerDiscoveryRoutes(app: FastifyInstance, deps: AppDeps): vo
       .orderBy(desc(voiceSessions.createdAt))
       .limit(200);
 
+    // Enrich with speaker names and tag names for list rendering (avatar
+    // stacks, tag chips). Two workspace-scoped IN queries for the whole page.
+    const sessionIds = rows.map((row) => row.id);
+    const speakerRows =
+      sessionIds.length > 0
+        ? await db
+            .select({
+              voiceSessionId: speakers.voiceSessionId,
+              displayName: speakers.displayName,
+              providerLabel: speakers.providerLabel,
+              sortOrder: speakers.sortOrder,
+            })
+            .from(speakers)
+            .where(inArray(speakers.voiceSessionId, sessionIds))
+            .orderBy(speakers.sortOrder)
+        : [];
+    const tagRows =
+      sessionIds.length > 0
+        ? await db
+            .select({ voiceSessionId: voiceSessionTags.voiceSessionId, name: tags.name })
+            .from(voiceSessionTags)
+            .innerJoin(tags, eq(tags.id, voiceSessionTags.tagId))
+            .where(inArray(voiceSessionTags.voiceSessionId, sessionIds))
+            .orderBy(tags.name)
+        : [];
+    const speakersBy = new Map<string, string[]>();
+    for (const row of speakerRows) {
+      const list = speakersBy.get(row.voiceSessionId) ?? [];
+      const name = row.displayName ?? row.providerLabel;
+      if (!list.includes(name)) list.push(name);
+      speakersBy.set(row.voiceSessionId, list);
+    }
+    const tagsBy = new Map<string, string[]>();
+    for (const row of tagRows) {
+      const list = tagsBy.get(row.voiceSessionId) ?? [];
+      if (!list.includes(row.name)) list.push(row.name);
+      tagsBy.set(row.voiceSessionId, list);
+    }
+
     return {
       sessions: rows.map((row) => ({
         id: row.id,
@@ -178,6 +218,8 @@ export function registerDiscoveryRoutes(app: FastifyInstance, deps: AppDeps): vo
         mediaFormat: row.mediaFormat,
         sizeBytes: row.sizeBytes,
         status: deriveSessionStatusSafe(row.transcriptionStage, row.transcriptionStatus),
+        speakers: speakersBy.get(row.id) ?? [],
+        tags: tagsBy.get(row.id) ?? [],
       })),
     };
   });

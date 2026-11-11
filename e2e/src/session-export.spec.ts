@@ -68,8 +68,9 @@ test.describe('note and transcript exports', () => {
     await page.getByRole('button', { name: /上传录音|Upload recording/ }).click();
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
 
-    // Both note and transcript arrive via the pipeline.
+    // Both note and transcript arrive via the pipeline (tabs are exclusive).
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
     await expect(page.getByTestId('note')).toBeVisible({ timeout: 30_000 });
 
     // The unified export form selects format, content, and optional timestamps.
