@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, readWorkspaceCookie } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
 
@@ -39,7 +39,11 @@ async function csrfHeader(): Promise<Record<string, string>> {
     .split('; ')
     .find((row) => row.startsWith('vn_csrf='))
     ?.split('=')[1];
-  return csrf ? { 'x-csrf-token': decodeURIComponent(csrf) } : {};
+  return {
+    ...(csrf ? { 'x-csrf-token': decodeURIComponent(csrf) } : {}),
+    // Raw fetches must target the same workspace context as apiFetch calls.
+    ...(readWorkspaceCookie() ? { 'x-workspace-id': readWorkspaceCookie()! } : {}),
+  };
 }
 
 /**

@@ -27,6 +27,41 @@ interface Dict {
   login: { title: string; email: string; password: string; submit: string; submitting: string; createAccount: string };
   register: { title: string; description: string; displayName: string; email: string; password: string; passwordHint: string; submit: string; submitting: string; backToLogin: string; closed: string; showPassword: string; hidePassword: string; privacyHint: string };
   identity: { personalWorkspace: string; isolationHint: string; providerHint: string };
+  workspaces: {
+    switcherLabel: string;
+    personalBadge: string;
+    teamBadge: string;
+    memberCount: string;
+    createTitle: string;
+    createNamePlaceholder: string;
+    createSubmit: string;
+    creating: string;
+    createFailed: string;
+    membersTitle: string;
+    membersAddHint: string;
+    emailLabel: string;
+    roleLabel: string;
+    roleOwner: string;
+    roleAdmin: string;
+    roleMember: string;
+    addSubmit: string;
+    adding: string;
+    youBadge: string;
+    makeOwner: string;
+    makeOwnerConfirm: string;
+    removeMember: string;
+    removeConfirm: string;
+    leaveWorkspace: string;
+    leaveConfirm: string;
+    rename: string;
+    renameSave: string;
+    personalHint: string;
+    actionFailed: string;
+    memberAdded: string;
+    memberRemoved: string;
+    roleChanged: string;
+    ownershipTransferred: string;
+  };
   errors: {
     invalid_credentials: string;
     validation_error: string;
@@ -137,6 +172,9 @@ interface Dict {
     deleteFailed: string;
     titleRequired: string;
     titleSaveFailed: string;
+    move: string;
+    moveTo: string;
+    moveFailed: string;
   };
   settings: { title: string; account: string; appearance: string; admin: string; workspace: string };
   providers: {
@@ -433,6 +471,41 @@ const zh: Dict = {
     isolationHint: '这里的语音会话、摘要和标签属于你的个人工作空间，不与其他用户共享。',
     providerHint: '转录和摘要使用实例默认供应商。需要调整供应商配置时，请联系系统管理员。',
   },
+  workspaces: {
+    switcherLabel: '工作区',
+    personalBadge: '个人',
+    teamBadge: '团队',
+    memberCount: '{n} 名成员',
+    createTitle: '新建工作区',
+    createNamePlaceholder: '例如：产品团队',
+    createSubmit: '创建',
+    creating: '创建中…',
+    createFailed: '创建工作区失败，请重试。',
+    membersTitle: '成员',
+    membersAddHint: '添加实例中已注册的用户。',
+    emailLabel: '邮箱',
+    roleLabel: '角色',
+    roleOwner: '所有者',
+    roleAdmin: '管理员',
+    roleMember: '成员',
+    addSubmit: '添加',
+    adding: '添加中…',
+    youBadge: '你',
+    makeOwner: '转让所有权',
+    makeOwnerConfirm: '将该工作区的所有权转让给此成员？你将变为管理员。',
+    removeMember: '移除',
+    removeConfirm: '将该成员移出此工作区？',
+    leaveWorkspace: '退出工作区',
+    leaveConfirm: '退出后将失去对该工作区内容的访问权限，确定退出？',
+    rename: '重命名',
+    renameSave: '保存',
+    personalHint: '个人工作区仅限本人使用；创建团队工作区即可与他人协作。',
+    actionFailed: '操作失败，请重试。',
+    memberAdded: '已添加成员。',
+    memberRemoved: '已移除成员。',
+    roleChanged: '角色已更新。',
+    ownershipTransferred: '所有权已转让。',
+  },
   errors: {
     invalid_credentials: '邮箱或密码不正确。',
     validation_error: '输入有误，请检查后重试。',
@@ -553,6 +626,9 @@ const zh: Dict = {
     deleteSession: '删除会话',
     deleteConfirm: '将此语音会话移入回收站？30 天后会永久删除，现有分享链接将立即失效。',
     deleteFailed: '删除会话失败，请重试。',
+    move: '移动',
+    moveTo: '移动到…',
+    moveFailed: '移动会话失败，请重试。',
   },
   ops: {
     health: '服务健康',
@@ -855,6 +931,41 @@ const en: Dict = {
     isolationHint: 'Voice Sessions, Notes and Tags here belong to your Personal Workspace and are not shared with other Users.',
     providerHint: 'Transcription and Notes use Instance provider defaults. Contact a System Administrator to change provider configuration.',
   },
+  workspaces: {
+    switcherLabel: 'Workspaces',
+    personalBadge: 'Personal',
+    teamBadge: 'Team',
+    memberCount: '{n} members',
+    createTitle: 'New workspace',
+    createNamePlaceholder: 'e.g. Product Team',
+    createSubmit: 'Create',
+    creating: 'Creating…',
+    createFailed: 'Could not create the workspace. Please try again.',
+    membersTitle: 'Members',
+    membersAddHint: 'Add a user who is already registered on this instance.',
+    emailLabel: 'Email',
+    roleLabel: 'Role',
+    roleOwner: 'Owner',
+    roleAdmin: 'Admin',
+    roleMember: 'Member',
+    addSubmit: 'Add',
+    adding: 'Adding…',
+    youBadge: 'You',
+    makeOwner: 'Transfer ownership',
+    makeOwnerConfirm: 'Transfer ownership of this workspace to this member? You will become an admin.',
+    removeMember: 'Remove',
+    removeConfirm: 'Remove this member from the workspace?',
+    leaveWorkspace: 'Leave workspace',
+    leaveConfirm: 'You will lose access to everything in this workspace. Leave?',
+    rename: 'Rename',
+    renameSave: 'Save',
+    personalHint: 'A personal workspace is for you alone; create a team workspace to collaborate with others.',
+    actionFailed: 'The action failed. Please try again.',
+    memberAdded: 'Member added.',
+    memberRemoved: 'Member removed.',
+    roleChanged: 'Role updated.',
+    ownershipTransferred: 'Ownership transferred.',
+  },
   errors: {
     invalid_credentials: 'Email or password is incorrect.',
     validation_error: 'Some input is invalid. Please check and try again.',
@@ -975,6 +1086,9 @@ const en: Dict = {
     deleteSession: 'Delete session',
     deleteConfirm: 'Move this voice session to the recycle bin? It will be permanently deleted after 30 days, and existing share links will stop working immediately.',
     deleteFailed: 'Could not delete the session. Please try again.',
+    move: 'Move',
+    moveTo: 'Move to…',
+    moveFailed: 'Could not move the session. Please try again.',
   },
   ops: {
     health: 'Service health',

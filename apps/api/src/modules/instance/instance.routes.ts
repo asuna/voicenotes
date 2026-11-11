@@ -7,6 +7,7 @@ import {
   SESSION_COOKIE,
   SESSION_IDLE_TTL_MS,
 } from '@voicenotes/domain';
+import { listUserWorkspaces } from '../workspaces/workspace.service.js';
 import { parseBody } from '../../lib/parse.js';
 import { enforceRateLimit, RATE_LIMITS } from '../../lib/rate-limit.js';
 import { getUserWorkspaceContext } from '../../lib/workspace-context.js';
@@ -105,10 +106,8 @@ export function registerInstanceRoutes(app: FastifyInstance, deps: AppDeps): voi
   });
 
   app.get('/api/auth/me', { preHandler: app.requireAuth }, async (request) => {
-    const workspace = await getUserWorkspaceContext(db, request.currentUser!.id);
-    if (!workspace) {
-      throw new AppError(ErrorCode.Forbidden, 'No workspace membership.');
-    }
+    const workspace = request.workspaceContext!;
+    const memberships = await listUserWorkspaces(db, request.currentUser!.id);
     return {
       user: request.currentUser,
       workspace: {
@@ -117,6 +116,13 @@ export function registerInstanceRoutes(app: FastifyInstance, deps: AppDeps): voi
         kind: workspace.workspaceKind,
         role: workspace.role,
       },
+      workspaces: memberships.map((row) => ({
+        id: row.id,
+        name: row.name,
+        kind: row.kind,
+        role: row.role,
+        memberCount: row.memberCount,
+      })),
     };
   });
 }

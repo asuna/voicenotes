@@ -32,6 +32,7 @@ import { registerExportRoutes } from './modules/exports/export.routes.js';
 import { registerLifecycleRoutes } from './modules/lifecycle/lifecycle.routes.js';
 import { registerNotificationRoutes } from './modules/notifications/notification.routes.js';
 import { registerOpsRoutes } from './modules/ops/ops.routes.js';
+import { registerWorkspaceRoutes } from './modules/workspaces/workspace.routes.js';
 import { resolveSession } from './modules/instance/instance.service.js';
 import type { AppDeps } from './app-deps.js';
 
@@ -98,9 +99,19 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (!identity) {
       throw new AppError(ErrorCode.Unauthorized, 'Sign in required.');
     }
-    const workspace = await getUserWorkspaceContext(db, identity.user.id);
+    const requestedWorkspaceId = request.headers['x-workspace-id'];
+    const workspace = await getUserWorkspaceContext(
+      db,
+      identity.user.id,
+      typeof requestedWorkspaceId === 'string' ? requestedWorkspaceId : undefined,
+    );
     if (!workspace) {
-      throw new AppError(ErrorCode.Forbidden, 'No workspace membership.');
+      throw new AppError(
+        ErrorCode.Forbidden,
+        requestedWorkspaceId
+          ? 'Not a member of the requested workspace.'
+          : 'No workspace membership.',
+      );
     }
     request.currentUser = identity.user;
     request.sessionId = identity.sessionId;
@@ -196,6 +207,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerLifecycleRoutes(app, deps);
   registerNotificationRoutes(app, deps);
   registerOpsRoutes(app, deps);
+  registerWorkspaceRoutes(app, deps);
 
   return app;
 }

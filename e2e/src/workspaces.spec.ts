@@ -1,0 +1,154 @@
+import { expect, test, type Page } from '@playwright/test';
+import { join } from 'node:path';
+
+/**
+ * Team workspaces end-to-end: create a Team Workspace from the sidebar
+ * switcher, share it with a registered user, upload a Voice Session into the
+ * team context, move it back to the Personal Workspace, and verify the member
+ * sees the shared workspace without management powers.
+ */
+
+async function ensureInitialized(page: Page): Promise<void> {
+  await page.goto('/init');
+  if (!page.url().endsWith('/init')) return; // already initialized
+  await page.getByLabel(/显示名|Display name/).fill('Owner');
+  await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+  await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+  await page.getByRole('button', { name: /初始化实例|Initialize instance/ }).click();
+  await page.waitForURL(/\/home$/, { timeout: 15_000 }).catch(() => undefined);
+}
+
+async function login(page: Page, email: string, password: string): Promise<void> {
+  await page.goto('/login');
+  await page.getByLabel(/邮箱|Email/).fill(email);
+  await page.getByLabel(/^密码|Password$/).fill(password);
+  await page.getByRole('button', { name: /登录|Sign in/ }).click();
+  await expect(page).toHaveURL(/\/home$/);
+}
+
+async function currentCsrf(page: Page): Promise<string> {
+  return page.evaluate(
+    () =>
+      decodeURIComponent(
+        document.cookie
+          .split('; ')
+          .find((row) => row.startsWith('vn_csrf='))
+          ?.split('=')[1] ?? '',
+      ),
+  );
+}
+
+async function openWorkspaceMenu(page: Page): Promise<void> {
+  await page.getByTestId('workspace-switcher-button').click();
+  await expect(page.getByTestId('workspace-menu')).toBeVisible();
+}
+
+test('team workspaces: create, share with a member, and move a session', async ({ page, browser }) => {
+  const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+
+  await ensureInitialized(page);
+  if (!page.url().includes('/home')) {
+    await login(page, 'owner@example.com', 'correct-horse-battery');
+  }
+
+  // Providers so uploads work regardless of run order (idempotent PUT).
+  if (mockBase) {
+    for (const capability of ['transcription', 'summary'] as const) {
+      const response = await page.request.put('/api/settings/provider-configs', {
+        headers: { 'x-csrf-token': await currentCsrf(page) },
+        data: {
+          scope: 'instance',
+          capability,
+          provider: 'openai',
+          model: capability === 'transcription' ? 'whisper-1' : 'gpt-4o-mini',
+          baseUrl: `${mockBase}/openai/v1`,
+          credential: 'good-key',
+        },
+      });
+      expect(response.status()).toBe(200);
+    }
+  }
+
+  // A second registered user to share with (409 when re-running the suite).
+  const provisioned = await page.request.post('/api/ops/users', {
+    headers: { 'x-csrf-token': await currentCsrf(page) },
+    data: {
+      email: 'team-mate@example.com',
+      displayName: 'Team Mate',
+      password: 'team-mate-password',
+    },
+  });
+  expect([201, 409]).toContain(provisioned.status());
+
+  // Create a Team Workspace from the sidebar switcher; creation activates it.
+  await openWorkspaceMenu(page);
+  await page.getByTestId('workspace-create-toggle').click();
+  await page.getByTestId('workspace-create-name').fill('Product Team');
+  await page.getByTestId('workspace-create-submit').click();
+  await expect(page.getByTestId('workspace-switcher-button')).toContainText('Product Team');
+
+  // The settings page exposes membership management for the active team.
+  await page.goto('/settings');
+  const panel = page.getByTestId('workspace-panel');
+  await expect(panel).toBeVisible();
+  await expect(panel.getByTestId('workspace-name')).toHaveText('Product Team');
+  await panel.getByTestId('workspace-add-member-email').fill('team-mate@example.com');
+  await panel.getByTestId('workspace-add-member-submit').click();
+  await expect(panel.getByTestId('workspace-notice')).toHaveText(/已添加成员|Member added/);
+
+  // Upload a Voice Session into the team workspace (active context).
+  await page.goto('/home');
+  const wavPath = join(import.meta.dirname, '../fixtures/meeting-recording.wav');
+  await page.getByLabel(/选择文件|Choose file/).setInputFiles(wavPath);
+  await page.getByRole('button', { name: /上传录音|Upload recording/ }).click();
+  await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
+  const sessionUrl = page.url();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('meeting-recording');
+
+  // Move it to the Personal Workspace from the session header.
+  await page.getByTestId('session-move').click();
+  const moveMenu = page.getByTestId('move-session-menu');
+  await expect(moveMenu).toBeVisible();
+  await moveMenu.getByRole('menuitem').filter({ hasText: /^Owner/ }).click();
+  await expect(page).toHaveURL(/\/sessions$/);
+
+  // The session left the team list…
+  await expect(page).not.toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
+  await page.waitForTimeout(300);
+  // …and is listed in the Personal Workspace after switching back.
+  await openWorkspaceMenu(page);
+  await page
+    .getByTestId('workspace-menu')
+    .getByRole('menuitemradio', { name: /Owner/ })
+    .click();
+  await expect(page.getByTestId('workspace-switcher-button')).toContainText('Owner');
+  await page.goto('/sessions');
+  await expect(page.getByText('meeting-recording').first()).toBeVisible();
+
+  // The member sees the shared team workspace but no management controls,
+  // and the moved session is not in the team workspace.
+  const memberContext = await browser.newContext();
+  try {
+    const memberPage = await memberContext.newPage();
+    await login(memberPage, 'team-mate@example.com', 'team-mate-password');
+    await openWorkspaceMenu(memberPage);
+    await memberPage
+      .getByTestId('workspace-menu')
+      .getByRole('menuitemradio', { name: /Product Team/ })
+      .click();
+    await expect(memberPage.getByTestId('workspace-switcher-button')).toContainText('Product Team');
+    await memberPage.goto(`/sessions`);
+    await expect(memberPage.getByTestId('app-sidebar')).toContainText('Product Team');
+    await expect(memberPage.getByText('meeting-recording')).toHaveCount(0);
+
+    await memberPage.goto('/settings');
+    const memberPanel = memberPage.getByTestId('workspace-panel');
+    await expect(memberPanel.getByTestId('workspace-name')).toHaveText('Product Team');
+    await expect(memberPanel.getByTestId('workspace-add-member-email')).toHaveCount(0);
+    await expect(memberPanel.getByTestId('workspace-rename-toggle')).toHaveCount(0);
+    await expect(memberPage.getByText('meeting-recording')).toHaveCount(0);
+    void sessionUrl;
+  } finally {
+    await memberContext.close();
+  }
+});

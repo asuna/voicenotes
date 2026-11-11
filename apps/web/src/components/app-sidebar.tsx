@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
 import { UserMenu } from '@/components/ui/user-menu';
+import { WorkspaceSwitcher, type WorkspaceOption } from '@/components/workspace-switcher';
 import { useSidebar } from '@/components/sidebar-context';
 
 const STORAGE_KEY = 'vn-sidebar-collapsed';
@@ -22,11 +23,13 @@ const NARROW = 64;
 export function AppSidebar({
   dict,
   user,
-  workspaceName,
+  workspaces,
+  activeWorkspaceId,
 }: {
   dict: Dictionary;
   user: { displayName: string; email: string; isSystemAdmin: boolean };
-  workspaceName: string;
+  workspaces: WorkspaceOption[];
+  activeWorkspaceId: string;
 }) {
   const pathname = usePathname();
   const { mobileOpen, setMobileOpen } = useSidebar();
@@ -97,23 +100,20 @@ export function AppSidebar({
           <span className="ds-sb-label font-semibold">{dict.appName}</span>
         </Link>
 
-        <div
-          className={`ds-sb-label ds-card ds-lift mb-2 mx-0.5 hidden items-center gap-2.5 px-2.5 py-2 md:flex ${
-            collapsed ? 'md:hidden' : ''
-          }`}
-          title={workspaceName}
-        >
-          <span
-            aria-hidden="true"
-            className="flex-none flex items-center justify-center rounded-md text-xs font-bold bg-surface-muted"
-            style={{ width: 26, height: 26 }}
-          >
-            {workspaceName.slice(0, 1).toUpperCase()}
-          </span>
-          <div className="min-w-0">
-            <div className="text-[10px] leading-none text-fg-muted">{dict.identity.personalWorkspace}</div>
-            <div className="text-xs font-semibold truncate">{workspaceName}</div>
-          </div>
+        <div className="mb-2 mx-0.5 hidden md:block">
+          <WorkspaceSwitcher
+            dict={dict}
+            workspaces={workspaces}
+            activeWorkspace={
+              workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? {
+                id: activeWorkspaceId,
+                name: workspaces[0]?.name ?? '',
+                kind: 'personal',
+                role: 'owner',
+              }
+            }
+            collapsed={collapsed}
+          />
         </div>
 
         <nav aria-label={dict.appName} className="flex flex-col gap-1">

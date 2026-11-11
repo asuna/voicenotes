@@ -1,6 +1,7 @@
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary } from '@/lib/prefs';
 import { ProviderSettings, type ProviderConfigMetaDto } from '@/components/ProviderSettings';
+import { WorkspaceMembers } from '@/components/WorkspaceMembers';
 
 export const metadata = { title: 'Settings' };
 
@@ -10,8 +11,8 @@ interface SettingsPayload {
 }
 
 interface SessionPayload {
-  user: { email: string; displayName: string; locale: string; isSystemAdmin: boolean };
-  workspace: { name: string; kind: string; role: string };
+  user: { id: string; email: string; displayName: string; locale: string; isSystemAdmin: boolean };
+  workspace: { id: string; name: string; kind: string; role: string };
 }
 
 export default async function SettingsPage() {
@@ -42,6 +43,7 @@ export default async function SettingsPage() {
         ) : null}
         <p className="page-description">{dict.identity.isolationHint}</p>
       </section>
+      {session ? <WorkspaceMembers dict={dict} workspaceId={session.workspace.id} currentUserId={session.user.id} /> : null}
       {session?.user.isSystemAdmin ? <ProviderSettings dict={dict} initial={configs} /> : (
         <section className="content-panel" aria-labelledby="provider-info-title">
           <h2 id="provider-info-title" className="section-title">{dict.providers.title}</h2>

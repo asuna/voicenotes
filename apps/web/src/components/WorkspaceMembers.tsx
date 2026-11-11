@@ -1,0 +1,362 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { apiFetch, clearWorkspaceCookie } from '@/lib/api-client';
+import type { Dictionary } from '@/lib/i18n';
+
+interface MemberDto {
+  userId: string;
+  email: string;
+  displayName: string;
+  role: 'owner' | 'admin' | 'member';
+}
+
+interface DetailPayload {
+  workspace: { workspaceId: string; name: string; kind: 'personal' | 'team'; role: string };
+  members: MemberDto[];
+}
+
+function memberCount(dict: Dictionary, n: number): string {
+  return dict.workspaces.memberCount.replace('{n}', String(n));
+}
+
+/**
+ * Workspace administration on the settings page: rename, member list, add
+ * members by email of registered users, role changes, ownership transfer,
+ * removal and leaving. Personal workspaces only render the hint — membership
+ * management is a Team Workspace capability.
+ */
+export function WorkspaceMembers({
+  dict,
+  workspaceId,
+  currentUserId,
+}: {
+  dict: Dictionary;
+  workspaceId: string;
+  currentUserId: string;
+}) {
+  const router = useRouter();
+  const [detail, setDetail] = useState<DetailPayload | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [addRole, setAddRole] = useState<'admin' | 'member'>('member');
+
+  const load = useCallback(async () => {
+    const response = await apiFetch(`/api/workspaces/${workspaceId}`);
+    if (!response?.ok) {
+      setLoadFailed(true);
+      return;
+    }
+    setLoadFailed(false);
+    const payload = (await response.json()) as DetailPayload;
+    setDetail(payload);
+    setName(payload.workspace.name);
+  }, [workspaceId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function call(action: () => Promise<Response>): Promise<boolean> {
+    setPending(true);
+    setNotice(null);
+    try {
+      const response = await action();
+      if (!response?.ok) {
+        setNotice(dict.workspaces.actionFailed);
+        return false;
+      }
+      return true;
+    } catch {
+      setNotice(dict.workspaces.actionFailed);
+      return false;
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function rename(event: React.FormEvent) {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === detail?.workspace.name) return;
+    if (
+      await call(() =>
+        apiFetch(`/api/workspaces/${workspaceId}`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: trimmed }),
+        }),
+      )
+    ) {
+      setRenaming(false);
+      router.refresh();
+    }
+  }
+
+  async function addMember(event: React.FormEvent) {
+    event.preventDefault();
+    const trimmed = email.trim();
+    if (!trimmed || pending) return;
+    if (
+      await call(() =>
+        apiFetch(`/api/workspaces/${workspaceId}/members`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: trimmed, role: addRole }),
+        }),
+      )
+    ) {
+      setEmail('');
+      setNotice(dict.workspaces.memberAdded);
+      await load();
+    }
+  }
+
+  async function changeRole(userId: string, role: string) {
+    if (
+      await call(() =>
+        apiFetch(`/api/workspaces/${workspaceId}/members/${userId}`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ role }),
+        }),
+      )
+    ) {
+      setNotice(role === 'owner' ? dict.workspaces.ownershipTransferred : dict.workspaces.roleChanged);
+      await load();
+      router.refresh();
+    }
+  }
+
+  async function removeMember(userId: string, self: boolean) {
+    if (self) {
+      if (!window.confirm(dict.workspaces.leaveConfirm)) return;
+    } else if (!window.confirm(dict.workspaces.removeConfirm)) {
+      return;
+    }
+    if (
+      await call(() =>
+        apiFetch(`/api/workspaces/${workspaceId}/members/${userId}`, { method: 'DELETE' }),
+      )
+    ) {
+      if (self) {
+        // The active selection no longer belongs to us; fall back to default.
+        clearWorkspaceCookie();
+        router.refresh();
+        return;
+      }
+      setNotice(dict.workspaces.memberRemoved);
+      await load();
+    }
+  }
+
+  if (loadFailed) {
+    return (
+      <section className="content-panel" aria-labelledby="workspace-title">
+        <h2 id="workspace-title" className="section-title">{dict.workspaces.switcherLabel}</h2>
+        <p className="page-description" role="alert">{dict.workspaces.actionFailed}</p>
+      </section>
+    );
+  }
+  if (!detail) return null;
+
+  const { workspace, members } = detail;
+  const canManage = workspace.role === 'owner' || workspace.role === 'admin';
+  const roleLabel: Record<MemberDto['role'], string> = {
+    owner: dict.workspaces.roleOwner,
+    admin: dict.workspaces.roleAdmin,
+    member: dict.workspaces.roleMember,
+  };
+
+  return (
+    <section className="content-panel" aria-labelledby="workspace-title" data-testid="workspace-panel">
+      <h2 id="workspace-title" className="section-title">
+        {dict.workspaces.switcherLabel}
+        <span className="ml-2 text-xs font-normal text-fg-muted">
+          {workspace.kind === 'personal' ? dict.workspaces.personalBadge : dict.workspaces.teamBadge}
+          {' · '}
+          {memberCount(dict, members.length)}
+        </span>
+      </h2>
+
+      {workspace.kind === 'personal' ? (
+        <p className="page-description">{dict.workspaces.personalHint}</p>
+      ) : (
+        <>
+          <div className="flex items-center gap-2 flex-wrap" data-testid="workspace-name-row">
+            {renaming && canManage ? (
+              <form className="flex items-center gap-2" onSubmit={rename}>
+                <input
+                  type="text"
+                  className="ds-input text-sm"
+                  value={name}
+                  maxLength={80}
+                  aria-label={dict.workspaces.rename}
+                  onChange={(event) => setName(event.target.value)}
+                  data-testid="workspace-rename-input"
+                />
+                <button
+                  type="submit"
+                  className="ds-btn ds-btn-primary ds-btn-sm"
+                  disabled={pending || !name.trim()}
+                >
+                  {dict.workspaces.renameSave}
+                </button>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-ghost ds-btn-sm"
+                  onClick={() => {
+                    setRenaming(false);
+                    setName(workspace.name);
+                  }}
+                >
+                  ✕
+                </button>
+              </form>
+            ) : (
+              <>
+                <span className="text-sm font-semibold" data-testid="workspace-name">
+                  {workspace.name}
+                </span>
+                {canManage ? (
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-ghost ds-btn-sm"
+                    onClick={() => setRenaming(true)}
+                    data-testid="workspace-rename-toggle"
+                  >
+                    {dict.workspaces.rename}
+                  </button>
+                ) : null}
+              </>
+            )}
+          </div>
+
+          {canManage ? (
+            <form className="mt-3 flex items-end gap-2 flex-wrap" onSubmit={addMember}>
+              <label className="flex flex-col gap-1 text-xs text-fg-muted">
+                {dict.workspaces.emailLabel}
+                <input
+                  type="email"
+                  className="ds-input text-sm"
+                  value={email}
+                  required
+                  autoComplete="off"
+                  onChange={(event) => setEmail(event.target.value)}
+                  data-testid="workspace-add-member-email"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-fg-muted">
+                {dict.workspaces.roleLabel}
+                <select
+                  className="ds-input text-sm"
+                  value={addRole}
+                  onChange={(event) => setAddRole(event.target.value as 'admin' | 'member')}
+                  data-testid="workspace-add-member-role"
+                >
+                  <option value="member">{dict.workspaces.roleMember}</option>
+                  <option value="admin">{dict.workspaces.roleAdmin}</option>
+                </select>
+              </label>
+              <button
+                type="submit"
+                className="ds-btn ds-btn-primary ds-btn-sm"
+                disabled={pending || !email.trim()}
+                data-testid="workspace-add-member-submit"
+              >
+                {pending ? dict.workspaces.adding : dict.workspaces.addSubmit}
+              </button>
+              <span className="text-xs text-fg-muted w-full">{dict.workspaces.membersAddHint}</span>
+            </form>
+          ) : null}
+
+          <ul className="mt-4 flex flex-col gap-1" data-testid="workspace-members">
+            {members.map((member) => {
+              const isSelf = member.userId === currentUserId;
+              return (
+                <li
+                  key={member.userId}
+                  className="flex items-center gap-2 flex-wrap rounded-[var(--radius)] px-2 py-1.5 hover:bg-[var(--surface-muted)]"
+                  data-testid={`workspace-member-${member.userId}`}
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium truncate">
+                      {member.displayName}
+                      {isSelf ? (
+                        <span className="ml-1 text-[10px] font-normal text-fg-muted">
+                          ({dict.workspaces.youBadge})
+                        </span>
+                      ) : null}
+                      {' '}
+                      <span className="text-xs font-normal text-fg-muted">{member.email}</span>
+                    </span>
+                  </span>
+                  <span className="ds-badge ds-badge-muted" data-testid={`workspace-member-role-badge-${member.userId}`}>{roleLabel[member.role]}</span>
+                  {canManage ? (
+                    <span className="ml-auto flex items-center gap-1.5 flex-wrap">
+                      {member.role !== 'owner' ? (
+                        <>
+                          <select
+                            className="ds-input text-xs"
+                            value={member.role}
+                            aria-label={`${member.displayName} ${dict.workspaces.roleLabel}`}
+                            onChange={(event) => void changeRole(member.userId, event.target.value)}
+                            disabled={pending}
+                            data-testid={`workspace-member-role-${member.userId}`}
+                          >
+                            <option value="member">{dict.workspaces.roleMember}</option>
+                            <option value="admin">{dict.workspaces.roleAdmin}</option>
+                          </select>
+                          {workspace.role === 'owner' ? (
+                            <button
+                              type="button"
+                              className="ds-btn ds-btn-ghost ds-btn-sm"
+                              disabled={pending}
+                              onClick={() => {
+                                if (window.confirm(dict.workspaces.makeOwnerConfirm)) {
+                                  void changeRole(member.userId, 'owner');
+                                }
+                              }}
+                              data-testid={`workspace-member-make-owner-${member.userId}`}
+                            >
+                              {dict.workspaces.makeOwner}
+                            </button>
+                          ) : null}
+                        </>
+                      ) : null}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+
+          {workspace.role !== 'owner' ? (
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-danger-quiet"
+                disabled={pending}
+                onClick={() => void removeMember(currentUserId, true)}
+                data-testid="workspace-leave"
+              >
+                {dict.workspaces.leaveWorkspace}
+              </button>
+            </div>
+          ) : null}
+        </>
+      )}
+
+      {notice ? (
+        <p className="mt-2 text-xs text-fg-muted" role="status" data-testid="workspace-notice">
+          {notice}
+        </p>
+      ) : null}
+    </section>
+  );
+}

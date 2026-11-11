@@ -8,6 +8,7 @@ import { NoteEditor } from '@/components/NoteEditor';
 import { NotePreviewControls } from '@/components/NotePreviewControls';
 import { SessionTitleEditor } from '@/components/SessionTitleEditor';
 import { DeleteSessionButton } from '@/components/DeleteSessionButton';
+import { MoveSessionButton } from '@/components/MoveSessionButton';
 import { TranscriptEditBar } from '@/components/TranscriptEdit';
 import { TabLinks } from '@/components/ui/tab-links';
 import { Icon } from '@/components/Icon';
@@ -188,6 +189,7 @@ export function SessionReadingPane({
             allTags={allTags}
             currentTagIds={sessionTagIds}
           />
+          <MoveSessionButton dict={dict} sessionId={detail.session.id} />
           <DeleteSessionButton dict={dict} sessionId={detail.session.id} />
         </div>
       </header>

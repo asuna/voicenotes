@@ -12,12 +12,14 @@ export async function apiFetch(
   init: RequestInit = {},
 ): Promise<Response | null> {
   try {
-    const [requestHeaders, csrfCookie] = await Promise.all([
+    const [requestHeaders, csrfCookie, workspaceCookie] = await Promise.all([
       (await requestHeaderStore()).get('cookie'),
       (await cookies()).get('vn_csrf')?.value,
+      (await cookies()).get('vn_ws')?.value,
     ]);
     const headers = new Headers(init.headers);
     if (requestHeaders) headers.set('cookie', requestHeaders);
+    if (workspaceCookie) headers.set('x-workspace-id', workspaceCookie);
     const method = (init.method ?? 'GET').toUpperCase();
     if (csrfCookie && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
       headers.set('x-csrf-token', csrfCookie);
