@@ -15,6 +15,7 @@ import {
   transcripts,
   voiceSessions,
   voiceSessionTags,
+  workspaces,
 } from '@voicenotes/db';
 import { errorOf } from '@voicenotes/testing';
 import { startApiHarness, type ApiHarness } from './harness.js';
@@ -345,6 +346,63 @@ describe('workspace membership (multi-user sharing)', () => {
   });
 });
 
+describe('workspace rename', () => {
+  it('allows the owner and admins, refuses plain members and outsiders', async () => {
+    const owner = await makeUser('rename-owner@example.com', 'Rename Owner');
+    const admin = await makeUser('rename-admin@example.com', 'Rename Admin');
+    const member = await makeUser('rename-member@example.com', 'Rename Member');
+    const outsider = await makeUser('rename-outsider@example.com', 'Rename Outsider');
+
+    const teamCreated = await owner.client.post('/api/workspaces', { name: 'Original Name' });
+    const teamId = ((await teamCreated.json()) as { id: string }).id;
+    expect(
+      (await owner.client.post(`/api/workspaces/${teamId}/members`, {
+        email: 'rename-admin@example.com',
+        role: 'admin',
+      })).status,
+    ).toBe(201);
+    expect(
+      (await owner.client.post(`/api/workspaces/${teamId}/members`, {
+        email: 'rename-member@example.com',
+        role: 'member',
+      })).status,
+    ).toBe(201);
+
+    // Owner renames.
+    const byOwner = await owner.client.patch(`/api/workspaces/${teamId}`, { name: 'Owner Named' });
+    expect(byOwner.status).toBe(200);
+    expect((await byOwner.json() as { name: string }).name).toBe('Owner Named');
+    let persisted = await harness.db.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, teamId));
+    expect(persisted[0]?.name).toBe('Owner Named');
+
+    // Admin renames too.
+    const byAdmin = await admin.client.patch(`/api/workspaces/${teamId}`, { name: 'Admin Named' });
+    expect(byAdmin.status).toBe(200);
+    expect((await byAdmin.json() as { name: string }).name).toBe('Admin Named');
+    persisted = await harness.db.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, teamId));
+    expect(persisted[0]?.name).toBe('Admin Named');
+
+    // Plain member is refused; an outsider cannot even address the workspace.
+    const byMember = await member.client.patch(`/api/workspaces/${teamId}`, { name: 'Nope' });
+    expect(byMember.status).toBe(403);
+    expect((await errorOf(byMember)).code).toBe('forbidden');
+    const byOutsider = await outsider.client.patch(`/api/workspaces/${teamId}`, { name: 'Nope' });
+    expect(byOutsider.status).toBe(404);
+
+    // Blank / over-long names are validation errors.
+    const blank = await owner.client.patch(`/api/workspaces/${teamId}`, { name: '   ' });
+    expect(blank.status).toBe(400);
+    const long = await owner.client.patch(`/api/workspaces/${teamId}`, { name: 'x'.repeat(81) });
+    expect(long.status).toBe(400);
+
+    // Every accepted rename is audited.
+    const audits = await harness.db
+      .select({ action: auditEvents.action, summary: auditEvents.summary })
+      .from(auditEvents)
+      .where(and(eq(auditEvents.workspaceId, teamId), eq(auditEvents.action, 'workspace.rename')));
+    expect(audits.map((row) => row.summary)).toEqual(['name=Owner Named', 'name=Admin Named']);
+  });
+});
 describe('member search for the add-member combobox', () => {
   async function searchTeam() {
     const owner = await makeUser('search-owner@example.com', 'Search Owner');
@@ -353,7 +411,7 @@ describe('member search for the add-member combobox', () => {
     return { owner, teamId };
   }
 
-  it('finds users by display name or email substring, excluding members and disabled users', async () => {
+  it('returns every matching user, flagging members and disabled accounts', async () => {
     const { owner, teamId } = await searchTeam();
     const alice = await makeUser('alice@example.com', 'Alice Aardvark');
     const bob = await makeUser('bob@example.com', 'Bob Baker');
@@ -368,24 +426,35 @@ describe('member search for the add-member combobox', () => {
     const disabled = await admin.put(`/api/ops/users/${carol.userId}/disabled`, { disabled: true });
     expect(disabled.status).toBe(200);
 
-    // Display-name hit that is already a member → excluded, empty result.
+    // A member hit is still returned — flagged as already a member.
     const byName = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=aardvark`);
     expect(byName.status).toBe(200);
-    expect(((await byName.json()) as { users: unknown[] }).users).toEqual([]);
+    const nameHits = (await byName.json()) as {
+      users: Array<{ userId: string; email: string; isMember: boolean; disabled: boolean }>;
+    };
+    expect(nameHits.users).toEqual([
+      { userId: alice.userId, email: 'alice@example.com', displayName: 'Alice Aardvark', isMember: true, disabled: false },
+    ]);
 
-    // Case-insensitive email substring hit → Bob.
+    // Case-insensitive email substring hit on a plain non-member.
     const byEmail = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=BOB@EXAMPLE`);
-    const emailHits = ((await byEmail.json()) as { users: Array<{ userId: string; email: string }> }).users;
-    expect(emailHits.map((user) => user.email)).toEqual(['bob@example.com']);
-    expect(emailHits[0]!.userId).toBe(bob.userId);
+    const emailHits = (await byEmail.json()) as { users: Array<{ email: string; isMember: boolean; disabled: boolean }> };
+    expect(emailHits.users).toEqual([
+      { userId: bob.userId, email: 'bob@example.com', displayName: 'Bob Baker', isMember: false, disabled: false },
+    ]);
 
-    // Disabled users are not searchable.
+    // Disabled accounts are searchable and flagged as such.
     const byDisabled = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=carol`);
-    expect(((await byDisabled.json()) as { users: unknown[] }).users).toEqual([]);
+    const disabledHits = (await byDisabled.json()) as { users: Array<{ email: string; isMember: boolean; disabled: boolean }> };
+    expect(disabledHits.users).toEqual([
+      { userId: carol.userId, email: 'carol@example.com', displayName: 'Carol Coworker', isMember: false, disabled: true },
+    ]);
 
-    // The acting owner themselves is a member → never in the results.
+    // The acting owner themselves is searchable too (already a member).
     const bySelf = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=search-owner`);
-    expect(((await bySelf.json()) as { users: unknown[] }).users).toEqual([]);
+    const selfHits = (await bySelf.json()) as { users: Array<{ isMember: boolean }> };
+    expect(selfHits.users.length).toBe(1);
+    expect(selfHits.users[0]!.isMember).toBe(true);
 
     // LIKE metacharacters match literally, not as wildcards.
     const wildcard = await owner.client.get(
@@ -393,14 +462,18 @@ describe('member search for the add-member combobox', () => {
     );
     expect(((await wildcard.json()) as { users: unknown[] }).users).toEqual([]);
 
-    // Ordering by display name + limit coercion from the querystring.
-    // Ordering by display name + limit coercion from the querystring.
-    // Matches: Admin (instance admin) and Bob — Alice is a member, Carol is
-    // disabled, the acting owner is a member.
-    const limited = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=e&limit=2`);
-    const limitedHits = ((await limited.json()) as { users: Array<{ email: string }> }).users;
-    expect(limitedHits.map((user) => user.email)).toEqual(['admin@example.com', 'bob@example.com']);
-    void alice;
+    // Ordering: members first (name asc), then enabled non-members, disabled last.
+    const ordered = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=e`);
+    const orderedHits = (await ordered.json()) as { users: Array<{ email: string; isMember: boolean; disabled: boolean }> };
+    expect(orderedHits.users.map((user) => user.email)).toEqual([
+      'alice@example.com', // member, Alice Aardvark
+      'search-owner@example.com', // member, Search Owner
+      'admin@example.com', // Admin (non-member, enabled)
+      'bob@example.com', // Bob Baker (non-member, enabled)
+      'carol@example.com', // disabled, last
+    ]);
+    expect(orderedHits.users.map((user) => user.disabled)).toEqual([false, false, false, false, true]);
+    void admin;
   });
 
   it('is manage-only; outsiders 404; blank query is a validation error', async () => {

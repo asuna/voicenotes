@@ -100,6 +100,14 @@ test('team workspaces: create, share with a member, and move a session', async (
   await panel.getByTestId('workspace-add-member-submit').click();
   await expect(panel.getByTestId('workspace-notice')).toHaveText(/已添加成员|Member added/);
 
+  // The directory returns every user: the member just added is searchable
+  // again, annotated as already a member.
+  await panel.getByTestId('workspace-add-member-email').fill('team-mate');
+  await expect(
+    panel.getByTestId('workspace-search-results').getByRole('option', { name: /Team Mate/ }),
+  ).toContainText('已是成员');
+  await panel.getByTestId('workspace-add-member-email').fill('');
+
   // Upload a Voice Session into the team workspace (active context).
   await page.goto('/home');
   const wavPath = join(import.meta.dirname, '../fixtures/meeting-recording.wav');
@@ -155,4 +163,17 @@ test('team workspaces: create, share with a member, and move a session', async (
   } finally {
     await memberContext.close();
   }
+
+  // Admins/owners can remove members from the list (owner does it here).
+  await openWorkspaceMenu(page);
+  await page.getByTestId('workspace-menu').getByRole('menuitemradio', { name: /Product Team/ }).click();
+  await expect(page.getByTestId('workspace-switcher-button')).toContainText('Product Team');
+  await page.goto('/settings');
+  const ownerPanel = page.getByTestId('workspace-panel');
+  const memberRow = ownerPanel.locator('li').filter({ hasText: 'team-mate@example.com' });
+  await expect(memberRow).toBeVisible();
+  page.on('dialog', (dialog) => void dialog.accept());
+  await memberRow.getByRole('button', { name: /移除|Remove/ }).click();
+  await expect(ownerPanel.getByTestId('workspace-notice')).toHaveText(/已移除成员|Member removed/);
+  await expect(ownerPanel.getByTestId('workspace-members')).not.toContainText('team-mate@example.com');
 });

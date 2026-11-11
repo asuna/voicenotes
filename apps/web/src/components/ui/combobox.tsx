@@ -3,10 +3,21 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 
+export type ComboboxBadgeTone = 'muted' | 'accent' | 'warn' | 'danger';
+
+export interface ComboboxBadge {
+  text: string;
+  tone: ComboboxBadgeTone;
+}
+
 export interface ComboboxOption {
   value: string;
   label: string;
   description?: string;
+  /** Status tags rendered between label and description (e.g. 已是成员/已禁用). */
+  badges?: ComboboxBadge[];
+  /** Dim the row (e.g. already-member or disabled accounts). */
+  muted?: boolean;
 }
 
 /**
@@ -162,7 +173,18 @@ export function Combobox({
                   onMouseEnter={() => setActiveIndex(index)}
                   data-testid={`${listboxTestId}-option-${option.value}`}
                 >
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{option.label}</span>
+                  <span className={cn('min-w-0 flex-1 truncate text-sm font-medium', option.muted && 'opacity-60')}>
+                    {option.label}
+                  </span>
+                  {(option.badges ?? []).map((badge) => (
+                    <span
+                      key={badge.text}
+                      className={`ds-badge ds-badge-${badge.tone} flex-none`}
+                      data-testid={`${listboxTestId}-badge-${option.value}`}
+                    >
+                      {badge.text}
+                    </span>
+                  ))}
                   {option.description ? (
                     <span className="truncate text-xs text-fg-muted">{option.description}</span>
                   ) : null}

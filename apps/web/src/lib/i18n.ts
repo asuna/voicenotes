@@ -43,6 +43,9 @@ interface Dict {
     searchPlaceholder: string;
     searchNoResults: string;
     searching: string;
+    searchFailed: string;
+    memberBadge: string;
+    disabledBadge: string;
     clearSelected: string;
     emailLabel: string;
     roleLabel: string;
@@ -492,6 +495,9 @@ const zh: Dict = {
     searchPlaceholder: '输入邮箱或姓名搜索已注册用户…',
     searchNoResults: '未找到匹配的已注册用户',
     searching: '搜索中…',
+    searchFailed: '搜索失败，请重试。',
+    memberBadge: '已是成员',
+    disabledBadge: '已禁用',
     clearSelected: '清除已选用户',
     emailLabel: '邮箱',
     roleLabel: '角色',
@@ -957,6 +963,9 @@ const en: Dict = {
     searchPlaceholder: 'Search registered users by email or name…',
     searchNoResults: 'No matching registered users',
     searching: 'Searching…',
+    searchFailed: 'Search failed. Please try again.',
+    memberBadge: 'Already a member',
+    disabledBadge: 'Disabled',
     clearSelected: 'Clear selected user',
     emailLabel: 'Email',
     roleLabel: 'Role',

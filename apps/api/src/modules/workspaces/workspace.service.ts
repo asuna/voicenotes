@@ -15,7 +15,7 @@ import {
   workspaceMemberships,
   workspaces,
 } from '@voicenotes/db';
-import { and, asc, eq, ilike, isNull, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, eq, ilike, ne, or, sql } from 'drizzle-orm';
 import {
   AppError,
   ErrorCode,
@@ -65,48 +65,58 @@ export async function listUserWorkspaces(db: Db, userId: string): Promise<Worksp
   return rows;
 }
 
-export interface AddableUser {
+export interface DirectoryUser {
   userId: string;
   email: string;
   displayName: string;
+  /** Already a member of the searched workspace (re-adding is rejected). */
+  isMember: boolean;
+  /** Account is disabled (cannot sign in; re-adding is rejected). */
+  disabled: boolean;
 }
 
 /**
- * Directory search for the add-member flow: enabled users who are NOT yet
- * members of the workspace, matched case-insensitively on email or display
- * name. Owner/admin only — it exists to serve member management, so plain
- * members cannot enumerate the instance's users through it.
+ * Instance-wide directory search serving the add-member combobox: EVERY
+ * registered user — including existing members and disabled accounts, which
+ * are flagged so the UI can annotate them — matched case-insensitively on
+ * email or display name. Owner/admin only: it exists to serve member
+ * management, so plain members cannot enumerate the instance's users.
  */
-export async function searchAddableUsers(
+export async function searchDirectoryUsers(
   db: Db,
   input: { actorRole: MembershipRole; workspaceId: string; query: string; limit?: number },
-): Promise<AddableUser[]> {
+): Promise<DirectoryUser[]> {
   assertCanManage(input.actorRole);
   const limit = Math.min(Math.max(input.limit ?? 10, 1), 20);
   // Escape LIKE metacharacters so user input matches literally; drizzle binds
   // the value as a parameter, so this is pattern-escaping, not injection.
   const pattern = `%${input.query.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-  return db
-    .select({ userId: users.id, email: users.email, displayName: users.displayName })
-    .from(users)
+  const memberExists = db
+    .select({ one: sql`1` })
+    .from(workspaceMemberships)
     .where(
       and(
-        isNull(users.disabledAt),
-        or(ilike(users.email, pattern), ilike(users.displayName, pattern)),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(workspaceMemberships)
-            .where(
-              and(
-                eq(workspaceMemberships.workspaceId, input.workspaceId),
-                eq(workspaceMemberships.userId, users.id),
-              ),
-            ),
-        ),
+        eq(workspaceMemberships.workspaceId, input.workspaceId),
+        eq(workspaceMemberships.userId, users.id),
       ),
+    );
+  return db
+    .select({
+      userId: users.id,
+      email: users.email,
+      displayName: users.displayName,
+      isMember: sql<boolean>`exists(${memberExists})`,
+      disabled: sql<boolean>`(${users.disabledAt} is not null)`,
+    })
+    .from(users)
+    .where(or(ilike(users.email, pattern), ilike(users.displayName, pattern)))
+    .orderBy(
+      // Members first, then enabled users, then disabled; name within group.
+      sql`exists(${memberExists}) desc`,
+      sql`(${users.disabledAt} is not null) asc`,
+      asc(users.displayName),
+      asc(users.email),
     )
-    .orderBy(asc(users.displayName), asc(users.email))
     .limit(limit);
 }
 

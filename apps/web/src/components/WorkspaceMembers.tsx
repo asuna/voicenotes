@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch, clearWorkspaceCookie } from '@/lib/api-client';
 import { Combobox } from '@/components/ui/combobox';
@@ -45,10 +45,16 @@ export function WorkspaceMembers({
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<Array<{ userId: string; email: string; displayName: string }>>([]);
   const [searching, setSearching] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<{ userId: string; email: string; displayName: string } | null>(null);
+  const [searchResults, setSearchResults] = useState<
+    Array<{ userId: string; email: string; displayName: string; isMember: boolean; disabled: boolean }>
+  >([]);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<{ userId: string; email: string; displayName: string } | null>(
+    null,
+  );
   const [addRole, setAddRole] = useState<'admin' | 'member'>('member');
+  const searchRequestId = useRef(0);
 
   const load = useCallback(async () => {
     const response = await apiFetch(`/api/workspaces/${workspaceId}`);
@@ -73,30 +79,41 @@ export function WorkspaceMembers({
     if (!query) {
       setSearchResults([]);
       setSearching(false);
+      setSearchFailed(false);
       return;
     }
     setSearching(true);
-    let cancelled = false;
+    setSearchFailed(false);
+    // Sequence token: only the latest request may write results, so a slow
+    // response for an earlier keystroke cannot overwrite a newer one.
+    const requestId = ++searchRequestId.current;
     const timer = setTimeout(async () => {
       try {
         const response = await apiFetch(
           `/api/workspaces/${workspaceId}/members/search?q=${encodeURIComponent(query)}`,
         );
-        if (cancelled) return;
+        if (searchRequestId.current !== requestId) return;
         const payload = (await response.json().catch(() => null)) as {
-          users?: Array<{ userId: string; email: string; displayName: string }>;
+          users?: Array<{ userId: string; email: string; displayName: string; isMember: boolean; disabled: boolean }>;
         } | null;
-        setSearchResults(response.ok && payload?.users ? payload.users : []);
+        if (response.ok && payload?.users) {
+          setSearchResults(payload.users);
+          setSearchFailed(false);
+        } else {
+          // Surface failures (e.g. a stale API build without the search
+          // endpoint) instead of showing a misleading "no match".
+          setSearchResults([]);
+          setSearchFailed(true);
+        }
       } catch {
-        if (!cancelled) setSearchResults([]);
+        if (searchRequestId.current !== requestId) return;
+        setSearchResults([]);
+        setSearchFailed(true);
       } finally {
-        if (!cancelled) setSearching(false);
+        if (searchRequestId.current === requestId) setSearching(false);
       }
     }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   }, [workspaceId, searchQuery]);
   async function call(action: () => Promise<Response>): Promise<boolean> {
     setPending(true);
@@ -283,6 +300,15 @@ export function WorkspaceMembers({
                     value: user.userId,
                     label: user.displayName,
                     description: user.email,
+                    badges: [
+                      ...(user.isMember
+                        ? [{ text: dict.workspaces.memberBadge, tone: 'accent' as const }]
+                        : []),
+                      ...(user.disabled
+                        ? [{ text: dict.workspaces.disabledBadge, tone: 'danger' as const }]
+                        : []),
+                    ],
+                    muted: user.isMember || user.disabled,
                   }))}
                   value={
                     selectedUser
@@ -344,6 +370,11 @@ export function WorkspaceMembers({
                 </span>
               ) : null}
               <span className="text-xs text-fg-muted w-full">{dict.workspaces.membersAddHint}</span>
+              {searchFailed ? (
+                <span className="text-xs text-[var(--danger)] w-full" role="alert" data-testid="workspace-search-failed">
+                  {dict.workspaces.searchFailed}
+                </span>
+              ) : null}
             </form>
           ) : null}
 
@@ -399,6 +430,22 @@ export function WorkspaceMembers({
                               {dict.workspaces.makeOwner}
                             </button>
                           ) : null}
+                          {/* Remove: admins/owners may remove any non-owner
+                              member; removing yourself is leaving. */}
+                          <button
+                            type="button"
+                            className="ds-btn ds-btn-ghost ds-btn-sm"
+                            style={{ color: 'var(--danger)' }}
+                            disabled={pending}
+                            onClick={() => {
+                              if (window.confirm(dict.workspaces.removeConfirm)) {
+                                void removeMember(member.userId, isSelf);
+                              }
+                            }}
+                            data-testid={`workspace-member-remove-${member.userId}`}
+                          >
+                            {dict.workspaces.removeMember}
+                          </button>
                         </>
                       ) : null}
                     </span>

@@ -15,7 +15,7 @@ import {
   moveVoiceSessionBetweenWorkspaces,
   removeWorkspaceMember,
   renameWorkspace,
-  searchAddableUsers,
+  searchDirectoryUsers,
 } from './workspace.service.js';
 
 const WorkspaceNameSchema = z.string().trim().min(1).max(80);
@@ -167,7 +167,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): vo
     const { id } = parseParams(request.params, IdParamsSchema);
     const input = parseQuery(request.query, MemberSearchQuerySchema);
     const membership = await requireMembership(db, request.currentUser!.id, id);
-    const results = await searchAddableUsers(db, {
+    const results = await searchDirectoryUsers(db, {
       actorRole: membership.role,
       workspaceId: id,
       query: input.q,
