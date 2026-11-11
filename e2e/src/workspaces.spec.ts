@@ -92,7 +92,11 @@ test('team workspaces: create, share with a member, and move a session', async (
   const panel = page.getByTestId('workspace-panel');
   await expect(panel).toBeVisible();
   await expect(panel.getByTestId('workspace-name')).toHaveText('Product Team');
-  await panel.getByTestId('workspace-add-member-email').fill('team-mate@example.com');
+  await panel.getByTestId('workspace-add-member-email').fill('team-mate');
+  const results = panel.getByTestId('workspace-search-results');
+  await expect(results.getByRole('option', { name: /Team Mate/ })).toBeVisible();
+  await results.getByRole('option', { name: /Team Mate/ }).click();
+  await expect(panel.getByTestId('workspace-add-member-selected')).toContainText('team-mate@example.com');
   await panel.getByTestId('workspace-add-member-submit').click();
   await expect(panel.getByTestId('workspace-notice')).toHaveText(/已添加成员|Member added/);
 

@@ -39,6 +39,11 @@ interface Dict {
     createFailed: string;
     membersTitle: string;
     membersAddHint: string;
+    searchLabel: string;
+    searchPlaceholder: string;
+    searchNoResults: string;
+    searching: string;
+    clearSelected: string;
     emailLabel: string;
     roleLabel: string;
     roleOwner: string;
@@ -483,6 +488,11 @@ const zh: Dict = {
     createFailed: '创建工作区失败，请重试。',
     membersTitle: '成员',
     membersAddHint: '添加实例中已注册的用户。',
+    searchLabel: '成员搜索',
+    searchPlaceholder: '输入邮箱或姓名搜索已注册用户…',
+    searchNoResults: '未找到匹配的已注册用户',
+    searching: '搜索中…',
+    clearSelected: '清除已选用户',
     emailLabel: '邮箱',
     roleLabel: '角色',
     roleOwner: '所有者',
@@ -943,6 +953,11 @@ const en: Dict = {
     createFailed: 'Could not create the workspace. Please try again.',
     membersTitle: 'Members',
     membersAddHint: 'Add a user who is already registered on this instance.',
+    searchLabel: 'Member search',
+    searchPlaceholder: 'Search registered users by email or name…',
+    searchNoResults: 'No matching registered users',
+    searching: 'Searching…',
+    clearSelected: 'Clear selected user',
     emailLabel: 'Email',
     roleLabel: 'Role',
     roleOwner: 'Owner',

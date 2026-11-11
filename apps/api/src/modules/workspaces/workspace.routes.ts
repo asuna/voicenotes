@@ -15,6 +15,7 @@ import {
   moveVoiceSessionBetweenWorkspaces,
   removeWorkspaceMember,
   renameWorkspace,
+  searchAddableUsers,
 } from './workspace.service.js';
 
 const WorkspaceNameSchema = z.string().trim().min(1).max(80);
@@ -27,7 +28,19 @@ const AddMemberSchema = z.object({
 const ChangeRoleSchema = z.object({ role: z.enum(['owner', 'admin', 'member']) });
 const IdParamsSchema = z.object({ id: z.string().uuid() });
 const MemberParamsSchema = z.object({ id: z.string().uuid(), userId: z.string().uuid() });
+const MemberSearchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(100),
+  limit: z.coerce.number().int().min(1).max(20).optional(),
+});
 const MoveSessionSchema = z.object({ targetWorkspaceId: z.string().uuid() });
+
+function parseQuery<T>(query: unknown, schema: z.ZodType<T>): T {
+  const result = schema.safeParse(query);
+  if (!result.success) {
+    throw new AppError(ErrorCode.ValidationError, 'Request validation failed.');
+  }
+  return result.data;
+}
 
 function parseParams<T>(params: unknown, schema: z.ZodType<T>): T {
   const result = schema.safeParse(params);
@@ -36,7 +49,6 @@ function parseParams<T>(params: unknown, schema: z.ZodType<T>): T {
   }
   return result.data;
 }
-
 
 /**
  * Loads the actor's membership in a *specific* workspace — not the active
@@ -150,6 +162,19 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): vo
     return { member };
   });
 
+  // Directory search serving the add-member combobox (admin/owner only).
+  app.get('/api/workspaces/:id/members/search', { preHandler: app.requireAuth }, async (request) => {
+    const { id } = parseParams(request.params, IdParamsSchema);
+    const input = parseQuery(request.query, MemberSearchQuerySchema);
+    const membership = await requireMembership(db, request.currentUser!.id, id);
+    const results = await searchAddableUsers(db, {
+      actorRole: membership.role,
+      workspaceId: id,
+      query: input.q,
+      limit: input.limit,
+    });
+    return { users: results };
+  });
   // Role change; role=owner performs the ownership transfer (owner only).
   app.patch('/api/workspaces/:id/members/:userId', { preHandler: app.requireAuth }, async (request) => {
     const { id, userId } = parseParams(request.params, MemberParamsSchema);

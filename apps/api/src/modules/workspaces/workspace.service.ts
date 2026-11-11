@@ -15,7 +15,7 @@ import {
   workspaceMemberships,
   workspaces,
 } from '@voicenotes/db';
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, ilike, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import {
   AppError,
   ErrorCode,
@@ -63,6 +63,51 @@ export async function listUserWorkspaces(db: Db, userId: string): Promise<Worksp
       asc(workspaces.createdAt),
     );
   return rows;
+}
+
+export interface AddableUser {
+  userId: string;
+  email: string;
+  displayName: string;
+}
+
+/**
+ * Directory search for the add-member flow: enabled users who are NOT yet
+ * members of the workspace, matched case-insensitively on email or display
+ * name. Owner/admin only — it exists to serve member management, so plain
+ * members cannot enumerate the instance's users through it.
+ */
+export async function searchAddableUsers(
+  db: Db,
+  input: { actorRole: MembershipRole; workspaceId: string; query: string; limit?: number },
+): Promise<AddableUser[]> {
+  assertCanManage(input.actorRole);
+  const limit = Math.min(Math.max(input.limit ?? 10, 1), 20);
+  // Escape LIKE metacharacters so user input matches literally; drizzle binds
+  // the value as a parameter, so this is pattern-escaping, not injection.
+  const pattern = `%${input.query.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+  return db
+    .select({ userId: users.id, email: users.email, displayName: users.displayName })
+    .from(users)
+    .where(
+      and(
+        isNull(users.disabledAt),
+        or(ilike(users.email, pattern), ilike(users.displayName, pattern)),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(workspaceMemberships)
+            .where(
+              and(
+                eq(workspaceMemberships.workspaceId, input.workspaceId),
+                eq(workspaceMemberships.userId, users.id),
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(asc(users.displayName), asc(users.email))
+    .limit(limit);
 }
 
 export async function createTeamWorkspace(

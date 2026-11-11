@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch, clearWorkspaceCookie } from '@/lib/api-client';
+import { Combobox } from '@/components/ui/combobox';
 import type { Dictionary } from '@/lib/i18n';
 
 interface MemberDto {
@@ -43,7 +44,10 @@ export function WorkspaceMembers({
   const [pending, setPending] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<Array<{ userId: string; email: string; displayName: string }>>([]);
+  const [searching, setSearching] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<{ userId: string; email: string; displayName: string } | null>(null);
   const [addRole, setAddRole] = useState<'admin' | 'member'>('member');
 
   const load = useCallback(async () => {
@@ -62,6 +66,38 @@ export function WorkspaceMembers({
     void load();
   }, [load]);
 
+  // Debounced server-side search for the add-member combobox. The endpoint is
+  // manage-only, matching the visibility of the add-member form.
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (!query) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const response = await apiFetch(
+          `/api/workspaces/${workspaceId}/members/search?q=${encodeURIComponent(query)}`,
+        );
+        if (cancelled) return;
+        const payload = (await response.json().catch(() => null)) as {
+          users?: Array<{ userId: string; email: string; displayName: string }>;
+        } | null;
+        setSearchResults(response.ok && payload?.users ? payload.users : []);
+      } catch {
+        if (!cancelled) setSearchResults([]);
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [workspaceId, searchQuery]);
   async function call(action: () => Promise<Response>): Promise<boolean> {
     setPending(true);
     setNotice(null);
@@ -100,7 +136,7 @@ export function WorkspaceMembers({
 
   async function addMember(event: React.FormEvent) {
     event.preventDefault();
-    const trimmed = email.trim();
+    const trimmed = (selectedUser?.email ?? searchQuery).trim();
     if (!trimmed || pending) return;
     if (
       await call(() =>
@@ -111,7 +147,8 @@ export function WorkspaceMembers({
         }),
       )
     ) {
-      setEmail('');
+      setSearchQuery('');
+      setSelectedUser(null);
       setNotice(dict.workspaces.memberAdded);
       await load();
     }
@@ -239,16 +276,35 @@ export function WorkspaceMembers({
 
           {canManage ? (
             <form className="mt-3 flex items-end gap-2 flex-wrap" onSubmit={addMember}>
-              <label className="flex flex-col gap-1 text-xs text-fg-muted">
-                {dict.workspaces.emailLabel}
-                <input
-                  type="email"
-                  className="ds-input text-sm"
-                  value={email}
-                  required
-                  autoComplete="off"
-                  onChange={(event) => setEmail(event.target.value)}
-                  data-testid="workspace-add-member-email"
+              <label className="flex flex-col gap-1 text-xs text-fg-muted min-w-0 flex-1">
+                {dict.workspaces.searchLabel}
+                <Combobox
+                  options={searchResults.map((user) => ({
+                    value: user.userId,
+                    label: user.displayName,
+                    description: user.email,
+                  }))}
+                  value={
+                    selectedUser
+                      ? { value: selectedUser.userId, label: selectedUser.displayName, description: selectedUser.email }
+                      : null
+                  }
+                  onValueChange={(option) =>
+                    setSelectedUser(
+                      option
+                        ? { userId: option.value, email: option.description ?? '', displayName: option.label }
+                        : null,
+                    )
+                  }
+                  inputValue={searchQuery}
+                  onInputValueChange={setSearchQuery}
+                  loading={searching}
+                  placeholder={dict.workspaces.searchPlaceholder}
+                  emptyText={dict.workspaces.searchNoResults}
+                  loadingText={dict.workspaces.searching}
+                  ariaLabel={dict.workspaces.searchLabel}
+                  inputTestId="workspace-add-member-email"
+                  listboxTestId="workspace-search-results"
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs text-fg-muted">
@@ -266,11 +322,27 @@ export function WorkspaceMembers({
               <button
                 type="submit"
                 className="ds-btn ds-btn-primary ds-btn-sm"
-                disabled={pending || !email.trim()}
+                disabled={pending || (!selectedUser && !searchQuery.trim())}
                 data-testid="workspace-add-member-submit"
               >
                 {pending ? dict.workspaces.adding : dict.workspaces.addSubmit}
               </button>
+              {selectedUser ? (
+                <span className="text-xs text-fg-muted w-full flex items-center gap-1.5">
+                  <span className="ds-badge ds-badge-accent" data-testid="workspace-add-member-selected">
+                    {selectedUser.displayName} · {selectedUser.email}
+                    <button
+                      type="button"
+                      className="ml-1"
+                      aria-label={dict.workspaces.clearSelected}
+                      onClick={() => setSelectedUser(null)}
+                      data-testid="workspace-add-member-clear"
+                    >
+                      ✕
+                    </button>
+                  </span>
+                </span>
+              ) : null}
               <span className="text-xs text-fg-muted w-full">{dict.workspaces.membersAddHint}</span>
             </form>
           ) : null}

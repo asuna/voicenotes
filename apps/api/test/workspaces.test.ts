@@ -345,6 +345,83 @@ describe('workspace membership (multi-user sharing)', () => {
   });
 });
 
+describe('member search for the add-member combobox', () => {
+  async function searchTeam() {
+    const owner = await makeUser('search-owner@example.com', 'Search Owner');
+    const teamCreated = await owner.client.post('/api/workspaces', { name: 'Search Team' });
+    const teamId = ((await teamCreated.json()) as { id: string }).id;
+    return { owner, teamId };
+  }
+
+  it('finds users by display name or email substring, excluding members and disabled users', async () => {
+    const { owner, teamId } = await searchTeam();
+    const alice = await makeUser('alice@example.com', 'Alice Aardvark');
+    const bob = await makeUser('bob@example.com', 'Bob Baker');
+    const carol = await makeUser('carol@example.com', 'Carol Coworker');
+
+    // Alice joins; Carol is disabled by the System Administrator.
+    const added = await owner.client.post(`/api/workspaces/${teamId}/members`, {
+      email: 'alice@example.com',
+    });
+    expect(added.status).toBe(201);
+    const admin = await adminClient();
+    const disabled = await admin.put(`/api/ops/users/${carol.userId}/disabled`, { disabled: true });
+    expect(disabled.status).toBe(200);
+
+    // Display-name hit that is already a member → excluded, empty result.
+    const byName = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=aardvark`);
+    expect(byName.status).toBe(200);
+    expect(((await byName.json()) as { users: unknown[] }).users).toEqual([]);
+
+    // Case-insensitive email substring hit → Bob.
+    const byEmail = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=BOB@EXAMPLE`);
+    const emailHits = ((await byEmail.json()) as { users: Array<{ userId: string; email: string }> }).users;
+    expect(emailHits.map((user) => user.email)).toEqual(['bob@example.com']);
+    expect(emailHits[0]!.userId).toBe(bob.userId);
+
+    // Disabled users are not searchable.
+    const byDisabled = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=carol`);
+    expect(((await byDisabled.json()) as { users: unknown[] }).users).toEqual([]);
+
+    // The acting owner themselves is a member → never in the results.
+    const bySelf = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=search-owner`);
+    expect(((await bySelf.json()) as { users: unknown[] }).users).toEqual([]);
+
+    // LIKE metacharacters match literally, not as wildcards.
+    const wildcard = await owner.client.get(
+      `/api/workspaces/${teamId}/members/search?q=${encodeURIComponent('%')}`,
+    );
+    expect(((await wildcard.json()) as { users: unknown[] }).users).toEqual([]);
+
+    // Ordering by display name + limit coercion from the querystring.
+    // Ordering by display name + limit coercion from the querystring.
+    // Matches: Admin (instance admin) and Bob — Alice is a member, Carol is
+    // disabled, the acting owner is a member.
+    const limited = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=e&limit=2`);
+    const limitedHits = ((await limited.json()) as { users: Array<{ email: string }> }).users;
+    expect(limitedHits.map((user) => user.email)).toEqual(['admin@example.com', 'bob@example.com']);
+    void alice;
+  });
+
+  it('is manage-only; outsiders 404; blank query is a validation error', async () => {
+    const { owner, teamId } = await searchTeam();
+    const member = await makeUser('search-member@example.com', 'Search Member');
+    await owner.client.post(`/api/workspaces/${teamId}/members`, {
+      email: 'search-member@example.com',
+    });
+    const outsider = await makeUser('search-outsider@example.com', 'Outsider');
+
+    const forbidden = await member.client.get(`/api/workspaces/${teamId}/members/search?q=bob`);
+    expect(forbidden.status).toBe(403);
+
+    const missing = await outsider.client.get(`/api/workspaces/${teamId}/members/search?q=bob`);
+    expect(missing.status).toBe(404);
+
+    const blank = await owner.client.get(`/api/workspaces/${teamId}/members/search?q=${' '}`);
+    expect(blank.status).toBe(400);
+    expect((await errorOf(blank)).code).toBe('validation_error');
+  });
+});
 describe('moving voice sessions between workspaces', () => {
   it('rewrites every session-scoped workspace_id, re-links tags, keeps shares working, and audits both sides', async () => {
     const owner = await makeUser('mover@example.com', 'Mover');
