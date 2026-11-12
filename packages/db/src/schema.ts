@@ -593,6 +593,18 @@ export const auditEvents = pgTable(
   },
   (table) => [index('audit_events_created_idx').on(table.createdAt)],
 );
+/**
+ * Per-workspace transcription tuning. One row per workspace; `hotwords` is a
+ * newline-separated term list biased into providers that support vocabulary
+ * prompting (OpenAI-compatible `prompt`).
+ */
+export const workspaceSettings = pgTable('workspace_settings', {
+  workspaceId: uuid('workspace_id')
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  hotwords: text('hotwords').notNull().default(''),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const usersRelations = relations(users, ({ many }) => ({
   identities: many(authIdentities),

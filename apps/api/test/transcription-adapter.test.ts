@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createServer, type Server } from 'node:http';
 import { startApiHarness, type ApiHarness } from './harness.js';
 import {
   elevenLabsTranscriptionAdapter,
@@ -22,6 +23,68 @@ beforeEach(async () => {
 });
 
 /** Adapter contract against the controlled mock endpoint. */
+describe('OpenAI adapter hotword biasing', () => {
+  let server: Server;
+  let captured: string;
+  let url: string;
+
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      let raw = '';
+      req.on('data', (chunk) => (raw += chunk));
+      req.on('end', () => {
+        captured = raw;
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({
+          text: 'ok',
+          language: 'en',
+          segments: [{ start: 0, end: 2, text: 'a' }],
+        }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('no address');
+    url = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('sends workspace hotwords as the whisper prompt field', async () => {
+    const adapter = openAiTranscriptionAdapter();
+    await adapter.transcribe({
+      model: 'whisper-1',
+      language: null,
+      options: {},
+      timeoutMs: 3_000,
+      baseUrl: url,
+      credential: 'good-key',
+      audioPath: '/dev/null',
+      hotwords: 'VoiceNotes\n张伟\n间位麻醉',
+    });
+    expect(captured).toContain('name="prompt"');
+    expect(captured).toContain('VoiceNotes');
+    expect(captured).toContain('间位麻醉');
+  });
+
+  it('omits the prompt field when no hotwords are configured', async () => {
+    captured = '';
+    const adapter = openAiTranscriptionAdapter();
+    await adapter.transcribe({
+      model: 'whisper-1',
+      language: null,
+      options: {},
+      timeoutMs: 3_000,
+      baseUrl: url,
+      credential: 'good-key',
+      audioPath: '/dev/null',
+    });
+    expect(captured).not.toContain('name="prompt"');
+  });
+});
+
 describe('OpenAI transcription adapter contract', () => {
   const adapter = openAiTranscriptionAdapter();
   const base = { model: 'whisper-1', language: null, options: {}, timeoutMs: 3_000 }; // mock slow path delays 6s

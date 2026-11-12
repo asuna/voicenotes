@@ -15,6 +15,7 @@ import {
 import {
   mindMaps,
   notePreviews,
+  workspaceSettings,
   notes,
   processingAttempts,
   processingStages,
@@ -538,12 +539,19 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
     debugLog('calling_adapter', { provider: resolved.meta.provider, model: resolved.meta.model });
     let result: TranscriptionResult;
     try {
+      const hotwordRows = await db
+        .select({ hotwords: workspaceSettings.hotwords })
+        .from(workspaceSettings)
+        .where(eq(workspaceSettings.workspaceId, stage.workspaceId))
+        .limit(1);
+      const hotwords = hotwordRows[0]?.hotwords.trim() || undefined;
       result = await adapter.transcribe({
         audioPath: mediaStore.localPath(storageKey),
         model: resolved.meta.model,
         baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
         credential: resolved.credential ?? '',
         language: sessionRows[0]?.transcriptLanguage ?? 'auto',
+        ...(hotwords ? { hotwords } : {}),
         options: {
           ...resolved.meta.options,
           ...(sessionRows[0]?.speakerMode === 'on' ? { diarize: true } : {}),

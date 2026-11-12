@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { AppError, EmailSchema, ErrorCode, type MembershipRole } from '@voicenotes/domain';
-import { voiceSessions, workspaceMemberships, workspaces, type Db } from '@voicenotes/db';
+import { voiceSessions, workspaceMemberships, workspaceSettings, workspaces, type Db } from '@voicenotes/db';
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
 import { recordAudit } from '../../lib/audit.js';
@@ -33,6 +33,7 @@ const MemberSearchQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(20).optional(),
 });
 const MoveSessionSchema = z.object({ targetWorkspaceId: z.string().uuid() });
+const HotwordsSchema = z.object({ hotwords: z.string().max(4000) });
 
 function parseQuery<T>(query: unknown, schema: z.ZodType<T>): T {
   const result = schema.safeParse(query);
@@ -78,6 +79,49 @@ async function requireMembership(
 
 export function registerWorkspaceRoutes(app: FastifyInstance, deps: AppDeps): void {
   const { db } = deps;
+
+  // Workspace hotwords: newline-separated terms biased into transcription
+  // providers that support vocabulary prompting. Members read; admins/owners
+  // write.
+  app.get('/api/workspace/hotwords', { preHandler: app.requireAuth }, async (request) => {
+    const workspaceId = request.workspaceContext!.workspaceId;
+    const rows = await db
+      .select({ hotwords: workspaceSettings.hotwords })
+      .from(workspaceSettings)
+      .where(eq(workspaceSettings.workspaceId, workspaceId))
+      .limit(1);
+    return { hotwords: rows[0]?.hotwords ?? '' };
+  });
+
+  app.put('/api/workspace/hotwords', { preHandler: app.requireAuth }, async (request) => {
+    const ctx = request.workspaceContext!;
+    if (ctx.role !== 'owner' && ctx.role !== 'admin') {
+      throw new AppError(ErrorCode.Forbidden, 'Workspace admin or owner required.');
+    }
+    const input = parseBody(request.body, HotwordsSchema);
+    const normalized = input.hotwords
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 200)
+      .join('\n');
+    await db
+      .insert(workspaceSettings)
+      .values({ workspaceId: ctx.workspaceId, hotwords: normalized, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: workspaceSettings.workspaceId,
+        set: { hotwords: normalized, updatedAt: new Date() },
+      });
+    await recordAudit(db, {
+      workspaceId: ctx.workspaceId,
+      actorUserId: request.currentUser!.id,
+      action: 'workspace.hotwords',
+      resourceKind: 'workspace',
+      resourceId: ctx.workspaceId,
+      summary: `${normalized ? normalized.split('\n').length : 0} terms`,
+    });
+    return { hotwords: normalized };
+  });
 
   // Create a Team Workspace; the creator becomes its owner.
   app.post('/api/workspaces', { preHandler: app.requireAuth }, async (request, reply) => {

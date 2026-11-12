@@ -180,6 +180,15 @@ interface Dict {
     moveTo: string;
     moveFailed: string;
   };
+  hotwords: {
+    title: string;
+    hint: string;
+    placeholder: string;
+    save: string;
+    saving: string;
+    saved: string;
+    readOnlyHint: string;
+  };
   mindmap: {
     title: string;
     empty: string;
@@ -685,6 +694,15 @@ const zh: Dict = {
     empty: '暂无未读通知。',
     markRead: '标为已读',
   },
+  hotwords: {
+    title: '术语与热词',
+    hint: '每行一个术语（产品名、人名、专有名词、易错词），保存后用于提升后续转写的准确率。当前对 OpenAI 兼容转写生效。',
+    placeholder: '例如：\nVoiceNotes\n张伟\n间位麻醉',
+    save: '保存',
+    saving: '保存中…',
+    saved: '已保存，后续转写将使用这些热词。',
+    readOnlyHint: '仅工作区管理员/所有者可修改。',
+  },
   mindmap: {
     title: '思维导图',
     empty: '摘要完成后将基于转录自动生成思维导图。',
@@ -1146,6 +1164,15 @@ const en: Dict = {
     title: 'Notifications',
     empty: 'No unread notifications.',
     markRead: 'Mark read',
+  },
+  hotwords: {
+    title: 'Terms & hotwords',
+    hint: 'One term per line (product names, people, jargon, easily misheard words). Saved hotwords bias future transcriptions. Currently effective for OpenAI-compatible transcription.',
+    placeholder: 'e.g.\nVoiceNotes\nDr. Zhang\nMAI-Transcribe',
+    save: 'Save',
+    saving: 'Saving…',
+    saved: 'Saved — future transcriptions will use these hotwords.',
+    readOnlyHint: 'Only workspace admins/owners can edit.',
   },
   mindmap: {
     title: 'Mind Map',

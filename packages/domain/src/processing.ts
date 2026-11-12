@@ -60,6 +60,8 @@ export interface TranscribeInput {
   baseUrl: string;
   credential: string;
   language: string | null;
+  /** Workspace hotword list (newline-separated) biased via provider prompt. */
+  hotwords?: string;
   options: Record<string, string | number | boolean>;
   timeoutMs: number;
   signal?: AbortSignal;

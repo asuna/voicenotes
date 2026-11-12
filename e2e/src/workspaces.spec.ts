@@ -164,6 +164,17 @@ test('team workspaces: create, share with a member, and move a session', async (
     await memberContext.close();
   }
 
+  // Workspace hotwords persist for future transcriptions.
+  await page.goto('/settings');
+  const hotwordPanel = page.getByTestId('hotwords-panel');
+  await expect(hotwordPanel).toBeVisible();
+  const hotwords = 'VoiceNotes\n间位麻醉';
+  await hotwordPanel.getByTestId('hotwords-input').fill(hotwords);
+  await hotwordPanel.getByTestId('hotwords-save').click();
+  await expect(hotwordPanel.getByTestId('hotwords-notice')).toHaveText(/已保存|Saved/);
+  await page.reload();
+  await expect(page.getByTestId('hotwords-input')).toHaveValue(hotwords);
+
   // Admins/owners can remove members from the list (owner does it here).
   await openWorkspaceMenu(page);
   await page.getByTestId('workspace-menu').getByRole('menuitemradio', { name: /Product Team/ }).click();

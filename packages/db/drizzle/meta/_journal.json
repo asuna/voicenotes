@@ -127,6 +127,13 @@
       "when": 1794416247518,
       "tag": "0017_add_mind_maps",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794480690999,
+      "tag": "0018_add_workspace_settings",
+      "breakpoints": true
     }
   ]
 }

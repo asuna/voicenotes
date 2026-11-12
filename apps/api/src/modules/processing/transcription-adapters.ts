@@ -57,6 +57,11 @@ export function openAiTranscriptionAdapter(): TranscriptionAdapter {
       if (input.language && input.language !== 'auto') {
         form.append('language', input.language);
       }
+      // Vocabulary biasing: Whisper's prompt steers recognition toward
+      // workspace hotwords (product names, jargon, rare spellings).
+      if (input.hotwords) {
+        form.append('prompt', input.hotwords);
+      }
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), input.timeoutMs);
