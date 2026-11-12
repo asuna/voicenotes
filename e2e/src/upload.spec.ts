@@ -170,6 +170,43 @@ test.describe('upload and first recording', () => {
     ]);
     expect(pngDownload.suggestedFilename()).toMatch(/^mindmap-.*\.png$/);
 
+    // Collapsing must keep the toggled node inside the viewport: zoom in,
+    // pan so the canvas origin leaves the view while the root stays visible,
+    // then collapse the root — it must not jump back to the origin.
+    for (let i = 0; i < 5; i++) await page.getByTestId('mindmap-zoom-in').click();
+    await expect(page.getByTestId('mindmap-zoom-label')).toHaveText('249%');
+    const box2 = (await canvas.boundingBox())!;
+    const rootScreenY = await page.evaluate(() => {
+      const g = [...document.querySelectorAll('[data-testid="mindmap-node"]')].find((el) =>
+        el.textContent?.includes('Meeting topic'),
+      );
+      return (g as SVGGElement).getBoundingClientRect().top;
+    });
+    // Center the root vertically in the canvas.
+    const targetY = box2.y + box2.height / 2;
+    const dy = targetY - rootScreenY;
+    await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2 + dy, { steps: 6 });
+    await page.mouse.up();
+    const rootBox = await page.evaluate(() => {
+      const g = [...document.querySelectorAll('[data-testid="mindmap-node"]')].find((el) =>
+        el.textContent?.includes('Meeting topic'),
+      );
+      const r = (g as SVGGElement).getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await page.mouse.click(rootBox.x, rootBox.y);
+    const anchored = await page.evaluate(() => {
+      const canvas = document.querySelector('[data-testid="mindmap-canvas"]')!.getBoundingClientRect();
+      const g = [...document.querySelectorAll('[data-testid="mindmap-node"]')].find((el) =>
+        el.textContent?.includes('Meeting topic'),
+      );
+      const r = (g as SVGGElement).getBoundingClientRect();
+      return r.top >= canvas.top - 1 && r.bottom <= canvas.bottom + 1;
+    });
+    expect(anchored, 'collapsed root must stay inside the viewport').toBe(true);
+
     // Manual regeneration: synchronous endpoint, tree re-renders after refresh.
     await page.getByTestId('mindmap-regenerate').click();
     await expect(page.getByTestId('mindmap-regenerate')).toBeEnabled({ timeout: 30_000 });

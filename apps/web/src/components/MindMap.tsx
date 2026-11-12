@@ -142,6 +142,9 @@ export function MindMap({
     pinch?: { dist: number; k: number; mid: { x: number; y: number }; vx: number; vy: number };
   } | null>(null);
   const suppressClickRef = useRef(false);
+  // Node to keep visually anchored across a relayout (collapse/expand move
+  // nodes; without re-panning the toggled node can leave the viewport).
+  const anchorRef = useRef<{ path: string; relX: number; relY: number } | null>(null);
 
   useEffect(() => {
     viewRef.current = view;
@@ -233,11 +236,37 @@ export function MindMap({
     return { nodes, width, height: rootResult.height };
   }, [root, collapsed]);
 
+  // Re-pan so the anchored node keeps its on-canvas position after the
+  // relayout — collapsing pulls nodes toward the origin, which is often
+  // outside the current viewport.
+  useEffect(() => {
+    const anchor = anchorRef.current;
+    if (!anchor || !layout) return;
+    anchorRef.current = null;
+    const node = layout.nodes.find((n) => n.path === anchor.path);
+    if (!node) return;
+    setView((v) => ({ ...v, x: anchor.relX - node.x * v.k, y: anchor.relY - node.y * v.k }));
+  }, [layout]);
+
+  function anchorNode(path: string) {
+    const node = layout?.nodes.find((n) => n.path === path);
+    if (!node) {
+      anchorRef.current = null;
+      return;
+    }
+    anchorRef.current = {
+      path: node.path,
+      relX: viewRef.current.x + node.x * viewRef.current.k,
+      relY: viewRef.current.y + node.y * viewRef.current.k,
+    };
+  }
+
   function toggle(path: string) {
     if (suppressClickRef.current) {
       suppressClickRef.current = false;
       return;
     }
+    anchorNode(path);
     setCollapsed((prev) => {
       const next = new Set(prev);
       if (next.has(path)) next.delete(path);
@@ -471,7 +500,10 @@ export function MindMap({
           <button
             type="button"
             className="ds-btn ds-btn-ghost ds-btn-sm"
-            onClick={() => setCollapsed(new Set())}
+            onClick={() => {
+              anchorNode('');
+              setCollapsed(new Set());
+            }}
             data-testid="mindmap-expand"
           >
             <Icon name="merge" size={13} />
@@ -481,6 +513,7 @@ export function MindMap({
             type="button"
             className="ds-btn ds-btn-ghost ds-btn-sm"
             onClick={() => {
+              anchorNode('');
               const all = new Set<string>();
               const walk = (node: MindMapNodeDto, path: string) => {
                 if ((node.children?.length ?? 0) > 0) {
