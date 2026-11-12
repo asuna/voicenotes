@@ -152,7 +152,7 @@ export function SessionReadingPane({
   }));
 
   return (
-    <section className="flex-1 min-w-0 w-full lg:h-full flex flex-col" data-testid="session-reading">
+    <section className="flex-1 min-h-0 min-w-0 w-full lg:h-full flex flex-col" data-testid="session-reading">
       <AutoRefresh status={detail.session.status} />
       {detail.staleNote ? (
         <div className="error-banner" role="status" data-testid="stale-note" style={{ margin: '0.75rem 1.5rem 0' }}>

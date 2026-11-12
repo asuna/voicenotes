@@ -155,6 +155,30 @@ test('session detail preserves title, note, transcript, preview and export inter
     await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
     await expect(page.getByTestId('note')).toBeVisible();
     await expectNoOverflow(page);
+    if (view.width === 390) {
+      // Regression: the shell is h-dvh overflow-hidden and the reading pane
+      // is a flex child — without min-h-0 it grew to content height and the
+      // whole detail page was unscrollable on narrow screens.
+      const scrolled = await page.evaluate(() => {
+        const root = document.querySelector('[data-testid="session-reading"]');
+        if (!root) return -1;
+        const scrollables = [...root.querySelectorAll<HTMLElement>('*')].filter((el) => {
+          const oy = getComputedStyle(el).overflowY;
+          return oy === 'auto' || oy === 'scroll';
+        });
+        if (scrollables.length === 0) return -1;
+        const el = scrollables[0]!;
+        const marker = document.createElement('div');
+        marker.style.height = '2000px';
+        el.appendChild(marker);
+        el.scrollTop = 1500;
+        const ok = el.scrollTop > 0;
+        marker.remove();
+        el.scrollTop = 0;
+        return ok ? 1 : -1;
+      });
+      expect(scrolled, 'session detail must have a working scroll container').toBe(1);
+    }
     await page.screenshot({ path: testInfo.outputPath(`detail-${view.width}-${view.theme}.png`), fullPage: true });
   }
   // The last viewport is 320px wide. Exercise the editing states, not just read mode.

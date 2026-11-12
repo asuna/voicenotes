@@ -365,6 +365,13 @@ describe('upload and first recording (full-app seam)', () => {
     }
   });
 
+  it('returns 404 (not 500) for a malformed session id', async () => {
+    const { client } = await authedClient({ withProvider: false });
+    const detail = await client.get('/api/sessions/not-a-uuid');
+    expect(detail.status).toBe(404);
+    expect((await errorOf(detail)).code).toBe('not_found');
+  });
+
   function envSource(h: ApiHarness): Record<string, string> {
     return {
       DATABASE_URL: h.databaseUrl,

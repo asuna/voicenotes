@@ -282,6 +282,12 @@ export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps)
 
   app.get('/api/sessions/:id', { preHandler: app.requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    // A non-uuid id would otherwise surface as a 500 from the database layer.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      return reply.code(404).send({
+        error: { code: ErrorCode.NotFound, message: 'Voice session not found.' },
+      });
+    }
     const workspaceId = request.workspaceContext!.workspaceId;
     // Every load matches id AND workspace_id (authorization never relies on ID alone).
     const rows = await db

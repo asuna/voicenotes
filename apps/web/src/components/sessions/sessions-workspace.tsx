@@ -73,6 +73,11 @@ export async function SessionsWorkspace({
   let effective: { transcription: { provider: string; model: string } | null } = {
     transcription: null,
   };
+  const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (selectedId && !UUID_PATTERN.test(selectedId)) {
+    // Deep links with garbage ids must not reach the API (it would only 500).
+    notFound();
+  }
   if (selectedId) {
     const detailResponse = await apiFetch(`/api/sessions/${selectedId}`);
     if (!detailResponse?.ok) {

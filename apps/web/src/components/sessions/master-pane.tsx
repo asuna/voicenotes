@@ -128,7 +128,7 @@ export function SessionsMasterPane({
 
   return (
     <section
-      className={`w-full lg:w-[360px] lg:flex-none lg:h-full flex flex-col border-b lg:border-b-0 border-r border-border bg-surface ${hideOnMobile ? "max-lg:hidden" : "max-lg:flex-1"}`}
+      className={`w-full min-h-0 lg:w-[360px] lg:flex-none lg:h-full flex flex-col border-b lg:border-b-0 border-r border-border bg-surface ${hideOnMobile ? "max-lg:hidden" : "max-lg:flex-1"}`}
       data-testid="sessions-master"
     >
       <div className="flex-none px-4 pt-4 pb-2">
