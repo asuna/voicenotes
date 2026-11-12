@@ -102,6 +102,25 @@ test.describe('upload and first recording', () => {
     await page.getByRole('tab', { name: /思维导图|Mind Map/ }).click();
     await expect(page.getByTestId('mindmap-svg')).toBeVisible();
     await expect(page.getByTestId('mindmap-node').filter({ hasText: 'Meeting topic' })).toBeVisible();
+
+    // Labels never escape their node rects (CJK-aware pixel truncation); the
+    // long fixture label must be actively truncated.
+    const overflow = await page.evaluate(() => {
+      let escaping = 0;
+      let truncated = 0;
+      document.querySelectorAll('[data-testid="mindmap-node"]').forEach((g) => {
+        const text = g.querySelector('text');
+        const rect = g.querySelector('rect');
+        if (!text || !rect) return;
+        if (text.textContent?.includes('…')) truncated += 1;
+        const tb = text.getBBox();
+        const rx = parseFloat(rect.getAttribute('x') ?? '0');
+        if (tb.x + tb.width > rx + 190 + 1.5) escaping += 1;
+      });
+      return { escaping, truncated };
+    });
+    expect(overflow.escaping).toBe(0);
+    expect(overflow.truncated).toBeGreaterThan(0);
     await page.getByTestId('mindmap-collapse').click();
     await expect(page.getByTestId('mindmap-svg').locator('g[data-testid="mindmap-node"]')).toHaveCount(1);
     await page.getByTestId('mindmap-expand').click();

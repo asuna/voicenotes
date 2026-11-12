@@ -18,7 +18,6 @@ const NODE_H = 28;
 const H_GAP = 56;
 const ROW = 36;
 const GAP = 12;
-const MAX_LABEL = 26;
 const K_MIN = 0.35;
 const K_MAX = 2.5;
 
@@ -27,6 +26,28 @@ const PALETTE = ['#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0891b2
 
 function branchColor(branch: number): string {
   return PALETTE[branch % PALETTE.length]!;
+}
+
+/**
+ * Pixel-budget label truncation — character counts lie for CJK (full-width
+ * glyphs are ~2x latin), which is exactly how labels overflowed the node
+ * rects. Deterministic (no DOM measuring) so SSR and client agree.
+ */
+function fitLabel(label: string, budgetPx: number, suffix: string): string {
+  const charWidth = (ch: string): number => (ch.charCodeAt(0) > 0x2e80 ? 12.4 : 7);
+  const suffixWidth = [...suffix].reduce((sum, ch) => sum + charWidth(ch), 0) + 8;
+  let used = 0;
+  let cut = label.length;
+  for (let i = 0; i < label.length; i++) {
+    const w = charWidth(label[i]!);
+    if (used + w > budgetPx - suffixWidth) {
+      cut = i;
+      break;
+    }
+    used += w;
+  }
+  if (cut >= label.length) return label + suffix;
+  return `${label.slice(0, Math.max(cut, 1))}…${suffix}`;
 }
 
 interface LaidOutNode {
@@ -493,8 +514,11 @@ export function MindMap({
                       fill={node.depth === 0 ? 'var(--accent-text)' : 'var(--text)'}
                       fontWeight={node.depth <= 1 ? 700 : 500}
                     >
-                      {node.label.length > MAX_LABEL ? `${node.label.slice(0, MAX_LABEL)}…` : node.label}
-                      {node.collapsed && node.hiddenCount > 0 ? ` (+${node.hiddenCount})` : ''}
+                      {fitLabel(
+                        node.label,
+                        NODE_W - 26,
+                        node.collapsed && node.hiddenCount > 0 ? ` (+${node.hiddenCount})` : '',
+                      )}
                     </text>
                     <title>{node.label}</title>
                   </g>

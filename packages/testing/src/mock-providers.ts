@@ -175,7 +175,7 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                 mindmap: {
                   label: 'Meeting topic',
                   children: [
-                    { label: 'Overview', children: [{ label: 'Transcript pipeline review' }] },
+                    { label: 'Overview', children: [{ label: 'Transcript pipeline review and rollout checklist for the next release window' }] },
                     { label: 'Action Items', children: [{ label: 'Confirm the release window' }] },
                   ],
                 },
