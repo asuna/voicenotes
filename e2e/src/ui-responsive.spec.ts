@@ -32,6 +32,30 @@ async function expectNoOverflow(page: Page) {
   expect(overflow).toEqual({ page: false, controls: [] });
 }
 
+// Regression: the shell is h-dvh overflow-hidden, so every page must own a
+// working scroll container at narrow widths (settings/ops once clipped hard).
+test('pages scroll at narrow viewports (settings and home)', async ({ page }) => {
+  await login(page);
+  await preferences(page, viewports[3]); // 390x844
+  for (const path of ['/home', '/settings']) {
+    await page.goto(path);
+    const scrolled = await page.evaluate(() => {
+      const root = document.getElementById('main-content');
+      if (!root) return -1;
+      const candidates = [root, ...root.querySelectorAll<HTMLElement>('*')];
+      for (const element of candidates) {
+        const overflowY = getComputedStyle(element).overflowY;
+        if ((overflowY === 'auto' || overflowY === 'scroll') && element.scrollHeight > element.clientHeight + 2) {
+          element.scrollTop = 120;
+          return element.scrollTop;
+        }
+      }
+      return -1;
+    });
+    expect(scrolled, `${path} has no usable scroll container`).toBeGreaterThan(0);
+  }
+});
+
 const viewports = [
   { width: 1440, height: 1000, locale: 'zh', theme: 'light' },
   { width: 1024, height: 900, locale: 'en', theme: 'light' },
