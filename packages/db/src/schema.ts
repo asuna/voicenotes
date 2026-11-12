@@ -423,7 +423,6 @@ export const notePreviews = pgTable(
     candidateTitle: text('candidate_title'),
     candidateBlocks: jsonb('candidate_blocks'),
     candidateMarkdown: text('candidate_markdown'),
-    candidateActionItems: jsonb('candidate_action_items'),
     sourceTranscriptRevision: integer('source_transcript_revision'),
     provider: text('provider'),
     model: text('model'),
@@ -437,8 +436,12 @@ export const notePreviews = pgTable(
   ],
 );
 
-export const actionItems = pgTable(
-  'action_items',
+/**
+ * Mind map generated alongside the note by the summary stage from the full
+ * transcript. One row per voice session; regeneration bumps the revision.
+ */
+export const mindMaps = pgTable(
+  'mind_maps',
   {
     id: uuid('id').primaryKey(),
     voiceSessionId: uuid('voice_session_id')
@@ -447,22 +450,19 @@ export const actionItems = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    text: text('text').notNull(),
-    sortOrder: integer('sort_order').notNull().default(0),
-    dueDate: text('due_date').notNull().default(''),
-    completedAt: timestamp('completed_at', { withTimezone: true }),
-    assigneeUserId: uuid('assignee_user_id').references(() => users.id, { onDelete: 'set null' }),
-    assigneeName: text('assignee_name'),
-    version: integer('version').notNull().default(1),
+    root: jsonb('root').notNull(),
+    revision: integer('revision').notNull().default(1),
+    generatedFromTranscriptRevision: integer('generated_from_transcript_revision'),
+    provider: text('provider').notNull().default(''),
+    model: text('model').notNull().default(''),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    index('action_items_workspace_idx').on(table.workspaceId, table.completedAt),
-    index('action_items_session_idx').on(table.voiceSessionId, table.sortOrder),
+    uniqueIndex('mind_maps_session_key').on(table.voiceSessionId),
+    index('mind_maps_workspace_idx').on(table.workspaceId),
   ],
 );
-
 export const tags = pgTable(
   'tags',
   {

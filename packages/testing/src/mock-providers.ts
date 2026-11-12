@@ -144,7 +144,13 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                         { heading: '概述', items: ['团队审阅了转录链路。'] },
                         { heading: '待办事项', items: ['确认发布时间。'] },
                       ],
-                      action_items: [{ text: '确认发布时间', due: '2026-11-01' }],
+                      mindmap: {
+                        label: '会议主题',
+                        children: [
+                          { label: '概述', children: [{ label: '团队审阅了转录链路' }] },
+                          { label: '待办事项', children: [{ label: '确认发布时间' }] },
+                        ],
+                      },
                     }),
                   },
                 },
@@ -166,7 +172,13 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                   { heading: 'Overview', items: ['The team reviewed the transcript pipeline.'] },
                   { heading: 'Action Items', items: ['Confirm the release window.'] },
                 ],
-                action_items: [{ text: 'Confirm the release window', due: '2026-11-01' }],
+                mindmap: {
+                  label: 'Meeting topic',
+                  children: [
+                    { label: 'Overview', children: [{ label: 'Transcript pipeline review' }] },
+                    { label: 'Action Items', children: [{ label: 'Confirm the release window' }] },
+                  ],
+                },
               }),
             },
           },

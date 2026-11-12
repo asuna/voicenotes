@@ -5,6 +5,7 @@ import {
   ErrorCode,
   newId,
   type ProviderSnapshot,
+  type MindMapNode,
   type StageKind,
   type StageStatus,
   type TranscriptionResult,
@@ -12,7 +13,7 @@ import {
   type TranscriptLanguage,
 } from '@voicenotes/domain';
 import {
-  actionItems,
+  mindMaps,
   notePreviews,
   notes,
   processingAttempts,
@@ -304,7 +305,6 @@ async function runSummaryStage(
             candidateTitle: draft.title,
             candidateBlocks: draft.blocks,
             candidateMarkdown: projections.markdown,
-            candidateActionItems: draft.actionItems,
             sourceTranscriptRevision: transcript.revision,
             provider: resolved.meta.provider,
             model: resolved.meta.model,
@@ -314,6 +314,18 @@ async function runSummaryStage(
           .where(
             and(eq(notePreviews.stageId, stage.id), eq(notePreviews.status, 'generating')),
           );
+        // The mind map tracks the transcript, not the accepted note: a fresh
+        // preview (same transcript) refreshes it immediately.
+        if (draft.mindMap) {
+          await upsertMindMap(tx, {
+            voiceSessionId: stage.voiceSessionId,
+            workspaceId: stage.workspaceId,
+            root: draft.mindMap.root,
+            generatedFromTranscriptRevision: transcript.revision,
+            provider: resolved.meta.provider,
+            model: resolved.meta.model,
+          });
+        }
       } else {
         await tx
           .insert(notes)
@@ -330,19 +342,17 @@ async function runSummaryStage(
             model: resolved.meta.model,
           })
           .onConflictDoNothing();
-        // First-generation items replace any prior set in the same transaction.
-        await tx.delete(actionItems).where(eq(actionItems.voiceSessionId, stage.voiceSessionId));
-        if (draft.actionItems.length > 0) {
-          await tx.insert(actionItems).values(
-            draft.actionItems.map((item, index) => ({
-              id: newId(),
-              voiceSessionId: stage.voiceSessionId,
-              workspaceId: stage.workspaceId,
-              text: item.text,
-              sortOrder: index,
-              dueDate: item.dueDate ?? '',
-            })),
-          );
+        // The mind map rides the summary call: outline of the same transcript,
+        // revision bumped on every regeneration (one row per session).
+        if (draft.mindMap) {
+          await upsertMindMap(tx, {
+            voiceSessionId: stage.voiceSessionId,
+            workspaceId: stage.workspaceId,
+            root: draft.mindMap.root,
+            generatedFromTranscriptRevision: transcript.revision,
+            provider: resolved.meta.provider,
+            model: resolved.meta.model,
+          });
         }
       }
       await tx
@@ -1021,6 +1031,43 @@ export async function cancelStage(
 
 /** Creates (once) the summary stage and enqueues it. Refuses when a note
  * already exists — regeneration goes through the preview flow (ticket 12). */
+
+/** Upserts the session's mind map (one row; regeneration bumps the revision). */
+async function upsertMindMap(
+  tx: Parameters<Parameters<Db['transaction']>[0]>[0],
+  input: {
+    voiceSessionId: string;
+    workspaceId: string;
+    root: MindMapNode;
+    generatedFromTranscriptRevision: number;
+    provider: string;
+    model: string;
+  },
+): Promise<void> {
+  await tx
+    .insert(mindMaps)
+    .values({
+      id: newId(),
+      voiceSessionId: input.voiceSessionId,
+      workspaceId: input.workspaceId,
+      root: input.root,
+      generatedFromTranscriptRevision: input.generatedFromTranscriptRevision,
+      provider: input.provider,
+      model: input.model,
+    })
+    .onConflictDoUpdate({
+      target: mindMaps.voiceSessionId,
+      set: {
+        root: input.root,
+        revision: sql`${mindMaps.revision} + 1`,
+        generatedFromTranscriptRevision: input.generatedFromTranscriptRevision,
+        provider: input.provider,
+        model: input.model,
+        updatedAt: new Date(),
+      },
+    });
+}
+
 export async function enqueueSummaryStage(
   deps: StageExecutionDeps & { processingQueue: AppDeps['processingQueue'] },
   voiceSessionId: string,

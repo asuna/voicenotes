@@ -16,7 +16,7 @@ import {
   type UploadOptions,
 } from '@voicenotes/domain';
 import {
-  actionItems,
+  mindMaps,
   notes,
   processingStages,
   processingAttempts,
@@ -347,17 +347,20 @@ export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps)
       transcriptionMs: durationTotals.transcription.attempts > 0 ? durationTotals.transcription.milliseconds : null,
       noteMs: durationTotals.summary.attempts > 0 ? durationTotals.summary.milliseconds : null,
     };
-    const actionItemRows = await db
+    const mindMapRows = await db
       .select({
-        id: actionItems.id,
-        text: actionItems.text,
-        dueDate: actionItems.dueDate,
-        completedAt: actionItems.completedAt,
-        assigneeName: actionItems.assigneeName,
+        id: mindMaps.id,
+        root: mindMaps.root,
+        revision: mindMaps.revision,
+        generatedFromTranscriptRevision: mindMaps.generatedFromTranscriptRevision,
+        provider: mindMaps.provider,
+        model: mindMaps.model,
+        updatedAt: mindMaps.updatedAt,
       })
-      .from(actionItems)
-      .where(eq(actionItems.voiceSessionId, session.id))
-      .orderBy(asc(actionItems.sortOrder));
+      .from(mindMaps)
+      .where(eq(mindMaps.voiceSessionId, session.id))
+      .limit(1);
+    const mindMap = mindMapRows[0] ?? null;
 
     const noteRows = await db
       .select({
@@ -445,13 +448,16 @@ export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps)
         model: (stage.providerSnapshot as { model?: string })?.model ?? null,
       })),
       processingDurations,
-      actionItems: actionItemRows.map((item) => ({
-        id: item.id,
-        text: item.text,
-        dueDate: item.dueDate,
-        completed: item.completedAt !== null,
-        assigneeName: item.assigneeName,
-      })),
+      mindmap: mindMap
+        ? {
+            root: mindMap.root as { label: string; children?: unknown[] },
+            revision: mindMap.revision,
+            generatedFromTranscriptRevision: mindMap.generatedFromTranscriptRevision,
+            provider: mindMap.provider,
+            model: mindMap.model,
+            updatedAt: mindMap.updatedAt.toISOString(),
+          }
+        : null,
       staleNote: noteStale,
       note: note
         ? {

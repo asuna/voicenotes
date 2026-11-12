@@ -1,4 +1,10 @@
-import type { NoteDraft, SummarizeInput, SummaryAdapter } from '@voicenotes/domain';
+import type {
+  MindMapDraft,
+  MindMapNode,
+  NoteDraft,
+  SummarizeInput,
+  SummaryAdapter,
+} from '@voicenotes/domain';
 import { ProviderStageError } from './transcription-adapters.js';
 
 function mapHttpError(status: number): ProviderStageError {
@@ -22,10 +28,11 @@ interface ChatCompletionResponse {
 }
 
 const SYSTEM_PROMPT =
-  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "action_items": [{"text": string, "due"?: string}]}' +
-  ' Include overview, key points, decisions sections when present. "action_items" carries every concrete commitment with an optional ISO due date.';
-
-function parseDraft(content: string): NoteDraft {
+  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "mindmap": {"label": string, "children": [{"label": string, "children": []}]}}' +
+  ' Include overview, key points, decisions sections when present. "mindmap" is an outline of the discussion' +
+  ' (root label = meeting topic, then themes, then concrete points; at most 4 levels deep, at most 8 children per node,' +
+  ' labels in the same language as the notes).';
+function parseDraft(content: string): NoteDraft & { mindMap?: MindMapDraft } {
   let parsed: unknown;
   try {
     // Tolerate fenced JSON from chatty models.
@@ -40,24 +47,32 @@ function parseDraft(content: string): NoteDraft {
   const payload = parsed as {
     title?: unknown;
     sections?: Array<{ heading?: unknown; items?: unknown }>;
-    action_items?: unknown;
+    mindmap?: unknown;
   };
-  const rawItems = Array.isArray(payload.action_items) ? payload.action_items : [];
-  const actionItems: Array<{ text: string; dueDate?: string }> = [];
-  for (const item of rawItems) {
-    const entry = item as { text?: unknown; due?: unknown };
-    if (typeof entry.text !== 'string' || entry.text.trim() === '') {
-      throw new ProviderStageError(
-        'provider_malformed_response',
-        'Provider returned an unexpected response shape.',
-      );
+  // Tolerant mind-map extraction: a missing or malformed outline must not
+  // fail the whole summary — the session just ships without a mind map.
+  let mindMap: MindMapDraft | undefined;
+  const maxNodes = 200;
+  const parseNode = (raw: unknown, depth: number, budget: { left: number }): MindMapNode | null => {
+    if (typeof raw !== 'object' || raw === null || budget.left <= 0) return null;
+    const label = (raw as { label?: unknown }).label;
+    if (typeof label !== 'string' || label.trim() === '') return null;
+    budget.left -= 1;
+    const node: MindMapNode = { label: label.trim().slice(0, 300) };
+    const children = (raw as { children?: unknown }).children;
+    if (Array.isArray(children) && depth < 3) {
+      const parsedChildren: MindMapNode[] = [];
+      for (const child of children.slice(0, 8)) {
+        const parsedChild = parseNode(child, depth + 1, budget);
+        if (parsedChild) parsedChildren.push(parsedChild);
+      }
+      if (parsedChildren.length > 0) node.children = parsedChildren;
     }
-    actionItems.push({
-      text: entry.text.trim().slice(0, 2000),
-      ...(typeof entry.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.due)
-        ? { dueDate: entry.due }
-        : {}),
-    });
+    return node;
+  };
+  if (typeof payload.mindmap === 'object' && payload.mindmap !== null) {
+    const root = parseNode(payload.mindmap, 0, { left: maxNodes });
+    if (root) mindMap = { root };
   }
   if (
     typeof payload.title !== 'string' ||
@@ -88,7 +103,11 @@ function parseDraft(content: string): NoteDraft {
       blocks.push({ type: 'bullet', text: item.slice(0, 2000) });
     }
   }
-  const draft: NoteDraft = { title: payload.title.slice(0, 180), blocks, actionItems };
+  const draft: NoteDraft & { mindMap?: MindMapDraft } = {
+    title: payload.title.slice(0, 180),
+    blocks,
+    ...(mindMap ? { mindMap } : {}),
+  };
   return draft;
 }
 

@@ -11,8 +11,16 @@ export type NoteBlock = z.infer<typeof NoteBlockSchema>;
 export interface NoteDraft {
   title: string;
   blocks: NoteBlock[];
-  /** Structured commitments extracted alongside the prose sections. */
-  actionItems: Array<{ text: string; dueDate?: string }>;
+}
+
+/** Recursive outline node for the auto-generated mind map. */
+export interface MindMapNode {
+  label: string;
+  children?: MindMapNode[];
+}
+
+export interface MindMapDraft {
+  root: MindMapNode;
 }
 
 /** SummaryProvider capability: transcript text in, structured note out. */
@@ -28,7 +36,8 @@ export interface SummarizeInput {
 
 export interface SummaryAdapter {
   provider: string;
-  summarize(input: SummarizeInput): Promise<NoteDraft>;
+  /** The mind map, when the provider returned a usable outline, rides along. */
+  summarize(input: SummarizeInput): Promise<NoteDraft & { mindMap?: MindMapDraft }>;
 }
 
 /** Renders blocks to the markdown and plaintext projections. */

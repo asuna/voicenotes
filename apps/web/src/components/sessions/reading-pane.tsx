@@ -9,6 +9,7 @@ import { NotePreviewControls } from '@/components/NotePreviewControls';
 import { SessionTitleEditor } from '@/components/SessionTitleEditor';
 import { DeleteSessionButton } from '@/components/DeleteSessionButton';
 import { MoveSessionButton } from '@/components/MoveSessionButton';
+import { MindMap, type MindMapRoot } from '@/components/MindMap';
 import { TranscriptEditBar } from '@/components/TranscriptEdit';
 import { TabLinks } from '@/components/ui/tab-links';
 import { Icon } from '@/components/Icon';
@@ -55,13 +56,14 @@ export interface SessionDetail {
     model: string;
     segments: TranscriptSegmentDto[];
   } | null;
-  actionItems: Array<{
-    id: string;
-    text: string;
-    dueDate: string;
-    completed: boolean;
-    assigneeName: string | null;
-  }>;
+  mindmap: {
+    root: MindMapRoot;
+    revision: number;
+    generatedFromTranscriptRevision: number | null;
+    provider: string;
+    model: string;
+    updatedAt: string;
+  } | null;
   note: {
     id: string;
     title: string;
@@ -83,7 +85,7 @@ export interface SessionDetail {
   };
 }
 
-const TAB_KEYS = ['transcript', 'note', 'todos', 'share'] as const;
+const TAB_KEYS = ['transcript', 'note', 'mindmap', 'share'] as const;
 export type ReadingTab = (typeof TAB_KEYS)[number];
 
 function formatTime(ms: number): string {
@@ -144,8 +146,8 @@ export function SessionReadingPane({
         ? dict.export.transcript
         : key === 'note'
           ? dict.note.title
-          : key === 'todos'
-            ? `${dict.todos.title}${detail.actionItems.length > 0 ? ` ${detail.actionItems.length}` : ''}`
+          : key === 'mindmap'
+            ? dict.mindmap.title
             : dict.share.title,
   }));
 
@@ -367,32 +369,18 @@ export function SessionReadingPane({
           </div>
         ) : null}
 
-        {tab === 'todos' ? (
+        {tab === 'mindmap' ? (
           <div className="ds-card p-5">
-            <div className="section-heading">
-              <h2 className="section-title m-0">{dict.todos.title}</h2>
-              {detail.actionItems.length > 0 ? (
-                <span className="item-count">{detail.actionItems.length}</span>
-              ) : null}
-            </div>
-            {detail.actionItems.length > 0 ? (
-              <ul className="todo-list" data-testid="session-action-items">
-                {detail.actionItems.map((item) => (
-                  <li key={item.id} className={item.completed ? 'todo done' : 'todo'}>
-                    <input type="checkbox" checked={item.completed} readOnly aria-label={item.text} />
-                    <span className={item.completed ? 'todo-text done' : 'todo-text'}>{item.text}</span>
-                    {item.dueDate ? (
-                      <span className="session-meta">
-                        {dict.todos.due}: {item.dueDate}
-                      </span>
-                    ) : null}
-                    {item.assigneeName ? <span className="session-meta">@{item.assigneeName}</span> : null}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="empty-state">{dict.todos.empty}</p>
-            )}
+            <MindMap
+              dict={dict.mindmap}
+              sessionTitle={detail.session.title}
+              root={(detail.mindmap?.root ?? null) as MindMapRoot | null}
+              stale={
+              detail.mindmap !== null &&
+              detail.mindmap.generatedFromTranscriptRevision !== null &&
+              (detail.transcript?.revision ?? 0) > detail.mindmap.generatedFromTranscriptRevision
+            }
+            />
           </div>
         ) : null}
 

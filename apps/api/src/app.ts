@@ -25,7 +25,6 @@ import { registerStageControlRoutes } from './modules/processing/stage-control.r
 import { registerNoteRoutes } from './modules/notes/notes.routes.js';
 import { registerTranscriptRoutes } from './modules/transcripts/transcript.routes.js';
 import { registerNotePreviewRoutes } from './modules/notes/note-preview.routes.js';
-import { registerActionItemRoutes } from './modules/action-items/action-item.routes.js';
 import { registerDiscoveryRoutes } from './modules/discovery/discovery.routes.js';
 import { registerShareRoutes } from './modules/shares/share.routes.js';
 import { registerExportRoutes } from './modules/exports/export.routes.js';
@@ -200,7 +199,6 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerNoteRoutes(app, deps);
   registerTranscriptRoutes(app, deps);
   registerNotePreviewRoutes(app, deps);
-  registerActionItemRoutes(app, deps);
   registerDiscoveryRoutes(app, deps);
   registerShareRoutes(app, deps);
   registerExportRoutes(app, deps);

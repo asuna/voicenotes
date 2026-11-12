@@ -33,6 +33,8 @@ describe('OpenAI summary adapter contract', () => {
     expect(draft.title).toBe('Meeting Notes');
     expect(draft.blocks[0]).toMatchObject({ type: 'heading', text: 'Overview' });
     expect(draft.blocks[1]).toMatchObject({ type: 'bullet' });
+    expect(draft.mindMap?.root.label).toBe('Meeting topic');
+    expect(draft.mindMap?.root.children?.map((child) => child.label)).toEqual(['Overview', 'Action Items']);
   });
 
   it('maps auth failure, rate limiting, timeout, and malformed shapes to safe codes', async () => {

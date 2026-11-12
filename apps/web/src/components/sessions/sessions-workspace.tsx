@@ -21,13 +21,8 @@ interface SessionListItem {
   tags: string[];
 }
 
-interface ActionItemDto {
-  id: string;
-  completed: boolean;
-}
-
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-const TAB_KEYS: ReadingTab[] = ['transcript', 'note', 'todos', 'share'];
+const TAB_KEYS: ReadingTab[] = ['transcript', 'note', 'mindmap', 'share'];
 
 function formatHours(ms: number, hoursUnit: string): string {
   const hours = Math.round((ms / 3_600_000) * 10) / 10;
@@ -61,17 +56,10 @@ export async function SessionsWorkspace({
     minute: '2-digit',
   });
 
-  const [listResponse, todosResponse] = await Promise.all([
-    apiFetch(`/api/sessions${q ? `?q=${encodeURIComponent(q)}` : ''}`),
-    apiFetch('/api/action-items'),
-  ]);
+  const listResponse = await apiFetch(`/api/sessions${q ? `?q=${encodeURIComponent(q)}` : ''}`);
   const sessions: SessionListItem[] = listResponse?.ok
     ? ((await listResponse.json()) as { sessions: SessionListItem[] }).sessions
     : [];
-  const todos: ActionItemDto[] = todosResponse?.ok
-    ? ((await todosResponse.json()) as { items: ActionItemDto[] }).items ?? []
-    : [];
-  const openTodoCount = todos.filter((item) => !item.completed).length;
 
   const now = Date.now();
   const monthDurationMs = sessions
@@ -134,7 +122,6 @@ export async function SessionsWorkspace({
         selectedId={detail ? selectedId : null}
         query={q}
         monthDurationLabel={formatHours(monthDurationMs, dict.home.kpiHours)}
-        openTodoCount={openTodoCount}
       />
       {detail ? (
         <SessionReadingPane

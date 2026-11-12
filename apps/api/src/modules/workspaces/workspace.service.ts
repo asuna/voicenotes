@@ -1,6 +1,6 @@
 import type { Db } from '@voicenotes/db';
 import {
-  actionItems,
+  mindMaps,
   notes,
   notePreviews,
   processingStages,
@@ -467,10 +467,7 @@ export async function moveVoiceSessionBetweenWorkspaces(
       .update(notePreviews)
       .set(setWorkspace)
       .where(eq(notePreviews.voiceSessionId, session.id));
-    await tx
-      .update(actionItems)
-      .set(setWorkspace)
-      .where(eq(actionItems.voiceSessionId, session.id));
+    await tx.update(mindMaps).set(setWorkspace).where(eq(mindMaps.voiceSessionId, session.id));
     await tx.update(shares).set(setWorkspace).where(eq(shares.voiceSessionId, session.id));
     await tx
       .update(voiceSessionSearch)

@@ -98,6 +98,15 @@ test.describe('upload and first recording', () => {
     await expect(page.getByTestId('transcript')).toContainText(/Good morning everyone/);
     await expect(page.getByTestId('session-status')).toHaveText(/已完成|Completed/);
 
+    // Mind map tab: the mock summary ships an outline; the tree renders.
+    await page.getByRole('tab', { name: /思维导图|Mind Map/ }).click();
+    await expect(page.getByTestId('mindmap-svg')).toBeVisible();
+    await expect(page.getByTestId('mindmap-node').filter({ hasText: 'Meeting topic' })).toBeVisible();
+    await page.getByTestId('mindmap-collapse').click();
+    await expect(page.getByTestId('mindmap-svg').locator('g[data-testid="mindmap-node"]')).toHaveCount(1);
+    await page.getByTestId('mindmap-expand').click();
+    await expect(page.getByTestId('mindmap-svg').locator('g[data-testid="mindmap-node"]').first()).toBeVisible();
+
     // Auto-note produced a note with provenance; editing saves explicitly.
     await page.goto(sessionUrl);
     // Tabs replace the former stacked disclosures: note pane lives on 摘要.

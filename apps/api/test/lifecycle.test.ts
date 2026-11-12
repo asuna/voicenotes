@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { actionItems, notes, recordings, shares, transcriptSegments, transcripts, voiceSessions } from '@voicenotes/db';
+import { notes, recordings, shares, transcriptSegments, transcripts, voiceSessions } from '@voicenotes/db';
 import { errorOf } from '@voicenotes/testing';
 import { startApiHarness, type ApiHarness } from './harness.js';
 

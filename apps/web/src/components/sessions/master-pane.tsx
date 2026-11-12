@@ -54,7 +54,6 @@ export function SessionsMasterPane({
   selectedId,
   query,
   monthDurationLabel,
-  openTodoCount,
 }: {
   dict: Dictionary;
   locale: string;
@@ -63,7 +62,6 @@ export function SessionsMasterPane({
   selectedId: string | null;
   query: string;
   monthDurationLabel: string;
-  openTodoCount: number;
   hideOnMobile?: boolean;
 }) {
   const router = useRouter();
@@ -188,7 +186,6 @@ export function SessionsMasterPane({
         <div className="flex items-center gap-1.5 text-xs flex-wrap text-fg-muted">
           <span className="ds-badge ds-badge-muted">{counts.all} {dict.nav.sessions}</span>
           <span className="ds-badge ds-badge-muted">{monthDurationLabel}</span>
-          <span className="ds-badge ds-badge-accent">{dict.home.railTodos} {openTodoCount}</span>
         </div>
       </div>
 

@@ -20,16 +20,6 @@ interface SessionListItem {
   tags: string[];
 }
 
-interface ActionItemDto {
-  id: string;
-  voiceSessionId: string;
-  text: string;
-  dueDate: string;
-  completed: boolean;
-  assigneeName: string | null;
-  sessionTitle: string;
-}
-
 interface ShareDto {
   id: string;
   voiceSessionId: string;
@@ -81,10 +71,9 @@ export default async function HomePage() {
     minute: '2-digit',
   });
 
-  const [effectiveResponse, sessionsResponse, todosResponse, sharesResponse] = await Promise.all([
+  const [effectiveResponse, sessionsResponse, sharesResponse] = await Promise.all([
     apiFetch('/api/settings/effective'),
     apiFetch('/api/sessions'),
-    apiFetch('/api/action-items'),
     apiFetch('/api/shares'),
   ]);
   const effective = effectiveResponse?.ok
@@ -95,9 +84,6 @@ export default async function HomePage() {
   const sessions: SessionListItem[] = sessionsResponse?.ok
     ? ((await sessionsResponse.json()) as { sessions: SessionListItem[] }).sessions
     : [];
-  const todos: ActionItemDto[] = todosResponse?.ok
-    ? ((await todosResponse.json()) as { items: ActionItemDto[] }).items ?? []
-    : [];
   const shares: ShareDto[] = sharesResponse?.ok
     ? ((await sharesResponse.json()) as { shares: ShareDto[] }).shares
     : [];
@@ -105,10 +91,7 @@ export default async function HomePage() {
   const now = Date.now();
   const recent = sessions.filter((session) => now - Date.parse(session.createdAt) <= THIRTY_DAYS_MS);
   const monthDurationMs = recent.reduce((sum, session) => sum + (session.durationMs ?? 0), 0);
-  const openTodos = todos.filter((item) => !item.completed);
-  const doneTodos = todos.length - openTodos.length;
   const live = sessions.filter((session) => LIVE_STATUSES.includes(session.status));
-  const railTodos = [...openTodos, ...todos.filter((item) => item.completed)].slice(0, 4);
 
   const kpis = [
     { label: dict.home.kpiSessions, value: String(recent.length), hint: dict.home.kpiSessionsHint },
@@ -116,11 +99,6 @@ export default async function HomePage() {
       label: dict.home.kpiDuration,
       value: formatHours(monthDurationMs, dict.home.kpiHours),
       hint: dict.home.kpiDurationHint,
-    },
-    {
-      label: dict.home.kpiTodos,
-      value: String(openTodos.length),
-      hint: fill(dict.home.railTodosBadge, { open: openTodos.length, done: doneTodos }),
     },
     { label: dict.home.kpiShares, value: String(shares.length), hint: dict.home.kpiSharesHint },
   ];
@@ -279,52 +257,6 @@ export default async function HomePage() {
                         <div className="flex items-center gap-2">
                           <span className="text-[13px] font-semibold truncate flex-1">{session.title}</span>
                           <StatusBadge status={session.status} dict={dict} />
-                        </div>
-                      </div>
-                    </a>
-                  ))
-                )}
-              </div>
-            </div>
-
-            <div className="ds-card p-4" data-testid="rail-todos">
-              <div className="flex items-center gap-2 mb-3">
-                <Icon name="note" size={15} />
-                <span className="font-semibold text-sm">{dict.home.railTodos}</span>
-                <Badge tone="accent" className="ml-auto">
-                  {fill(dict.home.railTodosBadge, { open: openTodos.length, done: doneTodos })}
-                </Badge>
-              </div>
-              <div className="space-y-0.5">
-                {railTodos.length === 0 ? (
-                  <p className="text-xs m-0 text-fg-muted">{dict.todos.empty}</p>
-                ) : (
-                  railTodos.map((item) => (
-                    <a
-                      key={item.id}
-                      className="ds-list-card items-start"
-                      href={sessionHref(item.voiceSessionId, 'todos')}
-                      title={item.sessionTitle}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="ds-todo-box"
-                        style={item.completed ? { background: 'var(--accent)', borderColor: 'var(--accent)' } : undefined}
-                      >
-                        {item.completed ? <Icon name="check" size={12} /> : null}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className={`text-[13px] leading-snug ${item.completed ? 'line-through opacity-60' : ''}`}>
-                          {item.text}
-                        </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-fg-muted">
-                          {item.assigneeName ? (
-                            <>
-                              <span className="ds-spk ds-spk-0">{item.assigneeName}</span>
-                              <span>·</span>
-                            </>
-                          ) : null}
-                          <span className="truncate">{item.sessionTitle}</span>
                         </div>
                       </div>
                     </a>

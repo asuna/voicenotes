@@ -7,7 +7,7 @@ export type ThemePreference = 'light' | 'dark' | 'system';
 interface Dict {
   appName: string;
   tagline: string;
-  nav: { home: string; sessions: string; todos: string; settings: string };
+  nav: { home: string; sessions: string; settings: string };
   a11y: { skipToContent: string };
   shell: { collapse: string; expand: string };
   updates: { available: string; body: string; action: string; dismiss: string };
@@ -88,15 +88,11 @@ interface Dict {
     kpiDuration: string;
     kpiDurationHint: string;
     kpiHours: string;
-    kpiTodos: string;
-    kpiTodosHint: string;
     kpiShares: string;
     kpiSharesHint: string;
     railLive: string;
     railTasks: string;
     railLiveEmpty: string;
-    railTodos: string;
-    railTodosBadge: string;
     railShares: string;
     shareViews: string;
     shareExpiresIn: string;
@@ -184,6 +180,16 @@ interface Dict {
     moveTo: string;
     moveFailed: string;
   };
+  mindmap: {
+    title: string;
+    empty: string;
+    stale: string;
+    exportMd: string;
+    exportFailed: string;
+    collapseAll: string;
+    expandAll: string;
+    hint: string;
+  };
   settings: { title: string; account: string; appearance: string; admin: string; workspace: string };
   providers: {
     title: string;
@@ -254,26 +260,6 @@ interface Dict {
     title: string;
     empty: string;
     markRead: string;
-  };
-  todos: {
-    title: string;
-    empty: string;
-    open: string;
-    due: string;
-    completed: string;
-    openItems: string;
-    all: string;
-    dueBefore: string;
-    filterAll: string;
-    filterOpen: string;
-    filterDone: string;
-    add: string;
-    addPlaceholder: string;
-    dueDate: string;
-    complete: string;
-    reopen: string;
-    delete: string;
-    session: string;
   };
   transcriptEdit: {
     edit: string;
@@ -429,7 +415,7 @@ interface Dict {
 const zh: Dict = {
   appName: '语音摘要',
   tagline: '把录音变成可检索、可修订、可分享的文字成果',
-  nav: { home: '首页', sessions: '语音会话', todos: '待办事项', settings: '设置' },
+  nav: { home: '首页', sessions: '语音会话', settings: '设置' },
   shell: { collapse: '收起侧边栏', expand: '展开侧边栏' },
   updates: {
     available: '发现新版本',
@@ -540,15 +526,11 @@ const zh: Dict = {
     kpiDuration: '本月时长',
     kpiDurationHint: '近 30 天合计',
     kpiHours: '小时',
-    kpiTodos: '待处理待办',
-    kpiTodosHint: '未完成',
     kpiShares: '有效分享',
     kpiSharesHint: '未撤销且未过期',
     railLive: '进行中',
     railTasks: '{count} 个任务',
     railLiveEmpty: '队列空闲',
-    railTodos: '待办速览',
-    railTodosBadge: '{open} 项 · {done} 已完成',
     railShares: '最近分享',
     shareViews: '{views} 次查看',
     shareExpiresIn: '{expires}天后失效',
@@ -695,25 +677,15 @@ const zh: Dict = {
     empty: '暂无未读通知。',
     markRead: '标为已读',
   },
-  todos: {
-    title: '待办事项',
-    empty: '还没有待办事项。',
-    open: '打开',
-    due: '截止',
-    completed: '已完成',
-    openItems: '未完成',
-    all: '全部',
-    dueBefore: '截止日期早于',
-    filterAll: '全部',
-    filterOpen: '未完成',
-    filterDone: '已完成',
-    add: '添加待办',
-    addPlaceholder: '新待办…',
-    dueDate: '截止日期',
-    complete: '标记完成',
-    reopen: '重新打开',
-    delete: '删除',
-    session: '来源',
+  mindmap: {
+    title: '思维导图',
+    empty: '摘要完成后将基于转录自动生成思维导图。',
+    stale: '转录已更新，重新生成摘要即可刷新思维导图。',
+    exportMd: '导出 Markdown 大纲',
+    exportFailed: '导出失败，请重试。',
+    collapseAll: '全部折叠',
+    expandAll: '全部展开',
+    hint: '点击节点可折叠或展开分支。',
   },
   settings: {
     title: '设置',
@@ -897,7 +869,7 @@ const zh: Dict = {
 const en: Dict = {
   appName: 'Voice Notes',
   tagline: 'Turn spoken recordings into searchable, editable, shareable text',
-  nav: { home: 'Home', sessions: 'Voice Sessions', todos: 'Action Items', settings: 'Settings' },
+  nav: { home: 'Home', sessions: 'Voice Sessions', settings: 'Settings' },
   shell: { collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
   updates: {
     available: 'New version available',
@@ -1008,15 +980,11 @@ const en: Dict = {
     kpiDuration: 'Duration this month',
     kpiDurationHint: 'total, last 30 days',
     kpiHours: 'h',
-    kpiTodos: 'Open action items',
-    kpiTodosHint: 'not completed',
     kpiShares: 'Active shares',
     kpiSharesHint: 'not revoked, not expired',
     railLive: 'In progress',
     railTasks: '{count} tasks',
     railLiveEmpty: 'Queue is idle',
-    railTodos: 'Todo digest',
-    railTodosBadge: '{open} open · {done} done',
     railShares: 'Recent shares',
     shareViews: '{views} views',
     shareExpiresIn: 'expires in {expires} days',
@@ -1163,25 +1131,15 @@ const en: Dict = {
     empty: 'No unread notifications.',
     markRead: 'Mark read',
   },
-  todos: {
-    title: 'Action Items',
-    empty: 'No action items yet.',
-    open: 'Open',
-    due: 'Due',
-    completed: 'Completed',
-    openItems: 'Open items',
-    all: 'All',
-    dueBefore: 'Due before',
-    filterAll: 'All',
-    filterOpen: 'Open',
-    filterDone: 'Completed',
-    add: 'Add action item',
-    addPlaceholder: 'New action item…',
-    dueDate: 'Due date',
-    complete: 'Mark complete',
-    reopen: 'Reopen',
-    delete: 'Delete',
-    session: 'From',
+  mindmap: {
+    title: 'Mind Map',
+    empty: 'The mind map is generated from the transcript once the note is ready.',
+    stale: 'The transcript changed. Regenerate the note to refresh the mind map.',
+    exportMd: 'Export Markdown outline',
+    exportFailed: 'Export failed. Please try again.',
+    collapseAll: 'Collapse all',
+    expandAll: 'Expand all',
+    hint: 'Click a node to collapse or expand its branch.',
   },
   settings: {
     title: 'Settings',

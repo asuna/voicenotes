@@ -4,7 +4,6 @@ import type { FastifyInstance } from 'fastify';
 import { AppError, ErrorCode } from '@voicenotes/domain';
 import { createNotification } from '../notifications/notification.routes.js';
 import {
-  actionItems,
   notes,
   recordings,
   shares,
@@ -54,7 +53,6 @@ export async function purgeVoiceSession(deps: PurgeDeps, voiceSessionId: string,
   await db.transaction(async (tx) => {
     // Tags live outside the session cascade (session_tags cascade via FK).
     await tx.delete(voiceSessionTags).where(eq(voiceSessionTags.voiceSessionId, voiceSessionId));
-    await tx.delete(actionItems).where(eq(actionItems.voiceSessionId, voiceSessionId));
     await tx.delete(notes).where(eq(notes.voiceSessionId, voiceSessionId));
     await tx.delete(shares).where(eq(shares.voiceSessionId, voiceSessionId));
     await tx.delete(voiceSessionSearch).where(eq(voiceSessionSearch.voiceSessionId, voiceSessionId));

@@ -72,7 +72,7 @@ export function NotificationCenter({ dict }: { dict: Dictionary }) {
                   <p>{item.summary}</p>
                   {item.voiceSessionId ? (
                     <a href={`/sessions/${item.voiceSessionId}`}>
-                      {dict.todos.open}
+                      {dict.sessions.open}
                     </a>
                   ) : null}
                   {' '}
