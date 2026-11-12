@@ -13,10 +13,14 @@ export interface MindMapNodeDto {
 export type MindMapRoot = MindMapNodeDto;
 type MindMapDict = Dictionary['mindmap'];
 
-const NODE_W = 190;
 const NODE_H = 28;
+const LINE_H = 15;
+const TEXT_PAD_X = 12;
+const MAX_LINES = 4;
+/** Single line up to W_MAX, wider boxes for longer labels; beyond that wrap. */
+const W_MIN = 140;
+const W_MAX = 320;
 const H_GAP = 56;
-const ROW = 36;
 const GAP = 12;
 const K_MIN = 0.35;
 const K_MAX = 2.5;
@@ -28,31 +32,57 @@ function branchColor(branch: number): string {
   return PALETTE[branch % PALETTE.length]!;
 }
 
+const charWidth = (ch: string): number => (ch.charCodeAt(0) > 0x2e80 ? 12.4 : 7);
+
+function textWidth(text: string): number {
+  let sum = 0;
+  for (const ch of text) sum += charWidth(ch);
+  return sum;
+}
+
 /**
- * Pixel-budget label truncation — character counts lie for CJK (full-width
- * glyphs are ~2x latin), which is exactly how labels overflowed the node
- * rects. Deterministic (no DOM measuring) so SSR and client agree.
+ * Pixel-budget greedy wrapping: CJK chars (~12.4px) break anywhere, latin
+ * words stay intact where possible. Over MAX_LINES the last line is
+ * ellipsized. Deterministic on server and client (no DOM measuring).
  */
-function fitLabel(label: string, budgetPx: number, suffix: string): string {
-  const charWidth = (ch: string): number => (ch.charCodeAt(0) > 0x2e80 ? 12.4 : 7);
-  const suffixWidth = [...suffix].reduce((sum, ch) => sum + charWidth(ch), 0) + 8;
+function wrapLabel(label: string, budgetPx: number): { lines: string[]; truncated: boolean } {
+  const lines: string[] = [];
+  let line = '';
   let used = 0;
-  let cut = label.length;
-  for (let i = 0; i < label.length; i++) {
-    const w = charWidth(label[i]!);
-    if (used + w > budgetPx - suffixWidth) {
-      cut = i;
-      break;
+  let truncated = false;
+  for (const ch of label) {
+    const w = charWidth(ch);
+    if (used + w > budgetPx && line !== '') {
+      lines.push(line.replace(/\s+$/, ''));
+      line = '';
+      used = 0;
+      if (lines.length === MAX_LINES) {
+        truncated = true;
+        break;
+      }
     }
+    line += ch;
     used += w;
   }
-  if (cut >= label.length) return label + suffix;
-  return `${label.slice(0, Math.max(cut, 1))}…${suffix}`;
+  if (!truncated) {
+    if (line !== '' || lines.length === 0) lines.push(line);
+  } else {
+    const last = lines[lines.length - 1]!;
+    let trimmed = last.replace(/[\s]+$/, '');
+    while (trimmed.length > 1 && trimmed.split('').reduce((sum, c) => sum + charWidth(c), 0) > budgetPx - 9) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    lines[lines.length - 1] = `${trimmed}…`;
+  }
+  return { lines, truncated };
 }
 
 interface LaidOutNode {
   path: string;
   label: string;
+  lines: string[];
+  w: number;
+  h: number;
   depth: number;
   branch: number;
   x: number;
@@ -150,9 +180,20 @@ export function MindMap({
       top: number,
     ): { y: number; height: number } {
       const isCollapsed = collapsed.has(path);
+      const hiddenCount = isCollapsed ? countDescendants(node) : 0;
+      const suffix = isCollapsed && hiddenCount > 0 ? ` (+${hiddenCount})` : '';
+      const text = node.label + suffix;
+      // Prefer one line whose box stretches with the label; wrap only when
+      // the label would blow past W_MAX.
+      const single = textWidth(text) <= W_MAX - TEXT_PAD_X * 2;
+      const lines = single ? [text] : wrapLabel(text, W_MAX - TEXT_PAD_X * 2).lines;
+      const w = single
+        ? Math.min(W_MAX, Math.max(W_MIN, Math.ceil(textWidth(text) + TEXT_PAD_X * 2)))
+        : W_MAX;
+      const nodeHeight = Math.max(NODE_H, lines.length * LINE_H + 13);
       const visibleChildren = node.children ?? [];
-      let height = ROW;
-      let y = top + ROW / 2;
+      let height = nodeHeight + 8;
+      let y = top + nodeHeight / 2 + 4;
       const laidOutChildren: LaidOutNode[] = [];
       if (visibleChildren.length > 0 && !isCollapsed) {
         let childTop = top;
@@ -166,18 +207,21 @@ export function MindMap({
         y = (laidOutChildren[0]!.y + laidOutChildren[laidOutChildren.length - 1]!.y) / 2;
         height = childTop - GAP - top;
       }
-      const x = depth * (NODE_W + H_GAP);
-      width = Math.max(width, x + NODE_W);
+      const x = depth * (W_MAX + H_GAP);
+      width = Math.max(width, x + W_MAX);
       const laidOut: LaidOutNode = {
         path,
         label: node.label,
+        lines,
+        w,
+        h: nodeHeight,
         depth,
         branch,
         x,
         y,
         children: laidOutChildren,
         collapsed: isCollapsed,
-        hiddenCount: isCollapsed ? countDescendants(node) : 0,
+        hiddenCount,
       };
       nodes.push(laidOut);
       lastPlaced = laidOut;
@@ -445,7 +489,7 @@ export function MindMap({
                   node.children.map((child) => (
                     <path
                       key={`edge-${node.path}-${child.path}`}
-                      d={`M ${node.x + NODE_W} ${node.y} C ${node.x + NODE_W + H_GAP / 2} ${node.y}, ${
+                      d={`M ${node.x + node.w} ${node.y} C ${node.x + node.w + H_GAP / 2} ${node.y}, ${
                         child.x - H_GAP / 2
                       } ${child.y}, ${child.x} ${child.y}`}
                       fill="none"
@@ -469,57 +513,65 @@ export function MindMap({
                     data-path={node.path}
                     data-depth={node.depth}
                   >
-                    {node.depth === 0 ? (
-                      <rect x={node.x} y={node.y - NODE_H / 2} width={NODE_W} height={NODE_H} rx={7} fill="var(--accent)" />
-                    ) : node.depth === 1 ? (
-                      <rect
-                        x={node.x}
-                        y={node.y - NODE_H / 2}
-                        width={NODE_W}
-                        height={NODE_H}
-                        rx={7}
-                        fill={branchColor(node.branch)}
-                        fillOpacity={0.14}
-                        stroke={branchColor(node.branch)}
-                        strokeWidth={1.5}
-                      />
-                    ) : (
-                      <>
-                        <rect
-                          x={node.x}
-                          y={node.y - NODE_H / 2}
-                          width={NODE_W}
-                          height={NODE_H}
-                          rx={7}
-                          fill="var(--surface)"
-                          stroke="var(--border)"
-                        />
-                        {node.branch >= 0 ? (
-                          <rect
-                            x={node.x + 1}
-                            y={node.y - 10}
-                            width={3.5}
-                            height={20}
-                            rx={2}
-                            fill={branchColor(node.branch)}
-                            fillOpacity={0.8}
-                          />
-                        ) : null}
-                      </>
-                    )}
-                    <text
-                      x={node.x + 14}
-                      y={node.y + 4}
-                      fontSize="12"
-                      fill={node.depth === 0 ? 'var(--accent-text)' : 'var(--text)'}
-                      fontWeight={node.depth <= 1 ? 700 : 500}
-                    >
-                      {fitLabel(
-                        node.label,
-                        NODE_W - 26,
-                        node.collapsed && node.hiddenCount > 0 ? ` (+${node.hiddenCount})` : '',
-                      )}
-                    </text>
+                    {(() => {
+                      const rectY = node.y - node.h / 2;
+                      const barH = Math.min(20, node.h - 8);
+                      const textTop = node.y - (node.lines.length * LINE_H) / 2;
+                      return (
+                        <>
+                          {node.depth === 0 ? (
+                            <rect x={node.x} y={rectY} width={node.w} height={node.h} rx={7} fill="var(--accent)" />
+                          ) : node.depth === 1 ? (
+                            <rect
+                              x={node.x}
+                              y={rectY}
+                              width={node.w}
+                              height={node.h}
+                              rx={7}
+                              fill={branchColor(node.branch)}
+                              fillOpacity={0.14}
+                              stroke={branchColor(node.branch)}
+                              strokeWidth={1.5}
+                            />
+                          ) : (
+                            <>
+                              <rect
+                                x={node.x}
+                                y={rectY}
+                                width={node.w}
+                                height={node.h}
+                                rx={7}
+                                fill="var(--surface)"
+                                stroke="var(--border)"
+                              />
+                              {node.branch >= 0 ? (
+                                <rect
+                                  x={node.x + 1}
+                                  y={node.y - barH / 2}
+                                  width={3.5}
+                                  height={barH}
+                                  rx={2}
+                                  fill={branchColor(node.branch)}
+                                  fillOpacity={0.8}
+                                />
+                              ) : null}
+                            </>
+                          )}
+                          <text
+                            x={node.x + TEXT_PAD_X}
+                            fontSize="12"
+                            fill={node.depth === 0 ? 'var(--accent-text)' : 'var(--text)'}
+                            fontWeight={node.depth <= 1 ? 700 : 500}
+                          >
+                            {node.lines.map((line, i) => (
+                              <tspan key={i} x={node.x + TEXT_PAD_X} y={textTop + i * LINE_H + 11}>
+                                {line}
+                              </tspan>
+                            ))}
+                          </text>
+                        </>
+                      );
+                    })()}
                     <title>{node.label}</title>
                   </g>
                 ))}

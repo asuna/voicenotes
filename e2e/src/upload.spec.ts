@@ -103,24 +103,33 @@ test.describe('upload and first recording', () => {
     await expect(page.getByTestId('mindmap-svg')).toBeVisible();
     await expect(page.getByTestId('mindmap-node').filter({ hasText: 'Meeting topic' })).toBeVisible();
 
-    // Labels never escape their node rects (CJK-aware pixel truncation); the
-    // long fixture label must be actively truncated.
-    const overflow = await page.evaluate(() => {
+    // Labels never escape their node rects (both axes); short labels get
+    // dynamically wider boxes, the long fixture label wraps to multiple
+    // lines — so the render must show width variety and a multiline node.
+    const check = await page.evaluate(() => {
       let escaping = 0;
-      let truncated = 0;
+      let multiline = 0;
+      const widths = new Set<number>();
       document.querySelectorAll('[data-testid="mindmap-node"]').forEach((g) => {
         const text = g.querySelector('text');
         const rect = g.querySelector('rect');
         if (!text || !rect) return;
-        if (text.textContent?.includes('…')) truncated += 1;
-        const tb = text.getBBox();
         const rx = parseFloat(rect.getAttribute('x') ?? '0');
-        if (tb.x + tb.width > rx + 190 + 1.5) escaping += 1;
+        const ry = parseFloat(rect.getAttribute('y') ?? '0');
+        const rw = parseFloat(rect.getAttribute('width') ?? '0');
+        const rh = parseFloat(rect.getAttribute('height') ?? '0');
+        const tb = text.getBBox();
+        if (tb.x < rx - 1 || tb.x + tb.width > rx + rw + 1 || tb.y < ry - 1 || tb.y + tb.height > ry + rh + 1) {
+          escaping += 1;
+        }
+        widths.add(rw);
+        if (text.querySelectorAll('tspan').length >= 2) multiline += 1;
       });
-      return { escaping, truncated };
+      return { escaping, multiline, widthVariety: widths.size };
     });
-    expect(overflow.escaping).toBe(0);
-    expect(overflow.truncated).toBeGreaterThan(0);
+    expect(check.escaping).toBe(0);
+    expect(check.multiline).toBeGreaterThan(0);
+    expect(check.widthVariety).toBeGreaterThan(1);
     await page.getByTestId('mindmap-collapse').click();
     await expect(page.getByTestId('mindmap-svg').locator('g[data-testid="mindmap-node"]')).toHaveCount(1);
     await page.getByTestId('mindmap-expand').click();
