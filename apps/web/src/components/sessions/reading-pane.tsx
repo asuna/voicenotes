@@ -160,7 +160,7 @@ export function SessionReadingPane({
         </div>
       ) : null}
 
-      <header className="flex-none flex items-center gap-2 flex-wrap px-4 sm:px-6 py-3.5 border-b border-border bg-surface">
+      <header className="flex-none flex items-center gap-x-2 gap-y-1 flex-wrap px-4 sm:px-6 py-3 max-sm:py-2 border-b border-border bg-surface">
         <Link
           href={`/sessions${backQuery ? `?q=${encodeURIComponent(backQuery)}` : ''}`}
           className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon lg:hidden"
@@ -184,7 +184,7 @@ export function SessionReadingPane({
           <span aria-hidden="true">·</span>
           {dateFmt.format(Date.parse(detail.session.createdAt))}
         </span>
-        <div className="ml-auto flex items-center gap-2 flex-wrap">
+        <div className="session-actions ml-auto flex items-center gap-2 flex-wrap">
           <SessionTags
             dict={dict}
             sessionId={detail.session.id}
@@ -198,7 +198,7 @@ export function SessionReadingPane({
 
       <TabLinks tabs={tabs} current={tab} buildHref={buildHref} ariaLabel={dict.sessions.title} />
 
-      <div key={tab} className="flex-1 overflow-y-auto px-6 py-4 ds-page-enter">
+      <div key={tab} className="flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 ds-page-enter">
         {tab === 'transcript' ? (
           <div className="ds-card p-5 min-w-0" data-testid="transcript-disclosure">
             {detail.transcript ? (

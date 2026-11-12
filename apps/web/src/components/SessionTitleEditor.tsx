@@ -85,7 +85,7 @@ export function SessionTitleEditor({
         </form>
       ) : (
         <>
-          <h1 className="page-title" data-testid="session-title">{title}</h1>
+          <h1 className="page-title" title={title} data-testid="session-title">{title}</h1>
           <button
             type="button"
             className="btn session-title-edit"

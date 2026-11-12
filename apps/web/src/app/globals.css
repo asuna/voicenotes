@@ -552,7 +552,22 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .content-disclosure > :not(summary) { margin-inline: 1.1rem; }
   .content-disclosure[open] > :last-child { margin-bottom: 1.1rem; }
   .session-sidebar { gap: 1rem; }
-  .session-title-row .page-title { flex-basis: 100%; }
+  .session-title-row { gap: 0.45rem 0.6rem; margin-bottom: 0.55rem; }
+  .session-title-row .page-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 1.28rem;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .session-title-row .btn { min-height: 30px; padding: 0.2rem 0.5rem; font-size: 0.75rem; }
+  .session-tags { gap: 0.35rem 0.5rem; }
+  .session-tags .btn { min-height: 30px; padding: 0.2rem 0.5rem; font-size: 0.72rem; }
+  .tag-create input { width: 118px; min-height: 30px; padding-block: 0.25rem; }
+  .session-actions { gap: 0.4rem; }
+  .session-actions .btn { min-height: 30px; padding: 0.2rem 0.6rem; font-size: 0.75rem; }
   .session-list .session-link { flex-wrap: wrap; gap: 0.65rem; }
   .session-list-item { grid-template-columns: minmax(0, 1fr); }
   .session-row-actions { grid-column: 1; padding: 0 0.5rem 0.75rem; }
