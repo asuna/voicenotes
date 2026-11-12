@@ -1068,6 +1068,95 @@ async function upsertMindMap(
     });
 }
 
+
+/**
+ * Manual mind-map generation: summarise the current transcript into an
+ * outline only (no note is created or touched). Refuses while a summary
+ * stage is in flight, without a transcript, or without a provider.
+ */
+export async function generateMindMapManually(
+  deps: AppDeps,
+  voiceSessionId: string,
+  workspaceId: string,
+): Promise<void> {
+  const active = await deps.db
+    .select({ id: processingStages.id })
+    .from(processingStages)
+    .where(
+      and(
+        eq(processingStages.voiceSessionId, voiceSessionId),
+        eq(processingStages.stage, 'summary'),
+        sql`${processingStages.status} in ('pending', 'running')`,
+      ),
+    )
+    .limit(1);
+  if (active[0]) {
+    throw new AppError(ErrorCode.Conflict, 'Wait for note generation to finish first.', {
+      reason: 'stage_active',
+    });
+  }
+
+  const transcriptRows = await deps.db
+    .select({ id: transcripts.id, revision: transcripts.revision })
+    .from(transcripts)
+    .where(eq(transcripts.voiceSessionId, voiceSessionId))
+    .limit(1);
+  const transcript = transcriptRows[0];
+  if (!transcript) {
+    throw new AppError(ErrorCode.Conflict, 'A transcript is required first.', { reason: 'no_transcript' });
+  }
+
+  const segments = await deps.db
+    .select({ text: transcriptSegments.text, speakerLabel: speakers.providerLabel, speakerName: speakers.displayName })
+    .from(transcriptSegments)
+    .leftJoin(speakers, eq(speakers.id, transcriptSegments.speakerId))
+    .where(eq(transcriptSegments.transcriptId, transcript.id))
+    .orderBy(transcriptSegments.seq);
+  const transcriptText = segments
+    .map((segment) => `[${segment.speakerName ?? segment.speakerLabel ?? 'speaker'}] ${segment.text}`)
+    .join('\n');
+  const sessionRows = await deps.db
+    .select({ noteLanguage: voiceSessions.noteLanguage })
+    .from(voiceSessions)
+    .where(eq(voiceSessions.id, voiceSessionId))
+    .limit(1);
+
+  const { resolveProviderConfig } = await import('../providers/provider.service.js');
+  const resolved = await resolveProviderConfig(deps.db, deps.cipher, workspaceId, 'summary');
+  if (!resolved) {
+    throw new AppError(ErrorCode.ProviderNotConfigured, 'No summary provider is configured.');
+  }
+  const adapter = getSummaryAdapter(resolved.meta.provider);
+  if (!adapter) {
+    throw new AppError(ErrorCode.Conflict, 'Provider has no summary adapter.', { reason: 'no_adapter' });
+  }
+
+  const draft = await adapter.summarize({
+    transcriptText,
+    noteLanguage: sessionRows[0]?.noteLanguage ?? null,
+    model: resolved.meta.model,
+    baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
+    credential: resolved.credential ?? '',
+    timeoutMs: 10 * 60 * 1000,
+  });
+  if (!draft.mindMap) {
+    throw new AppError(ErrorCode.Conflict, 'The provider did not return a mind map outline.', {
+      reason: 'no_outline',
+    });
+  }
+
+  await deps.db.transaction(async (tx) => {
+    await upsertMindMap(tx, {
+      voiceSessionId,
+      workspaceId,
+      root: draft.mindMap!.root,
+      generatedFromTranscriptRevision: transcript.revision,
+      provider: resolved.meta.provider,
+      model: resolved.meta.model,
+    });
+  });
+}
+
 export async function enqueueSummaryStage(
   deps: StageExecutionDeps & { processingQueue: AppDeps['processingQueue'] },
   voiceSessionId: string,

@@ -107,6 +107,11 @@ test.describe('upload and first recording', () => {
     await page.getByTestId('mindmap-expand').click();
     await expect(page.getByTestId('mindmap-svg').locator('g[data-testid="mindmap-node"]').first()).toBeVisible();
 
+    // Manual regeneration: synchronous endpoint, tree re-renders after refresh.
+    await page.getByTestId('mindmap-regenerate').click();
+    await expect(page.getByTestId('mindmap-regenerate')).toBeEnabled({ timeout: 30_000 });
+    await expect(page.getByTestId('mindmap-svg')).toBeVisible();
+
     // Auto-note produced a note with provenance; editing saves explicitly.
     await page.goto(sessionUrl);
     // Tabs replace the former stacked disclosures: note pane lives on 摘要.

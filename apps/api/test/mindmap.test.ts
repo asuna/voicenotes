@@ -150,6 +150,77 @@ describe('mind maps generated with the summary stage (full-app seam)', () => {
     expect(rows[0]!.revision).toBeGreaterThanOrEqual(2);
   });
 
+
+  it('supports manual generation on a transcription-only session', async () => {
+    const client = await configuredClient();
+    const buffer = await makeWav();
+    const created = await client.post('/api/uploads/sessions', {
+      filename: 'manual-mindmap.wav',
+      sizeBytes: buffer.length,
+      options: { autoNote: false },
+    });
+    expect(created.status).toBe(201);
+    const { id: uploadId } = (await created.json()) as { id: string };
+    const part = await fetch(`${harness.baseUrl}/api/uploads/sessions/${uploadId}/parts?offset=0`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/octet-stream',
+        cookie: `vn_session=${client.getCookie('vn_session')}; vn_csrf=${client.getCookie('vn_csrf')}`,
+        'x-csrf-token': client.getCookie('vn_csrf')!,
+      },
+      body: new Uint8Array(buffer),
+    });
+    expect(part.status).toBe(200);
+    const complete = await client.post(`/api/uploads/sessions/${uploadId}/complete`, {});
+    const { voiceSessionId } = (await complete.json()) as { voiceSessionId: string };
+
+    // Wait for the transcription stage only; no note is produced.
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      const detail = await client.get(`/api/sessions/${voiceSessionId}`);
+      const body = (await detail.json()) as {
+        stages: Array<{ stage: string; status: string }>;
+        note: unknown;
+        mindmap: unknown;
+      };
+      if (body.stages.some((stage) => stage.stage === 'transcription' && stage.status === 'succeeded')) {
+        expect(body.note).toBeNull();
+        expect(body.mindmap).toBeNull();
+        break;
+      }
+      if (Date.now() > deadline) throw new Error('transcription stalled');
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+
+    const generate = await client.post(`/api/sessions/${voiceSessionId}/mindmap/generate`, {});
+    expect(generate.status).toBe(200);
+
+    const detail = await client.get(`/api/sessions/${voiceSessionId}`);
+    const body = (await detail.json()) as {
+      note: unknown;
+      mindmap: { root: { label: string }; revision: number; provider: string } | null;
+    };
+    expect(body.note).toBeNull();
+    expect(body.mindmap?.root.label).toBe('Meeting topic');
+    expect(body.mindmap?.revision).toBe(1);
+    const rows = await harness.db.select().from(mindMaps).where(eq(mindMaps.voiceSessionId, voiceSessionId));
+    expect(rows).toHaveLength(1);
+  });
+
+  it('manual regeneration bumps the revision of an existing mind map', async () => {
+    const client = await configuredClient();
+    const voiceSessionId = await completedSession(client);
+
+    const generate = await client.post(`/api/sessions/${voiceSessionId}/mindmap/generate`, {});
+    expect(generate.status).toBe(200);
+
+    const detail = await client.get(`/api/sessions/${voiceSessionId}`);
+    const body = (await detail.json()) as { mindmap: { revision: number } | null };
+    expect(body.mindmap?.revision).toBe(2);
+    const rows = await harness.db.select().from(mindMaps).where(eq(mindMaps.voiceSessionId, voiceSessionId));
+    expect(rows).toHaveLength(1);
+  });
+
   it('moves with the session to the target workspace and purges with it', async () => {
     const owner = await configuredClient();
     const me = (await (await owner.get('/api/auth/me')).json()) as { workspace: { id: string } };

@@ -1,7 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/Icon';
+import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 
 export interface MindMapNodeDto {
@@ -36,18 +38,54 @@ interface LaidOutNode {
  */
 export function MindMap({
   dict,
+  sessionId,
   sessionTitle,
   root,
   stale,
 }: {
   dict: MindMapDict;
+  sessionId: string;
   sessionTitle: string;
   root: MindMapRoot | null;
   stale: boolean;
 }) {
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [zoom, setZoom] = useState(1);
   const [exportFailed, setExportFailed] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [generateFailed, setGenerateFailed] = useState(false);
+
+  async function generate() {
+    if (generating) return;
+    setGenerating(true);
+    setGenerateFailed(false);
+    try {
+      const response = await apiFetch(`/api/sessions/${sessionId}/mindmap/generate`, { method: 'POST' });
+      if (!response.ok) {
+        setGenerateFailed(true);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setGenerateFailed(true);
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  const triggerButton = (testid: string) => (
+    <button
+      type="button"
+      className="ds-btn ds-btn-ghost ds-btn-sm"
+      disabled={generating}
+      onClick={() => void generate()}
+      data-testid={testid}
+    >
+      <Icon name="sparkles" size={13} />
+      <span>{generating ? dict.generating : root ? dict.regenerate : dict.generate}</span>
+    </button>
+  );
 
   const layout = useMemo(() => {
     if (!root) return null;
@@ -136,6 +174,14 @@ export function MindMap({
         <p className="empty-state" data-testid="mindmap-empty">
           {dict.empty}
         </p>
+        <div className="flex items-center gap-2">
+          {triggerButton('mindmap-generate')}
+          {generateFailed ? (
+            <span className="text-xs text-[var(--danger)]" role="alert">
+              {dict.generateFailed}
+            </span>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -174,6 +220,7 @@ export function MindMap({
             <Icon name="check" size={13} />
             <span>{dict.collapseAll}</span>
           </button>
+          {triggerButton('mindmap-regenerate')}
           <button
             type="button"
             className="ds-btn ds-btn-ghost ds-btn-sm"
@@ -189,6 +236,11 @@ export function MindMap({
       {stale ? (
         <p className="error-banner" data-testid="mindmap-stale">
           {dict.stale}
+        </p>
+      ) : null}
+      {generateFailed ? (
+        <p className="text-xs text-[var(--danger)] mb-2" role="alert" data-testid="mindmap-generate-failed">
+          {dict.generateFailed}
         </p>
       ) : null}
       {exportFailed ? (

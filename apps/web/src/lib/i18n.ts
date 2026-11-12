@@ -184,6 +184,10 @@ interface Dict {
     title: string;
     empty: string;
     stale: string;
+    generate: string;
+    regenerate: string;
+    generating: string;
+    generateFailed: string;
     exportMd: string;
     exportFailed: string;
     collapseAll: string;
@@ -681,6 +685,10 @@ const zh: Dict = {
     title: '思维导图',
     empty: '摘要完成后将基于转录自动生成思维导图。',
     stale: '转录已更新，重新生成摘要即可刷新思维导图。',
+    generate: '生成思维导图',
+    regenerate: '重新生成',
+    generating: '生成中…',
+    generateFailed: '生成失败，请重试。',
     exportMd: '导出 Markdown 大纲',
     exportFailed: '导出失败，请重试。',
     collapseAll: '全部折叠',
@@ -1135,6 +1143,10 @@ const en: Dict = {
     title: 'Mind Map',
     empty: 'The mind map is generated from the transcript once the note is ready.',
     stale: 'The transcript changed. Regenerate the note to refresh the mind map.',
+    generate: 'Generate mind map',
+    regenerate: 'Regenerate',
+    generating: 'Generating…',
+    generateFailed: 'Could not generate the mind map. Please try again.',
     exportMd: 'Export Markdown outline',
     exportFailed: 'Export failed. Please try again.',
     collapseAll: 'Collapse all',

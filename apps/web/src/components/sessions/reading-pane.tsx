@@ -373,6 +373,7 @@ export function SessionReadingPane({
           <div className="ds-card p-5">
             <MindMap
               dict={dict.mindmap}
+              sessionId={detail.session.id}
               sessionTitle={detail.session.title}
               root={(detail.mindmap?.root ?? null) as MindMapRoot | null}
               stale={
