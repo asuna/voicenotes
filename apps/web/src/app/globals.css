@@ -608,6 +608,12 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .user-status { max-width: 100%; }
   .user-confirm-dialog .btn { min-height: 44px; }
 }
+@media (max-width: 1023px) {
+  /* Reading pane is exclusive below lg: all actions live in the ⋯ menu. */
+  .session-title-row .session-title-edit { display: none; }
+  .tag-create { display: none; }
+  .session-desktop-actions { display: none; }
+}
 @media (max-width: 389px) {
   .sidebar-user .user-chip { max-width: 45px; }
   .upload-options { grid-template-columns: minmax(0, 1fr); }

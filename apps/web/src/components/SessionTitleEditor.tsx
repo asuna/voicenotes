@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
@@ -11,12 +11,15 @@ export function SessionTitleEditor({
   initialTitle,
   status,
   statusLabel,
+  editRequest = 0,
 }: {
   dict: Dictionary;
   sessionId: string;
   initialTitle: string;
   status: string;
   statusLabel: string;
+  /** Increment to open the editor programmatically (mobile ⋯ menu). */
+  editRequest?: number;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
@@ -24,6 +27,15 @@ export function SessionTitleEditor({
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (editRequest > 0) {
+      setDraft(title);
+      setError(null);
+      setEditing(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editRequest]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

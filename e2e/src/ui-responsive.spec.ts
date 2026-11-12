@@ -178,11 +178,28 @@ test('session detail preserves title, note, transcript, preview and export inter
         return ok ? 1 : -1;
       });
       expect(scrolled, 'session detail must have a working scroll container').toBe(1);
+      // Mobile actions live in the multi-level ⋯ menu; inline buttons hide.
+      await expect(page.getByTestId('session-move')).toBeHidden();
+      await expect(page.getByTestId('session-delete')).toBeHidden();
+      await expect(page.getByTestId('session-tags').locator('.tag-create input')).toBeHidden();
+      await page.getByTestId('session-more').click();
+      const menu = page.getByTestId('session-mobile-menu');
+      await expect(menu).toBeVisible();
+      await menu.getByTestId('menu-edit-tags').click();
+      await expect(page.getByTestId('menu-tags-back')).toBeVisible();
+      await page.getByTestId('menu-tags-back').click();
+      await menu.getByTestId('menu-edit-title').click();
+      await expect(page.getByTestId('session-title-input')).toBeVisible();
+      await page.getByTestId('session-title-cancel').click();
     }
+
     await page.screenshot({ path: testInfo.outputPath(`detail-${view.width}-${view.theme}.png`), fullPage: true });
   }
   // The last viewport is 320px wide. Exercise the editing states, not just read mode.
-  await page.getByTestId('session-title-edit').click();
+  // Below lg every action lives in the multi-level ⋯ menu.
+  await page.getByTestId('session-more').click();
+  let menu = page.getByTestId('session-mobile-menu');
+  await menu.getByTestId('menu-edit-title').click();
   const title = '响应式界面回归验证 · Long voice session title without losing any existing controls';
   await page.getByTestId('session-title-input').fill(title);
   await expectNoOverflow(page);
@@ -197,10 +214,14 @@ test('session detail preserves title, note, transcript, preview and export inter
   await expect(page.getByTestId('note-markdown')).toContainText('Preserved editing behavior');
 
   const longTag = 'ResponsiveTag'.repeat(4);
-  await page.getByRole('textbox', { name: 'tag name', exact: true }).fill(longTag);
-  await page.getByRole('button', { name: '+ tag', exact: true }).click();
-  await expect(page.getByRole('button', { name: longTag })).toBeVisible();
+  await page.getByTestId('session-more').click();
+  menu = page.getByTestId('session-mobile-menu');
+  await menu.getByTestId('menu-edit-tags').click();
+  await menu.getByTestId('menu-tag-new').fill(longTag);
+  await menu.getByTestId('menu-tag-add').click();
+  await expect(menu.locator('[role="menuitemcheckbox"]', { hasText: 'ResponsiveTag' }).first()).toBeVisible();
   await expectNoOverflow(page);
+  await page.keyboard.press('Escape');
 
   await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
   await page.getByRole('button', { name: /重命名说话人|Rename speaker/ }).first().click();

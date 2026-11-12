@@ -178,6 +178,10 @@ interface Dict {
     titleSaveFailed: string;
     move: string;
     moveTo: string;
+    more: string;
+    editTags: string;
+    tagPlaceholder: string;
+    tagAdd: string;
     moveFailed: string;
   };
   hotwords: {
@@ -643,6 +647,10 @@ const zh: Dict = {
     deleteFailed: '删除会话失败，请重试。',
     move: '移动',
     moveTo: '移动到…',
+    more: '更多',
+    editTags: '编辑标签',
+    tagPlaceholder: '标签名 / tag name',
+    tagAdd: '添加',
     moveFailed: '移动会话失败，请重试。',
   },
   ops: {
@@ -1114,6 +1122,10 @@ const en: Dict = {
     deleteFailed: 'Could not delete the session. Please try again.',
     move: 'Move',
     moveTo: 'Move to…',
+    more: 'More',
+    editTags: 'Edit tags',
+    tagPlaceholder: 'Tag name',
+    tagAdd: 'Add',
     moveFailed: 'Could not move the session. Please try again.',
   },
   ops: {

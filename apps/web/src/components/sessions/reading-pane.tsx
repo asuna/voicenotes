@@ -8,7 +8,9 @@ import { NoteEditor } from '@/components/NoteEditor';
 import { NotePreviewControls } from '@/components/NotePreviewControls';
 import { SessionTitleEditor } from '@/components/SessionTitleEditor';
 import { DeleteSessionButton } from '@/components/DeleteSessionButton';
+import { SessionDetailHeader } from '@/components/sessions/SessionDetailHeader';
 import { MoveSessionButton } from '@/components/MoveSessionButton';
+import { SessionMobileMenu } from '@/components/SessionMobileMenu';
 import { MindMap, type MindMapRoot } from '@/components/MindMap';
 import { TranscriptEditBar } from '@/components/TranscriptEdit';
 import { TabLinks } from '@/components/ui/tab-links';
@@ -160,41 +162,18 @@ export function SessionReadingPane({
         </div>
       ) : null}
 
-      <header className="flex-none flex items-center gap-x-2 gap-y-1 flex-wrap px-4 sm:px-6 py-3 max-sm:py-2 border-b border-border bg-surface">
-        <Link
-          href={`/sessions${backQuery ? `?q=${encodeURIComponent(backQuery)}` : ''}`}
-          className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon lg:hidden"
-          aria-label={dict.sessions.title}
-          title={dict.sessions.title}
-        >
-          <Icon name="back" size={15} />
-        </Link>
-        <div className="min-w-0 flex items-center gap-2 flex-wrap">
-          <SessionTitleEditor
-            dict={dict}
-            sessionId={detail.session.id}
-            initialTitle={detail.session.title}
-            status={detail.session.status}
-            statusLabel={statusLabel}
-          />
-        </div>
-        <span className="text-xs flex items-center gap-1 text-fg-muted">
-          <Icon name="clock" size={13} />
-          <span className="mono">{formatTime(detail.recording.durationMs)}</span>
-          <span aria-hidden="true">·</span>
-          {dateFmt.format(Date.parse(detail.session.createdAt))}
-        </span>
-        <div className="session-actions ml-auto flex items-center gap-2 flex-wrap">
-          <SessionTags
-            dict={dict}
-            sessionId={detail.session.id}
-            allTags={allTags}
-            currentTagIds={sessionTagIds}
-          />
-          <MoveSessionButton dict={dict} sessionId={detail.session.id} />
-          <DeleteSessionButton dict={dict} sessionId={detail.session.id} />
-        </div>
-      </header>
+      <SessionDetailHeader
+        dict={dict}
+        sessionId={detail.session.id}
+        initialTitle={detail.session.title}
+        status={detail.session.status}
+        statusLabel={statusLabel}
+        durationLabel={formatTime(detail.recording.durationMs)}
+        dateLabel={dateFmt.format(Date.parse(detail.session.createdAt))}
+        allTags={allTags}
+        sessionTagIds={sessionTagIds}
+        backHref={`/sessions${backQuery ? `?q=${encodeURIComponent(backQuery)}` : ''}`}
+      />
 
       <TabLinks tabs={tabs} current={tab} buildHref={buildHref} ariaLabel={dict.sessions.title} />
 
