@@ -111,7 +111,7 @@ export default async function HomePage() {
       <div className="ds-page-enter">
         <h1 className="sr-only">{dict.home.title}</h1>
         {/* KPI strip */}
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-5" data-testid="home-kpis">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-5" data-testid="home-kpis">
           {kpis.map((kpi) => (
             <div key={kpi.label} className="ds-card ds-lift p-4">
               <div className="flex items-center justify-between">
@@ -123,10 +123,10 @@ export default async function HomePage() {
           ))}
         </div>
 
-        <div className="grid gap-5 items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,330px)]">
+        <div className="grid gap-5 items-start xl:grid-cols-[minmax(0,1fr)_minmax(280px,460px)]">
           {/* Main column */}
           <div className="min-w-0">
-            <div className="grid gap-4 mb-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div className="grid gap-4 mb-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               <div className="ds-card p-4" data-testid="home-upload">
                 <UploadForm dict={dict} effectiveTranscription={effective.transcription} />
               </div>
@@ -230,6 +230,7 @@ export default async function HomePage() {
                 </table>
               </div>
             )}
+          </div>
           {/* Live rail: in-progress / todo digest / recent shares */}
           <div className="space-y-4 min-w-0">
             <div className="ds-card p-4" data-testid="rail-live">
@@ -313,7 +314,6 @@ export default async function HomePage() {
                 )}
               </div>
             </div>
-          </div>
           </div>
         </div>
       </div>
