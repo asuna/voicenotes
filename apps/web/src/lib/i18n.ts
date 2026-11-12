@@ -192,6 +192,9 @@ interface Dict {
     exportFailed: string;
     collapseAll: string;
     expandAll: string;
+    zoomIn: string;
+    zoomOut: string;
+    zoomReset: string;
     hint: string;
   };
   settings: { title: string; account: string; appearance: string; admin: string; workspace: string };
@@ -693,6 +696,9 @@ const zh: Dict = {
     exportFailed: '导出失败，请重试。',
     collapseAll: '全部折叠',
     expandAll: '全部展开',
+    zoomIn: '放大',
+    zoomOut: '缩小',
+    zoomReset: '重置视图',
     hint: '点击节点可折叠或展开分支。',
   },
   settings: {
@@ -1151,6 +1157,9 @@ const en: Dict = {
     exportFailed: 'Export failed. Please try again.',
     collapseAll: 'Collapse all',
     expandAll: 'Expand all',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    zoomReset: 'Reset view',
     hint: 'Click a node to collapse or expand its branch.',
   },
   settings: {

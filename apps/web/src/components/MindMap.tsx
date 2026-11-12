@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/Icon';
 import { apiFetch } from '@/lib/api-client';
@@ -19,11 +19,21 @@ const H_GAP = 56;
 const ROW = 36;
 const GAP = 12;
 const MAX_LABEL = 26;
+const K_MIN = 0.35;
+const K_MAX = 2.5;
+
+/** Categorical hues for first-level branches; descendants inherit. */
+const PALETTE = ['#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0891b2'];
+
+function branchColor(branch: number): string {
+  return PALETTE[branch % PALETTE.length]!;
+}
 
 interface LaidOutNode {
   path: string;
   label: string;
   depth: number;
+  branch: number;
   x: number;
   y: number;
   children: LaidOutNode[];
@@ -31,10 +41,27 @@ interface LaidOutNode {
   hiddenCount: number;
 }
 
+interface ViewState {
+  x: number;
+  y: number;
+  k: number;
+}
+
+function clampK(k: number): number {
+  return Math.min(K_MAX, Math.max(K_MIN, k));
+}
+
+function pointerDistance(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
 /**
- * Interactive mind map: a left-to-right collapsible tree rendered as inline
- * SVG (no dependencies). Nodes toggle collapse on click; export serializes
- * the visible outline as a Markdown nested list.
+ * Interactive mind map: a left-to-right collapsible tree on a transform
+ * canvas (drag to pan, wheel/pinch to zoom, toolbar for fine control).
+ * Hierarchy and branches are colour-coded: the root is accent-filled, every
+ * first-level branch gets its own hue (edges, outlines and tinted fills),
+ * deeper nodes carry a branch-coloured indicator bar. Export serializes the
+ * outline as a Markdown nested list.
  */
 export function MindMap({
   dict,
@@ -51,10 +78,187 @@ export function MindMap({
 }) {
   const router = useRouter();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [zoom, setZoom] = useState(1);
   const [exportFailed, setExportFailed] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generateFailed, setGenerateFailed] = useState(false);
+  const [view, setView] = useState<ViewState>({ x: 12, y: 12, k: 1 });
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef(view);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gestureRef = useRef<{
+    moved: boolean;
+    pan?: { px: number; py: number; vx: number; vy: number };
+    pinch?: { dist: number; k: number; mid: { x: number; y: number }; vx: number; vy: number };
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
+
+  // Wheel zoom must not scroll ancestors: attach natively, non-passive.
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const cx = event.clientX - rect.left;
+      const cy = event.clientY - rect.top;
+      const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+      setView((v) => {
+        const k = clampK(v.k * factor);
+        const applied = k / v.k;
+        return { k, x: cx - (cx - v.x) * applied, y: cy - (cy - v.y) * applied };
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const layout = useMemo(() => {
+    if (!root) return null;
+    const nodes: LaidOutNode[] = [];
+    let width = 0;
+
+    function place(
+      node: MindMapNodeDto,
+      path: string,
+      depth: number,
+      branch: number,
+      top: number,
+    ): { y: number; height: number } {
+      const isCollapsed = collapsed.has(path);
+      const visibleChildren = node.children ?? [];
+      let height = ROW;
+      let y = top + ROW / 2;
+      const laidOutChildren: LaidOutNode[] = [];
+      if (visibleChildren.length > 0 && !isCollapsed) {
+        let childTop = top;
+        for (let i = 0; i < visibleChildren.length; i++) {
+          const childPath = `${path}/${i}`;
+          const childBranch = depth === 0 ? i : branch;
+          const result = place(visibleChildren[i]!, childPath, depth + 1, childBranch, childTop);
+          laidOutChildren.push(lastPlaced!);
+          childTop += result.height + GAP;
+        }
+        y = (laidOutChildren[0]!.y + laidOutChildren[laidOutChildren.length - 1]!.y) / 2;
+        height = childTop - GAP - top;
+      }
+      const x = depth * (NODE_W + H_GAP);
+      width = Math.max(width, x + NODE_W);
+      const laidOut: LaidOutNode = {
+        path,
+        label: node.label,
+        depth,
+        branch,
+        x,
+        y,
+        children: laidOutChildren,
+        collapsed: isCollapsed,
+        hiddenCount: isCollapsed ? countDescendants(node) : 0,
+      };
+      nodes.push(laidOut);
+      lastPlaced = laidOut;
+      return { y, height };
+    }
+
+    let lastPlaced: LaidOutNode | null = null;
+    const rootResult = place(root, '', 0, -1, 0);
+    return { nodes, width, height: rootResult.height };
+  }, [root, collapsed]);
+
+  function toggle(path: string) {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  }
+
+  function zoomAt(cx: number, cy: number, factor: number) {
+    setView((v) => {
+      const k = clampK(v.k * factor);
+      const applied = k / v.k;
+      return { k, x: cx - (cx - v.x) * applied, y: cy - (cy - v.y) * applied };
+    });
+  }
+
+  function zoomFromCenter(factor: number) {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const cx = rect ? rect.width / 2 : 0;
+    const cy = rect ? rect.height / 2 : 0;
+    zoomAt(cx, cy, factor);
+  }
+
+  // Gestures track on window (NOT pointer capture: capture would retarget
+  // clicks away from nodes/toolbar buttons). Toolbar presses skip panning.
+  function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if ((event.target as Element).closest('button')) return;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    suppressClickRef.current = false;
+    const pts = [...pointers.current.values()];
+    if (pts.length === 2) {
+      gestureRef.current = {
+        moved: true,
+        pinch: {
+          dist: pointerDistance(pts[0]!, pts[1]!),
+          k: viewRef.current.k,
+          mid: { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2 },
+          vx: viewRef.current.x,
+          vy: viewRef.current.y,
+        },
+      };
+    } else {
+      gestureRef.current = {
+        moved: false,
+        pan: { px: event.clientX, py: event.clientY, vx: viewRef.current.x, vy: viewRef.current.y },
+      };
+    }
+
+    const onMove = (e: PointerEvent) => {
+      if (!gestureRef.current || !pointers.current.has(e.pointerId)) return;
+      pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (gestureRef.current.pinch && pointers.current.size >= 2) {
+        const current = [...pointers.current.values()];
+        const pinch = gestureRef.current.pinch;
+        const distance = pointerDistance(current[0]!, current[1]!);
+        const midX = (current[0]!.x + current[1]!.x) / 2 - (rect?.left ?? 0);
+        const midY = (current[0]!.y + current[1]!.y) / 2 - (rect?.top ?? 0);
+        const k = clampK(pinch.k * (distance / Math.max(pinch.dist, 1)));
+        const applied = k / pinch.k;
+        const panX = (current[0]!.x + current[1]!.x) / 2 - pinch.mid.x;
+        const panY = (current[0]!.y + current[1]!.y) / 2 - pinch.mid.y;
+        setView({ k, x: midX - (midX - pinch.vx) * applied + panX, y: midY - (midY - pinch.vy) * applied + panY });
+        return;
+      }
+      const pan = gestureRef.current.pan;
+      if (!pan) return;
+      const dx = e.clientX - pan.px;
+      const dy = e.clientY - pan.py;
+      if (Math.abs(dx) + Math.abs(dy) > 3) gestureRef.current.moved = true;
+      setView((v) => ({ ...v, x: pan.vx + dx, y: pan.vy + dy }));
+    };
+    const onUp = (e: PointerEvent) => {
+      pointers.current.delete(e.pointerId);
+      if (pointers.current.size === 0) {
+        if (gestureRef.current?.moved) suppressClickRef.current = true;
+        gestureRef.current = null;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
 
   async function generate() {
     if (generating) return;
@@ -86,59 +290,6 @@ export function MindMap({
       <span>{generating ? dict.generating : root ? dict.regenerate : dict.generate}</span>
     </button>
   );
-
-  const layout = useMemo(() => {
-    if (!root) return null;
-    const nodes: LaidOutNode[] = [];
-    let width = 0;
-
-    function place(node: MindMapNodeDto, path: string, depth: number, top: number): { y: number; height: number } {
-      const isCollapsed = collapsed.has(path);
-      const visibleChildren = node.children ?? [];
-      let height = ROW;
-      let y = top + ROW / 2;
-      const laidOutChildren: LaidOutNode[] = [];
-      if (visibleChildren.length > 0 && !isCollapsed) {
-        let childTop = top;
-        for (let i = 0; i < visibleChildren.length; i++) {
-          const childPath = `${path}/${i}`;
-          const result = place(visibleChildren[i]!, childPath, depth + 1, childTop);
-          laidOutChildren.push(lastPlaced!);
-          childTop += result.height + GAP;
-        }
-        y = (laidOutChildren[0]!.y + laidOutChildren[laidOutChildren.length - 1]!.y) / 2;
-        height = childTop - GAP - top;
-      }
-      const x = depth * (NODE_W + H_GAP);
-      width = Math.max(width, x + NODE_W);
-      const laidOut: LaidOutNode = {
-        path,
-        label: node.label,
-        depth,
-        x,
-        y,
-        children: laidOutChildren,
-        collapsed: isCollapsed,
-        hiddenCount: isCollapsed ? countDescendants(node) : 0,
-      };
-      nodes.push(laidOut);
-      lastPlaced = laidOut;
-      return { y, height };
-    }
-
-    let lastPlaced: LaidOutNode | null = null;
-    const rootResult = place(root, '', 0, 0);
-    return { nodes, width, height: rootResult.height };
-  }, [root, collapsed]);
-
-  function toggle(path: string) {
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
-  }
 
   function toMarkdown(node: MindMapNodeDto, lines: string[], depth: number) {
     if (depth === 0) lines.push(`# ${node.label}`);
@@ -191,6 +342,7 @@ export function MindMap({
       <div className="section-heading">
         <h2 className="section-title m-0">{dict.title}</h2>
         <span className="ml-auto flex items-center gap-1.5">
+          {triggerButton('mindmap-regenerate')}
           <button
             type="button"
             className="ds-btn ds-btn-ghost ds-btn-sm"
@@ -204,7 +356,6 @@ export function MindMap({
             type="button"
             className="ds-btn ds-btn-ghost ds-btn-sm"
             onClick={() => {
-              // Collapse every node that has children (root included).
               const all = new Set<string>();
               const walk = (node: MindMapNodeDto, path: string) => {
                 if ((node.children?.length ?? 0) > 0) {
@@ -220,7 +371,6 @@ export function MindMap({
             <Icon name="check" size={13} />
             <span>{dict.collapseAll}</span>
           </button>
-          {triggerButton('mindmap-regenerate')}
           <button
             type="button"
             className="ds-btn ds-btn-ghost ds-btn-sm"
@@ -243,69 +393,150 @@ export function MindMap({
           {dict.generateFailed}
         </p>
       ) : null}
-      {exportFailed ? (
-        <p className="text-xs text-[var(--danger)]" role="alert">
-          {dict.exportFailed}
-        </p>
-      ) : null}
       {layout ? (
-        <div className="overflow-auto rounded-[var(--radius)] border border-border bg-surface-muted p-3" data-testid="mindmap-canvas">
-          <svg
-            width={layout.width * zoom}
-            height={layout.height * zoom}
-            viewBox={`0 0 ${layout.width} ${layout.height}`}
-            data-testid="mindmap-svg"
-            role="img"
-            aria-label={dict.title}
+        <div className="relative">
+          <div
+            ref={canvasRef}
+            className="relative select-none touch-none overflow-hidden rounded-[var(--radius)] border border-border bg-surface-muted cursor-grab active:cursor-grabbing"
+            style={{ height: 440 }}
+            onPointerDown={onPointerDown}
+            onDoubleClick={() => setView({ x: 12, y: 12, k: 1 })}
+            data-testid="mindmap-canvas"
           >
-            {layout.nodes.map((node) =>
-              node.children.map((child) => (
-                <path
-                  key={`edge-${node.path}-${child.path}`}
-                  d={`M ${node.x + NODE_W} ${node.y} C ${node.x + NODE_W + H_GAP / 2} ${node.y}, ${
-                    child.x - H_GAP / 2
-                  } ${child.y}, ${child.x} ${child.y}`}
-                  fill="none"
-                  stroke="var(--border)"
-                  strokeWidth="1.5"
-                />
-              )),
-            )}
-            {layout.nodes.map((node) => (
-              <g
-                key={`node-${node.path}`}
-                onClick={() => toggle(node.path)}
-                style={{ cursor: (node.children.length > 0 || node.collapsed) ? 'pointer' : 'default' }}
-                data-testid="mindmap-node"
-                data-path={node.path}
+            <div
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`,
+                transformOrigin: '0 0',
+              }}
+              data-testid="mindmap-viewport"
+            >
+              <svg
+                width={layout.width}
+                height={layout.height}
+                data-testid="mindmap-svg"
+                role="img"
+                aria-label={dict.title}
               >
-                {node.depth === 0 ? (
-                  <rect x={node.x} y={node.y - NODE_H / 2} width={NODE_W} height={NODE_H} rx={7} fill="var(--accent)" />
-                ) : (
-                  <rect
-                    x={node.x}
-                    y={node.y - NODE_H / 2}
-                    width={NODE_W}
-                    height={NODE_H}
-                    rx={7}
-                    fill="var(--surface)"
-                    stroke="var(--border)"
-                  />
+                {layout.nodes.map((node) =>
+                  node.children.map((child) => (
+                    <path
+                      key={`edge-${node.path}-${child.path}`}
+                      d={`M ${node.x + NODE_W} ${node.y} C ${node.x + NODE_W + H_GAP / 2} ${node.y}, ${
+                        child.x - H_GAP / 2
+                      } ${child.y}, ${child.x} ${child.y}`}
+                      fill="none"
+                      stroke={child.branch >= 0 ? branchColor(child.branch) : 'var(--border)'}
+                      strokeOpacity={child.branch >= 0 ? 0.55 : 1}
+                      strokeWidth="1.5"
+                    />
+                  )),
                 )}
-                <text
-                  x={node.x + 12}
-                  y={node.y + 4}
-                  fontSize="12"
-                  fill={node.depth === 0 ? 'var(--accent-text)' : 'var(--text)'}
-                  fontWeight={node.depth === 0 ? 700 : 500}
-                >
-                  {node.label.length > MAX_LABEL ? `${node.label.slice(0, MAX_LABEL)}…` : node.label}
-                  {node.collapsed && node.hiddenCount > 0 ? ` (+${node.hiddenCount})` : ''}
-                </text>
-                <title>{node.label}</title>
-              </g>
-            ))}
-          </svg>
+                {layout.nodes.map((node) => (
+                  <g
+                    key={`node-${node.path}`}
+                    onClick={() => toggle(node.path)}
+                    style={{
+                      cursor:
+                        (node.children.length > 0 || node.collapsed) && !gestureRef.current?.moved
+                          ? 'pointer'
+                          : 'default',
+                    }}
+                    data-testid="mindmap-node"
+                    data-path={node.path}
+                    data-depth={node.depth}
+                  >
+                    {node.depth === 0 ? (
+                      <rect x={node.x} y={node.y - NODE_H / 2} width={NODE_W} height={NODE_H} rx={7} fill="var(--accent)" />
+                    ) : node.depth === 1 ? (
+                      <rect
+                        x={node.x}
+                        y={node.y - NODE_H / 2}
+                        width={NODE_W}
+                        height={NODE_H}
+                        rx={7}
+                        fill={branchColor(node.branch)}
+                        fillOpacity={0.14}
+                        stroke={branchColor(node.branch)}
+                        strokeWidth={1.5}
+                      />
+                    ) : (
+                      <>
+                        <rect
+                          x={node.x}
+                          y={node.y - NODE_H / 2}
+                          width={NODE_W}
+                          height={NODE_H}
+                          rx={7}
+                          fill="var(--surface)"
+                          stroke="var(--border)"
+                        />
+                        {node.branch >= 0 ? (
+                          <rect
+                            x={node.x + 1}
+                            y={node.y - 10}
+                            width={3.5}
+                            height={20}
+                            rx={2}
+                            fill={branchColor(node.branch)}
+                            fillOpacity={0.8}
+                          />
+                        ) : null}
+                      </>
+                    )}
+                    <text
+                      x={node.x + 14}
+                      y={node.y + 4}
+                      fontSize="12"
+                      fill={node.depth === 0 ? 'var(--accent-text)' : 'var(--text)'}
+                      fontWeight={node.depth <= 1 ? 700 : 500}
+                    >
+                      {node.label.length > MAX_LABEL ? `${node.label.slice(0, MAX_LABEL)}…` : node.label}
+                      {node.collapsed && node.hiddenCount > 0 ? ` (+${node.hiddenCount})` : ''}
+                    </text>
+                    <title>{node.label}</title>
+                  </g>
+                ))}
+              </svg>
+            </div>
+            <div className="ds-card absolute right-2 top-2 z-10 flex items-center gap-0.5 p-0.5">
+              <button
+                type="button"
+                className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+                aria-label={dict.zoomOut}
+                title={dict.zoomOut}
+                onClick={() => zoomFromCenter(1 / 1.2)}
+                data-testid="mindmap-zoom-out"
+              >
+                −
+              </button>
+              <span className="w-10 text-center text-[11px] tabular-nums text-fg-muted" data-testid="mindmap-zoom-label">
+                {Math.round(view.k * 100)}%
+              </span>
+              <button
+                type="button"
+                className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+                aria-label={dict.zoomIn}
+                title={dict.zoomIn}
+                onClick={() => zoomFromCenter(1.2)}
+                data-testid="mindmap-zoom-in"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+                aria-label={dict.zoomReset}
+                title={dict.zoomReset}
+                onClick={() => setView({ x: 12, y: 12, k: 1 })}
+                data-testid="mindmap-zoom-reset"
+              >
+                <Icon name="merge" size={13} />
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </div>

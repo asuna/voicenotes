@@ -107,6 +107,34 @@ test.describe('upload and first recording', () => {
     await page.getByTestId('mindmap-expand').click();
     await expect(page.getByTestId('mindmap-svg').locator('g[data-testid="mindmap-node"]').first()).toBeVisible();
 
+    // Zoom toolbar updates the percentage readout and the viewport transform.
+    await page.getByTestId('mindmap-zoom-in').click();
+    await expect(page.getByTestId('mindmap-zoom-label')).toHaveText('120%');
+    const viewport = page.getByTestId('mindmap-viewport');
+    const beforeZoom = await viewport.evaluate((el) => getComputedStyle(el).transform);
+    await page.getByTestId('mindmap-zoom-in').click();
+    const afterZoom = await viewport.evaluate((el) => getComputedStyle(el).transform);
+    expect(afterZoom).not.toBe(beforeZoom);
+
+    // Drag pans the canvas (transform translate changes).
+    const beforeDrag = await viewport.evaluate((el) => getComputedStyle(el).transform);
+    const canvas = page.getByTestId('mindmap-canvas');
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 60, { steps: 5 });
+    await page.mouse.up();
+    const afterDrag = await viewport.evaluate((el) => getComputedStyle(el).transform);
+    expect(afterDrag).not.toBe(beforeDrag);
+
+    // Wheel zooms around the cursor; reset restores 100%.
+    await canvas.hover();
+    await page.mouse.wheel(0, -240);
+    await expect(page.getByTestId('mindmap-zoom-label')).not.toHaveText('120%');
+    await page.getByTestId('mindmap-zoom-reset').click();
+    await expect(page.getByTestId('mindmap-zoom-label')).toHaveText('100%');
+    await expect(viewport.evaluate((el) => getComputedStyle(el).transform)).resolves.toContain('matrix(1, 0, 0, 1, 12, 12)');
+
     // Manual regeneration: synchronous endpoint, tree re-renders after refresh.
     await page.getByTestId('mindmap-regenerate').click();
     await expect(page.getByTestId('mindmap-regenerate')).toBeEnabled({ timeout: 30_000 });
