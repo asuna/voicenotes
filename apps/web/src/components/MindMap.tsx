@@ -325,6 +325,66 @@ export function MindMap({
     window.addEventListener('pointercancel', onUp);
   }
 
+  /**
+   * PNG export: serialize the inline SVG (resolving CSS custom properties to
+   * concrete colours — standalone images cannot read the theme), rasterize
+   * at 2x and download. Exports the whole map, independent of pan/zoom.
+   */
+  async function exportPng() {
+    const svgEl = canvasRef.current?.querySelector('svg');
+    if (!svgEl || !layout) return;
+    try {
+      const resolveVar = (name: string): string =>
+        getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#cccccc';
+      const vars = ['--accent', '--accent-text', '--text', '--surface', '--border', '--surface-muted'];
+      const clone = svgEl.cloneNode(true) as SVGSVGElement;
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('width', String(layout.width));
+      clone.setAttribute('height', String(layout.height));
+      clone.setAttribute(
+        'font-family',
+        'ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
+      );
+      let markup = new XMLSerializer().serializeToString(clone);
+      for (const name of vars) {
+        markup = markup.split(`var(${name})`).join(resolveVar(name));
+      }
+      const bg = resolveVar('--surface-muted');
+      const openEnd = markup.indexOf('>');
+      markup = `${markup.slice(0, openEnd)}><rect x="0" y="0" width="${layout.width}" height="${layout.height}" fill="${bg}" />${markup.slice(openEnd + 1)}`;
+
+      const svgBlob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+      const image = new Image();
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error('svg render failed'));
+        image.src = url;
+      });
+      const scale = 2;
+      const raster = document.createElement('canvas');
+      raster.width = layout.width * scale;
+      raster.height = layout.height * scale;
+      const ctx = raster.getContext('2d');
+      if (!ctx) throw new Error('canvas unavailable');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, raster.width, raster.height);
+      ctx.drawImage(image, 0, 0, raster.width, raster.height);
+      URL.revokeObjectURL(url);
+      const pngBlob = await new Promise<Blob | null>((resolve) => raster.toBlob(resolve, 'image/png'));
+      if (!pngBlob) throw new Error('png encode failed');
+      const download = document.createElement('a');
+      const slug = sessionTitle.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'session';
+      download.href = URL.createObjectURL(pngBlob);
+      download.download = `mindmap-${slug}.png`;
+      download.click();
+      URL.revokeObjectURL(download.href);
+      setExportFailed(false);
+    } catch {
+      setExportFailed(true);
+    }
+  }
+
   async function generate() {
     if (generating) return;
     setGenerating(true);
@@ -444,6 +504,15 @@ export function MindMap({
           >
             <Icon name="download" size={13} />
             <span>{dict.exportMd}</span>
+          </button>
+          <button
+            type="button"
+            className="ds-btn ds-btn-ghost ds-btn-sm"
+            onClick={() => void exportPng()}
+            data-testid="mindmap-export-png"
+          >
+            <Icon name="download" size={13} />
+            <span>{dict.exportPng}</span>
           </button>
         </span>
       </div>

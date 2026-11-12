@@ -163,6 +163,13 @@ test.describe('upload and first recording', () => {
     await expect(page.getByTestId('mindmap-zoom-label')).toHaveText('100%');
     await expect(viewport.evaluate((el) => getComputedStyle(el).transform)).resolves.toContain('matrix(1, 0, 0, 1, 12, 12)');
 
+    // PNG export: a real download with a mindmap-*.png name is produced.
+    const [pngDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('mindmap-export-png').click(),
+    ]);
+    expect(pngDownload.suggestedFilename()).toMatch(/^mindmap-.*\.png$/);
+
     // Manual regeneration: synchronous endpoint, tree re-renders after refresh.
     await page.getByTestId('mindmap-regenerate').click();
     await expect(page.getByTestId('mindmap-regenerate')).toBeEnabled({ timeout: 30_000 });
