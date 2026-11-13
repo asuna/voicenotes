@@ -130,12 +130,16 @@ describe('mind maps generated with the summary stage (full-app seam)', () => {
     expect(body.mindmap!.generatedFromTranscriptRevision).toBe(body.transcript!.revision);
     expect(body.mindmap!.provider).toBe('openai');
     // Timestamps: fixture labels matching a transcript segment link to its
-    // start; paraphrased labels stay unlinked (no invented times).
-    const overviewChild = body.mindmap!.root.children![0]!.children![0]!;
+    // start; paraphrased labels anchor via fuzzy containment ('Overview'
+    // ≈ "…begin the review") or inherit the nearest earlier anchor, so every
+    // node links into the recording.
+    const overview = body.mindmap!.root.children![0]!;
+    const overviewChild = overview.children![0]!;
     const actionChild = body.mindmap!.root.children![1]!.children![0]!;
     expect(actionChild.label).toBe("Let's begin the review");
     expect(actionChild.tMs).toBe(2000);
-    expect(overviewChild.tMs).toBeUndefined();
+    expect(overview.tMs).toBe(2000);
+    expect(overviewChild.tMs).toBe(2000);
 
     const rows = await harness.db.select().from(mindMaps).where(eq(mindMaps.voiceSessionId, voiceSessionId));
     expect(rows).toHaveLength(1);
@@ -289,9 +293,10 @@ describe('attachMindMapTimestamps (pure matcher)', () => {
     expect(tree.children![0]!.tMs).toBe(2000);
     expect(tree.children![1]!.tMs).toBe(4000);
     expect(tree.children![2]!.tMs).toBe(0);
-    // A one-character label is too weak a signal; unmatched labels stay unlinked.
-    expect(tree.children![3]!.tMs).toBeUndefined();
-    expect(tree.children![4]!.tMs).toBeUndefined();
+    // A one-character label is too weak a signal; unmatched labels inherit the
+    // nearest earlier anchor (previous sibling), so every node stays linked.
+    expect(tree.children![3]!.tMs).toBe(0);
+    expect(tree.children![4]!.tMs).toBe(0);
   });
 
   it('picks the earliest segment when several contain the label', () => {
@@ -303,5 +308,48 @@ describe('attachMindMapTimestamps (pure matcher)', () => {
       ],
     );
     expect(tree.tMs).toBe(1500);
+  });
+  it('anchors paraphrased labels by bigram containment', () => {
+    const tree = attachMindMapTimestamps(
+      { label: '季度路线图' },
+      [{ text: '接下来我们过一下季度的路线图安排。', startMs: 42000 }],
+    );
+    expect(tree.tMs).toBe(42000);
+  });
+
+  it('prefers the most similar segment; ties break to the earliest', () => {
+    const tree = attachMindMapTimestamps(
+      { label: 'review roadmap' },
+      [
+        { text: 'vaguely related roadmap talk', startMs: 1000 },
+        { text: 'roadmap review recap', startMs: 3000 },
+        { text: 'roadmap review recap', startMs: 6000 },
+      ],
+    );
+    // 'review roadmap' is never a verbatim substring, so fuzzy wins; the
+    // strongest containment (0.917) beats the weaker 0.583, and the equal
+    // later segment loses to the earlier one.
+    expect(tree.tMs).toBe(3000);
+  });
+
+  it('inherits the nearest earlier anchor when nothing matches', () => {
+    const tree = attachMindMapTimestamps(
+      {
+        label: 'alpha',
+        children: [{ label: 'alpha details' }, { label: 'totally unrelated' }, { label: 'also unrelated' }],
+      },
+      [{ text: 'alpha alpha alpha', startMs: 5000 }],
+    );
+    expect(tree.tMs).toBe(5000);
+    expect(tree.children![0]!.tMs).toBe(5000);
+    expect(tree.children![1]!.tMs).toBe(5000);
+    expect(tree.children![2]!.tMs).toBe(5000);
+  });
+
+  it('falls back to the first segment for an unanchored root; no segments means no anchors', () => {
+    expect(attachMindMapTimestamps({ label: 'nothing matches' }, [{ text: 'alpha', startMs: 7000 }]).tMs).toBe(7000);
+    const empty = attachMindMapTimestamps({ label: 'topic', children: [{ label: 'sub' }] }, []);
+    expect(empty.tMs).toBeUndefined();
+    expect(empty.children![0]!.tMs).toBeUndefined();
   });
 });
