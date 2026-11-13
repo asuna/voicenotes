@@ -71,6 +71,9 @@ export function TranscriptPlayer({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedSpeakers, setSelectedSpeakers] = useState<Set<string>>(() => new Set());
   const [onlySelectedSpeakers, setOnlySelectedSpeakers] = useState(false);
+  const [query, setQuery] = useState('');
+  const [matchIndex, setMatchIndex] = useState(0);
+  const [dragging, setDragging] = useState(false);
   const speakerOptions = useMemo(() => {
     const seen = new Map<string, string>();
     for (const segment of segments) {
@@ -143,16 +146,27 @@ export function TranscriptPlayer({
     if (audio) setCurrentMs(audio.currentTime * 1000);
   }
 
-  function togglePlay() {
+  const speedIndexRef = useRef(speedIndex);
+  speedIndexRef.current = speedIndex;
+
+  const togglePlay = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
     if (audio.paused) void audio.play();
     else audio.pause();
-  }
+  }, []);
 
-  function skip(deltaMs: number) {
-    seekTo(Math.max(0, currentMs + deltaMs));
-  }
+  // Skips read the playhead straight off the audio element so the global
+  // keyboard listener below never acts on a stale closure.
+  const skip = useCallback(
+    (deltaMs: number) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      const base = audio.currentTime * 1000;
+      seekTo(Math.max(0, Math.min(durationMs, base + deltaMs)));
+    },
+    [durationMs, seekTo],
+  );
 
   function cycleSpeed() {
     const next = (speedIndex + 1) % SPEEDS.length;
@@ -160,11 +174,86 @@ export function TranscriptPlayer({
     if (audioRef.current) audioRef.current.playbackRate = SPEEDS[next]!;
   }
 
+  const stepSpeed = useCallback((delta: number) => {
+    const next = Math.min(SPEEDS.length - 1, Math.max(0, speedIndexRef.current + delta));
+    setSpeedIndex(next);
+    if (audioRef.current) audioRef.current.playbackRate = SPEEDS[next]!;
+  }, []);
+
+  // Player keyboard shortcuts — Space/K play-pause, ←/→ or J/L ±10s, < / >
+  // speed. Inert while typing in a field and never steals Space from a
+  // focused button or link (their own activation must win).
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const typing = isTypingTarget(event.target);
+      switch (event.key) {
+        case ' ':
+        case 'k':
+        case 'K':
+          if (typing || isActivatableTarget(event.target)) return;
+          event.preventDefault();
+          togglePlay();
+          break;
+        case 'ArrowLeft':
+        case 'j':
+        case 'J':
+          if (typing) return;
+          event.preventDefault();
+          skip(-10_000);
+          break;
+        case 'ArrowRight':
+        case 'l':
+        case 'L':
+          if (typing) return;
+          event.preventDefault();
+          skip(10_000);
+          break;
+        case '<':
+        case ',':
+          if (typing) return;
+          event.preventDefault();
+          stepSpeed(-1);
+          break;
+        case '>':
+        case '.':
+          if (typing) return;
+          event.preventDefault();
+          stepSpeed(1);
+          break;
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [togglePlay, skip, stepSpeed]);
+
   const visibleSegments = useMemo(
     () => segments
       .map((segment, index) => ({ segment, index }))
       .filter(({ segment }) => !onlySelectedSpeakers || selectedSpeakers.has(segment.speakerId ?? segment.speaker ?? '')),
     [segments, onlySelectedSpeakers, selectedSpeakers],
+  );
+
+  // In-transcript search: case-insensitive substring across the visible
+  // (speaker-filtered) segments; Enter jumps — and seeks — to the next hit.
+  const normalizedQuery = query.trim().toLowerCase();
+  const matches = useMemo(
+    () =>
+      normalizedQuery
+        ? visibleSegments.filter(({ segment }) => segment.text.toLowerCase().includes(normalizedQuery))
+        : [],
+    [visibleSegments, normalizedQuery],
+  );
+  const currentMatch = Math.min(matchIndex, Math.max(0, matches.length - 1));
+  const goToMatch = useCallback(
+    (index: number) => {
+      if (matches.length === 0) return;
+      const bounded = ((index % matches.length) + matches.length) % matches.length;
+      setMatchIndex(bounded);
+      const target = matches[bounded]!.segment;
+      seekTo(target.startMs, target.id);
+    },
+    [matches, seekTo],
   );
 
   const progress = durationMs > 0 ? Math.min(100, (currentMs / durationMs) * 100) : 0;
@@ -186,7 +275,30 @@ export function TranscriptPlayer({
         onEnded={() => setIsPlaying(false)}
       />
       {mode === 'full' ? (
-      <div className="waveform" aria-hidden="true">
+      <div
+        className="waveform waveform-seek"
+        role="slider"
+        tabIndex={0}
+        aria-label={dict.player.seekSlider}
+        aria-valuemin={0}
+        aria-valuemax={Math.round(durationMs)}
+        aria-valuenow={Math.round(currentMs)}
+        aria-valuetext={`${formatClock(currentMs)} / ${formatClock(durationMs)}`}
+        data-testid="waveform"
+        onPointerDown={(event) => {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setDragging(true);
+          seekFromPointer(event, durationMs, seekTo);
+        }}
+        onPointerMove={(event) => {
+          if (dragging) seekFromPointer(event, durationMs, seekTo);
+        }}
+        onPointerUp={(event) => {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+          setDragging(false);
+        }}
+        onPointerCancel={() => setDragging(false)}
+      >
         {bars.map((height, index) => {
           const barPosition = (index / bars.length) * 100;
           return (
@@ -201,18 +313,43 @@ export function TranscriptPlayer({
         })}
       </div>
       ) : (
-        <div className="dock-progress" aria-hidden="true">
-          <i style={{ width: `${progress}%` }} />
+        <div
+          className="dock-progress-hit"
+          role="slider"
+          tabIndex={0}
+          aria-label={dict.player.seekSlider}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(durationMs)}
+          aria-valuenow={Math.round(currentMs)}
+          aria-valuetext={`${formatClock(currentMs)} / ${formatClock(durationMs)}`}
+          data-testid="dock-progress"
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            setDragging(true);
+            seekFromPointer(event, durationMs, seekTo);
+          }}
+          onPointerMove={(event) => {
+            if (dragging) seekFromPointer(event, durationMs, seekTo);
+          }}
+          onPointerUp={(event) => {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+            setDragging(false);
+          }}
+          onPointerCancel={() => setDragging(false)}
+        >
+          <span className="dock-progress" aria-hidden="true">
+            <i style={{ width: `${progress}%` }} />
+          </span>
         </div>
       )}
       <div className="player-controls">
-        <button type="button" className="btn player-toggle" onClick={togglePlay} aria-label={isPlaying ? dict.player.pause : dict.player.play}>
+        <button type="button" className="btn player-toggle" onClick={togglePlay} aria-label={isPlaying ? dict.player.pause : dict.player.play} aria-keyshortcuts="Space">
           <Icon name={isPlaying ? 'pause' : 'play'} size={18} />
         </button>
-        <button type="button" className="btn" onClick={() => skip(-10_000)} aria-label={dict.player.back10}>
+        <button type="button" className="btn" onClick={() => skip(-10_000)} aria-label={dict.player.back10} aria-keyshortcuts="ArrowLeft">
           −10s
         </button>
-        <button type="button" className="btn" onClick={() => skip(10_000)} aria-label={dict.player.forward10}>
+        <button type="button" className="btn" onClick={() => skip(10_000)} aria-label={dict.player.forward10} aria-keyshortcuts="ArrowRight">
           +10s
         </button>
         <span className="player-clock" data-testid="player-clock">
@@ -264,6 +401,55 @@ export function TranscriptPlayer({
         </div>
       ) : null}
       {mode === 'full' ? (
+        <>
+        <div className="transcript-search" data-testid="transcript-search">
+          <Icon name="search" size={13} />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setMatchIndex(0);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                goToMatch(event.shiftKey ? currentMatch - 1 : currentMatch + 1);
+              } else if (event.key === 'Escape') {
+                setQuery('');
+                setMatchIndex(0);
+              }
+            }}
+            placeholder={dict.player.searchTranscript}
+            aria-label={dict.player.searchTranscript}
+            data-testid="transcript-search-input"
+          />
+          {normalizedQuery ? (
+            <>
+              <span className="transcript-search-count" data-testid="transcript-search-count">
+                {matches.length > 0 ? `${currentMatch + 1}/${matches.length}` : dict.player.searchNoMatch}
+              </span>
+              <button
+                type="button"
+                className="transcript-search-nav"
+                aria-label={dict.player.prevMatch}
+                disabled={matches.length === 0}
+                onClick={() => goToMatch(currentMatch - 1)}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="transcript-search-nav"
+                aria-label={dict.player.nextMatch}
+                disabled={matches.length === 0}
+                onClick={() => goToMatch(currentMatch + 1)}
+              >
+                ↓
+              </button>
+            </>
+          ) : null}
+        </div>
       <ol className="transcript-list transcript-sync" ref={listRef} tabIndex={0} data-testid="transcript">
         {visibleSegments.map(({ segment, index }) => {
           const isActive = segment.id === activeId;
@@ -291,7 +477,9 @@ export function TranscriptPlayer({
                 {isActive ? '→ ' : ''}
                 {segment.speaker ?? '—'}
               </span>
-              <span className="transcript-text">{segment.text}</span>
+              <span className="transcript-text">
+                <HighlightedText text={segment.text} query={normalizedQuery} />
+              </span>
               <SegmentEditControls
                 dict={dict}
                 sessionId={sessionId}
@@ -308,8 +496,46 @@ export function TranscriptPlayer({
           );
         })}
       </ol>
+      </>
       ) : null}
     </section>
+  );
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+function isActivatableTarget(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && target.closest('button, a, summary') !== null;
+}
+
+/** Maps a pointer position on a progress element to a media timestamp. */
+function seekFromPointer(
+  event: React.PointerEvent<HTMLElement>,
+  durationMs: number,
+  apply: (ms: number) => void,
+) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (rect.width === 0) return;
+  const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+  apply(ratio * durationMs);
+}
+
+/** Highlights every case-insensitive occurrence of `query` inside `text`. */
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  if (!query) return <>{text}</>;
+  const index = text.toLowerCase().indexOf(query);
+  if (index === -1) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark className="segment-mark">{text.slice(index, index + query.length)}</mark>
+      <HighlightedText text={text.slice(index + query.length)} query={query} />
+    </>
   );
 }
 

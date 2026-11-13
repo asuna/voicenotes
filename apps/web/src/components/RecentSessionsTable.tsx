@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
+import { showToast } from '@/lib/toast';
 import { AvatarStack } from '@/components/ui/avatar-stack';
 import { Progress } from '@/components/ui/progress';
 import { StatusBadge } from '@/components/ui/badge';
@@ -51,6 +52,11 @@ export function RecentSessionsTable({
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pos, setPos] = useState<{ right: number; top: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
+  const [sortKey, setSortKey] = useState<'recent' | 'duration'>('recent');
+  const [recentDesc, setRecentDesc] = useState(true);
+  const [durationDesc, setDurationDesc] = useState(true);
+  const [activeTag, setActiveTag] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const dateFmt = useMemo(
@@ -64,7 +70,27 @@ export function RecentSessionsTable({
     [locale],
   );
 
-  const rows = sessions.slice(0, 6);
+  const tagUniverse = useMemo(() => {
+    const seen = new Set<string>();
+    for (const session of sessions) {
+      for (const tag of session.tags) seen.add(tag);
+    }
+    return [...seen].slice(0, 10);
+  }, [sessions]);
+
+  const rows = useMemo(() => {
+    let list = sessions.filter((session) => !removedIds.has(session.id));
+    if (activeTag) list = list.filter((session) => session.tags.includes(activeTag));
+    if (sortKey === 'duration') {
+      list = [...list].sort((a, b) => (durationDesc ? b.durationMs - a.durationMs : a.durationMs - b.durationMs));
+    } else {
+      list = [...list].sort((a, b) => {
+        const delta = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+        return recentDesc ? -delta : delta;
+      });
+    }
+    return list.slice(0, 6);
+  }, [sessions, removedIds, activeTag, sortKey, recentDesc, durationDesc]);
   const allSelected = rows.length > 0 && rows.every((row) => selected.has(row.id));
 
   useEffect(() => {
@@ -100,15 +126,34 @@ export function RecentSessionsTable({
   async function deleteOne(id: string) {
     setMenuFor(null);
     if (!window.confirm(dict.sessions.deleteConfirm)) return;
+    // Optimistic: hide the row immediately, roll back if the API refuses.
+    setRemovedIds((prev) => new Set(prev).add(id));
     setBusy(true);
     try {
-      await apiFetch(`/api/sessions/${id}/delete`, { method: 'POST' });
+      const response = await apiFetch(`/api/sessions/${id}/delete`, { method: 'POST' });
+      if (!response.ok) {
+        setRemovedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+        showToast(dict.sessions.deleteFailed, 'error');
+        return;
+      }
       setSelected((prev) => {
         const next = new Set(prev);
         next.delete(id);
         return next;
       });
+      showToast(dict.sessions.sessionDeleted);
       router.refresh();
+    } catch {
+      setRemovedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      showToast(dict.sessions.deleteFailed, 'error');
     } finally {
       setBusy(false);
     }
@@ -116,13 +161,26 @@ export function RecentSessionsTable({
 
   async function deleteSelected() {
     if (selected.size === 0 || !window.confirm(dict.sessions.deleteConfirm)) return;
+    const targets = [...selected];
+    setRemovedIds((prev) => new Set([...prev, ...targets]));
     setBusy(true);
+    let failed = false;
     try {
-      for (const id of selected) {
-        await apiFetch(`/api/sessions/${id}/delete`, { method: 'POST' });
+      for (const id of targets) {
+        const response = await apiFetch(`/api/sessions/${id}/delete`, { method: 'POST' });
+        if (!response.ok) failed = true;
       }
-      setSelected(new Set());
+      if (failed) {
+        setRemovedIds(new Set());
+        showToast(dict.sessions.deleteFailed, 'error');
+      } else {
+        setSelected(new Set());
+        showToast(dict.sessions.sessionDeleted);
+      }
       router.refresh();
+    } catch {
+      setRemovedIds(new Set());
+      showToast(dict.sessions.deleteFailed, 'error');
     } finally {
       setBusy(false);
     }
@@ -157,6 +215,22 @@ export function RecentSessionsTable({
           </button>
         </div>
       ) : null}
+      {tagUniverse.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5 mb-2" data-testid="session-tag-filters">
+          {tagUniverse.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              className="ds-tag-filter"
+              aria-pressed={activeTag === tag}
+              onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+              data-testid={`tag-filter-${tag}`}
+            >
+              #{tag}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="ds-card overflow-x-auto" data-testid="recent-sessions">
         <table className="ds-table">
           <thead>
@@ -175,9 +249,35 @@ export function RecentSessionsTable({
                 {dict.sessions.speakers}
               </th>
               <th style={{ width: 130 }}>{dict.sessions.status}</th>
-              <th style={{ width: 80 }}>{dict.sessions.duration}</th>
+              <th style={{ width: 80 }}>
+                <button
+                  type="button"
+                  className="ds-th-sort"
+                  aria-pressed={sortKey === 'duration'}
+                  onClick={() => {
+                    setSortKey('duration');
+                    setDurationDesc(sortKey === 'duration' ? !durationDesc : true);
+                  }}
+                  data-testid="sort-duration"
+                >
+                  {dict.sessions.duration}
+                  {sortKey === 'duration' ? (durationDesc ? ' ↓' : ' ↑') : ''}
+                </button>
+              </th>
               <th className="hidden lg:table-cell" style={{ width: 110 }}>
-                {dict.sessions.createdAt}
+                <button
+                  type="button"
+                  className="ds-th-sort"
+                  aria-pressed={sortKey === 'recent'}
+                  onClick={() => {
+                    setSortKey('recent');
+                    setRecentDesc(sortKey === 'recent' ? !recentDesc : true);
+                  }}
+                  data-testid="sort-recent"
+                >
+                  {dict.sessions.createdAt}
+                  {sortKey === 'recent' ? (recentDesc ? ' ↓' : ' ↑') : ''}
+                </button>
               </th>
               <th style={{ width: 70 }}>
                 <span className="sr-only">{dict.sessions.quickShare}</span>
@@ -185,6 +285,13 @@ export function RecentSessionsTable({
               </tr>
           </thead>
           <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="py-6 text-center text-xs text-fg-muted" data-testid="recent-sessions-empty">
+                  {dict.home.noMatchForFilter}
+                </td>
+              </tr>
+            ) : null}
             {rows.map((session) => {
               const live = LIVE_STATUSES.includes(session.status);
               return (

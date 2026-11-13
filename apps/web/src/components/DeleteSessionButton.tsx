@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
+import { showToast } from '@/lib/toast';
 import type { Dictionary } from '@/lib/i18n';
 
 export function DeleteSessionButton({ dict, sessionId }: { dict: Dictionary; sessionId: string }) {
@@ -21,6 +22,7 @@ export function DeleteSessionButton({ dict, sessionId }: { dict: Dictionary; ses
         setError(true);
         return;
       }
+      showToast(dict.sessions.sessionDeleted);
       router.push('/sessions');
       router.refresh();
     } catch {

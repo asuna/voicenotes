@@ -392,10 +392,15 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 }
 .player-dock .player-controls { flex: 1; flex-wrap: nowrap; padding: 0; margin: 0; border: 0; }
 .player-dock .player-clock { white-space: nowrap; }
-.dock-progress { flex: 1 1 10rem; height: 4px; border-radius: 999px; background: var(--surface-muted); overflow: hidden; }
+.dock-progress-hit { flex: 1 1 6rem; min-width: 4rem; display: flex; align-items: center; padding-block: 9px; cursor: pointer; touch-action: none; border-radius: 999px; }
+.dock-progress-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dock-progress { display: block; width: 100%; height: 4px; border-radius: 999px; background: var(--surface-muted); overflow: hidden; }
 .dock-progress > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s linear; }
 .waveform { display: flex; align-items: center; gap: 3px; height: 64px; padding: 0.75rem; margin-block: 1.1rem 0.75rem; border-radius: 9px; background: var(--bg); }
 .waveform span { flex: 1; min-width: 0; border-radius: 2px; }
+.waveform-seek { cursor: pointer; touch-action: none; }
+.waveform-seek:hover { background: var(--surface-muted); }
+.waveform-seek:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .player-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); }
 .player-controls .btn { min-height: 38px; padding: 0.4rem 0.65rem; font-size: 0.78rem; }
 .player-controls .player-toggle { width: 38px; background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
@@ -423,6 +428,14 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .transcript-speaker { color: var(--accent); font-size: 0.78rem; font-weight: 650; overflow-wrap: anywhere; }
 .transcript-text { grid-column: 1 / -1; grid-row: 2; font-size: 0.9rem; line-height: 1.85; overflow-wrap: anywhere; }
 .segment-seek { min-height: 32px; border: 0; padding: 0.2rem; background: transparent; color: var(--text-muted); font-size: 0.73rem; font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: 3px; }
+.transcript-search { display: flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.7rem; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); color: var(--text-muted); }
+.transcript-search:focus-within { border-color: var(--accent); }
+.transcript-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font-size: 0.82rem; outline: none; }
+.transcript-search input::-webkit-search-cancel-button { display: none; }
+.transcript-search-count { flex: none; color: var(--text-muted); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+.transcript-search-nav { display: grid; place-items: center; min-width: 26px; min-height: 26px; padding: 0 0.25rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-muted); font-size: 0.72rem; }
+.transcript-search-nav:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.segment-mark { background: color-mix(in srgb, var(--accent) 24%, transparent); color: inherit; border-radius: 3px; padding: 0 0.1em; }
 .segment-edit-controls { display: flex; grid-column: 3; grid-row: 1; gap: 0.25rem; }
 .segment-edit-btn { display: grid; place-items: center; min-width: 32px; min-height: 32px; padding: 0.3rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-muted); }
 .segment-edit-btn:hover { color: var(--accent); border-color: var(--accent); }
@@ -741,4 +754,39 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .public-share-export .btn { padding-inline: 0.65rem; font-size: 0.8rem; }
   .public-transcript li { grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
   .public-transcript time { font-size: 0.75rem; }
+}
+
+/* Toasts (workspace shell feedback) */
+.ds-toasts { position: fixed; bottom: 5.5rem; left: 50%; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; pointer-events: none; }
+.ds-toast { pointer-events: auto; max-width: min(92vw, 26rem); padding: 0.55rem 0.95rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 0.8rem; box-shadow: 0 8px 24px rgb(31 41 51 / 16%); cursor: pointer; animation: ds-toast-in 0.22s ease-out; }
+.ds-toast-error { border-color: var(--danger); color: var(--danger); }
+@keyframes ds-toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ds-toast { animation: none; } }
+
+/* Home table: sortable headers + tag filter chips */
+.ds-th-sort { display: inline-flex; align-items: center; gap: 2px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.ds-th-sort:hover { color: var(--accent); }
+.ds-th-sort[aria-pressed='true'] { color: var(--accent); font-weight: 650; }
+.ds-tag-filter { min-height: 26px; padding: 0.15rem 0.65rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-muted); font-size: 0.72rem; cursor: pointer; }
+.ds-tag-filter:hover { color: var(--accent); border-color: var(--accent); }
+.ds-tag-filter[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+
+/* Mobile / touch polish: comfortable targets, no double-tap zoom delay. */
+button { touch-action: manipulation; }
+@media (pointer: coarse) {
+  .player-controls .btn,
+  .ds-btn-sm,
+  .segment-seek,
+  .segment-edit-btn,
+  .transcript-search-nav,
+  .speaker-filter-option,
+  .speaker-filter-clear,
+  .ds-tag-filter { min-height: 40px; }
+  .player-controls .player-toggle { width: 44px; }
+}
+@media (max-width: 640px) {
+  /* Docked player: let the control row wrap so the clock never clips. */
+  .player-dock .player-controls { flex-wrap: wrap; row-gap: 0.4rem; }
+  .player-dock .player-clock { font-size: 0.7rem; }
+  .player-dock { padding: 0.5rem 0.75rem; }
 }

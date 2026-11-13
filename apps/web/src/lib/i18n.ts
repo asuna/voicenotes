@@ -91,6 +91,7 @@ interface Dict {
     dropTitle: string;
     recent: string;
     empty: string;
+    noMatchForFilter: string;
     kpiSessions: string;
     kpiSessionsHint: string;
     kpiDuration: string;
@@ -182,6 +183,11 @@ interface Dict {
     deleteSession: string;
     deleteConfirm: string;
     deleteFailed: string;
+    titleSaved: string;
+    tagsUpdated: string;
+    tagsUpdateFailed: string;
+    sessionDeleted: string;
+    sessionMoved: string;
     titleRequired: string;
     titleSaveFailed: string;
     move: string;
@@ -418,6 +424,11 @@ interface Dict {
     filterSpeakers: string;
     onlySelected: string;
     clearSpeakerFilter: string;
+    searchTranscript: string;
+    searchNoMatch: string;
+    prevMatch: string;
+    nextMatch: string;
+    seekSlider: string;
   };
   processing: {
     stageFailed: string;
@@ -558,6 +569,7 @@ const zh: Dict = {
     recorderSub: '麦克风或系统内录 · 实时上传 · 边录边转',
     dropTitle: '拖拽音频 / 视频到此处，或点击选择文件',
     recent: '最近的语音会话',
+    noMatchForFilter: '当前筛选没有匹配的会话。',
     empty: '还没有语音会话。',
     kpiSessions: '本月会话',
     kpiSessionsHint: '近 30 天',
@@ -662,6 +674,11 @@ const zh: Dict = {
     deleteSession: '删除会话',
     deleteConfirm: '将此语音会话移入回收站？30 天后会永久删除，现有分享链接将立即失效。',
     deleteFailed: '删除会话失败，请重试。',
+    titleSaved: '标题已更新',
+    tagsUpdated: '标签已更新',
+    tagsUpdateFailed: '标签保存失败，请重试。',
+    sessionDeleted: '会话已删除',
+    sessionMoved: '会话已移动',
     move: '移动',
     moveTo: '移动到…',
     more: '更多',
@@ -824,6 +841,11 @@ const zh: Dict = {
     filterSpeakers: '按说话人筛选',
     onlySelected: '只看所选',
     clearSpeakerFilter: '清除筛选',
+    searchTranscript: '搜索转写稿',
+    searchNoMatch: '无匹配',
+    prevMatch: '上一个匹配',
+    nextMatch: '下一个匹配',
+    seekSlider: '播放位置',
   },
   export: {
     title: '导出',
@@ -1042,6 +1064,7 @@ const en: Dict = {
     recorderSub: 'Mic or system capture · live upload · transcribe as you go',
     dropTitle: 'Drag & drop audio / video here, or click to select',
     recent: 'Recent voice sessions',
+    noMatchForFilter: 'No sessions match the current filter.',
     empty: 'No voice sessions yet.',
     kpiSessions: 'Sessions this month',
     kpiSessionsHint: 'last 30 days',
@@ -1146,6 +1169,11 @@ const en: Dict = {
     deleteSession: 'Delete session',
     deleteConfirm: 'Move this voice session to the recycle bin? It will be permanently deleted after 30 days, and existing share links will stop working immediately.',
     deleteFailed: 'Could not delete the session. Please try again.',
+    titleSaved: 'Title updated',
+    tagsUpdated: 'Tags updated',
+    tagsUpdateFailed: 'Could not save tags. Please try again.',
+    sessionDeleted: 'Session deleted',
+    sessionMoved: 'Session moved',
     move: 'Move',
     moveTo: 'Move to…',
     more: 'More',
@@ -1326,6 +1354,11 @@ const en: Dict = {
     filterSpeakers: 'Filter by speaker',
     onlySelected: 'Show selected only',
     clearSpeakerFilter: 'Clear filter',
+    searchTranscript: 'Search transcript',
+    searchNoMatch: 'No matches',
+    prevMatch: 'Previous match',
+    nextMatch: 'Next match',
+    seekSlider: 'Playback position',
   },
   share: {
     title: 'Share note and transcript',

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
+import { showToast } from '@/lib/toast';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
 
@@ -76,6 +77,7 @@ export function MoveSessionButton({ dict, sessionId }: { dict: Dictionary; sessi
         return;
       }
       setOpen(false);
+      showToast(dict.sessions.sessionMoved);
       router.push('/sessions');
       router.refresh();
     } catch {

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
+import { showToast } from '@/lib/toast';
 import type { Dictionary } from '@/lib/i18n';
 
 export function SessionTitleEditor({
@@ -62,6 +63,7 @@ export function SessionTitleEditor({
       setDraft(body.session.title);
       setEditing(false);
       router.refresh();
+      showToast(dict.sessions.titleSaved);
     } catch {
       setError(dict.sessions.titleSaveFailed);
     } finally {

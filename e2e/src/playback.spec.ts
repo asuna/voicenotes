@@ -118,15 +118,53 @@ test.describe('playback and transcript sync', () => {
     // Range requests power seeking: the audio element loads metadata.
     await expect(page.getByTestId('player-clock')).toContainText(/0:00 \//);
 
+    // In-transcript search: matches highlight, Enter jumps and seeks to the hit.
+    const searchInput = page.getByTestId('transcript-search-input');
+    await searchInput.fill('review');
+    await expect(page.getByTestId('transcript-search-count')).toHaveText('1/1');
+    await expect(page.getByTestId('transcript').locator('mark.segment-mark')).toHaveCount(1);
+    await searchInput.press('Enter');
+    await expect(page.getByTestId('player-clock')).toContainText(/^0:02 /);
+    await searchInput.press('Escape');
+    await expect(page.getByTestId('transcript').locator('mark.segment-mark')).toHaveCount(0);
+
     // Click the second segment → player seeks to its start time (0:02).
     const segments = page.getByTestId('transcript').getByRole('listitem');
     await expect(segments).toHaveCount(2);
     await segments.nth(1).getByRole('button', { name: /跳转到|Jump to/ }).click();
     await expect(page.getByTestId('player-clock')).toContainText(/^0:02 /);
 
+    // Waveform scrubbing: clicking mid-waveform seeks into the clip.
+    const waveform = page.getByTestId('waveform');
+    const waveBox = await waveform.boundingBox();
+    await page.mouse.click(waveBox!.x + waveBox!.width * 0.5, waveBox!.y + waveBox!.height / 2);
+    await expect(page.getByTestId('player-clock')).toContainText(/^0:0[12] /);
+
     // Speed control cycles.
     await page.getByTestId('speed-button').click();
     await expect(page.getByTestId('speed-button')).toHaveText('1.25×');
+
+    // Keyboard: Shift+Period bumps speed, arrows skip (clamped to the clip
+    // duration), Space toggles playback from the focusable transcript list.
+    await page.getByTestId('transcript').focus();
+    await page.keyboard.press('Shift+Period');
+    await expect(page.getByTestId('speed-button')).toHaveText('1.5×');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('player-clock')).toContainText(/^0:0[234] /);
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('player-clock')).toContainText(/^0:00 /);
+    await page.keyboard.press(' ');
+    await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible();
+    await page.keyboard.press(' ');
+    await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
+    // Restore the 0:02 playhead the later dock assertions are calibrated to.
+    await page
+      .getByTestId('transcript')
+      .getByRole('listitem')
+      .nth(1)
+      .getByRole('button', { name: /跳转到|Jump to/ })
+      .click();
+    await expect(page.getByTestId('player-clock')).toContainText(/^0:02 /);
 
     // Play briefly: the active segment gains aria-current (never color alone).
     await page.getByRole('button', { name: '播放', exact: true }).click();
@@ -190,5 +228,29 @@ test.describe('playback and transcript sync', () => {
         transcriptRevision: detail.transcript?.revision ?? 0,
       };
     }, { timeout: 30_000 }).toEqual({ transcriptLanguage: 'zh', speakerMode: 'off', expectedSpeakers: 3, transcriptRevision: 3 });
+
+    // Home table interactions: tag chips filter, duration header sorts.
+    const tagResponse = await page.request.post('/api/tags', {
+      headers: { 'x-csrf-token': csrf },
+      data: { name: 'sortcheck' },
+    });
+    const { tag } = (await tagResponse.json()) as { tag: { id: string } };
+    await page.request.put(`/api/sessions/${sessionId}/tags`, {
+      headers: { 'x-csrf-token': csrf },
+      data: { tagIds: [tag.id] },
+    });
+    await page.goto('/home');
+    const chip = page.getByTestId('tag-filter-sortcheck');
+    await expect(chip).toBeVisible();
+    await chip.click();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('recent-sessions').locator('tbody tr')).toHaveCount(1);
+    await chip.click();
+    await expect(page.getByTestId('recent-sessions').locator('tbody tr').first()).toBeVisible();
+    const sortDuration = page.getByTestId('sort-duration');
+    await sortDuration.click();
+    await expect(sortDuration).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('sort-recent').click();
+    await expect(page.getByTestId('sort-duration')).toHaveAttribute('aria-pressed', 'false');
   });
 });
