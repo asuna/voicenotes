@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary, getLocale, getThemePreference } from '@/lib/prefs';
+import { SIDEBAR_WIDTH } from '@/lib/sidebar';
 import { SessionsMasterPane } from '@/components/sessions/master-pane';
 import { SessionsSidebarNav } from '@/components/sessions/sidebar-nav';
 import {
@@ -132,7 +133,8 @@ export async function SessionsWorkspace({
           the workspace never shows two side-by-side sidebars. */}
       {!detail ? <h1 className="sr-only">{dict.sessions.title}</h1> : null}
       <div
-        className="max-md:contents md:flex md:h-auto md:w-[320px] md:flex-none md:flex-col md:border-r md:border-border md:bg-surface"
+        className="max-md:contents md:flex md:h-auto md:w-[var(--sb-w)] md:flex-none md:flex-col md:border-r md:border-border md:bg-surface"
+        style={{ ['--sb-w' as string]: `${SIDEBAR_WIDTH.expanded}px` }}
         data-testid="sessions-sidebar"
       >
         <SessionsSidebarNav

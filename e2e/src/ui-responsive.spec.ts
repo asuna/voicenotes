@@ -119,6 +119,23 @@ test('authentication is responsive and the keyboard skip link reaches the form s
   await expect(page.locator('#main-content')).toBeFocused();
 });
 
+// Regression: the sessions workspace renders its own merged sidebar (nav +
+// session list in one column) instead of the standalone rail. Both must keep
+// the same width so switching between /home and /sessions never shifts the
+// content column.
+test('the left column keeps one width across home and sessions', async ({ page }) => {
+  await login(page);
+  await preferences(page, viewports[0]); // 1440x1000
+
+  await page.goto('/home');
+  const rail = await page.getByTestId('app-sidebar').boundingBox();
+
+  await page.goto('/sessions');
+  const merged = await page.getByTestId('sessions-sidebar').boundingBox();
+
+  expect(rail?.width, 'standalone rail is missing on /home').toBeGreaterThan(0);
+  expect(merged?.width, 'merged sidebar is missing on /sessions').toBe(rail?.width);
+});
 test('workspace pages and notifications fit desktop, tablet and narrow mobile in both themes', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await login(page);

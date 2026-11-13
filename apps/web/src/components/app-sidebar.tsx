@@ -9,9 +9,9 @@ import { UserMenu } from '@/components/ui/user-menu';
 import { WorkspaceSwitcher, type WorkspaceOption } from '@/components/workspace-switcher';
 import { useSidebar } from '@/components/sidebar-context';
 
+import { SIDEBAR_WIDTH } from '@/lib/sidebar';
+
 const STORAGE_KEY = 'vn-sidebar-collapsed';
-const WIDE = 232;
-const NARROW = 64;
 
 /**
  * Workspace sidebar.
@@ -104,7 +104,9 @@ export function AppSidebar({
         } max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:w-[min(78vw,290px)] max-md:border-r max-md:transition-all max-md:duration-300`}
         data-testid="app-sidebar"
         aria-label={dict.appName}
-        style={{ ['--sb-w' as string]: `${collapsed ? NARROW : WIDE}px` }}
+        style={{
+          ['--sb-w' as string]: `${collapsed ? SIDEBAR_WIDTH.collapsed : SIDEBAR_WIDTH.expanded}px`,
+        }}
       >
         <Link href="/home" className="flex items-center gap-2.5 px-1.5 pb-2 no-underline text-fg">
           <span

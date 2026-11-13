@@ -132,21 +132,27 @@ export function SessionsMasterPane({
       data-testid="sessions-master"
     >
       <div className="flex-none px-4 pt-4 pb-2">
-        <div className="flex items-center mb-3">
+        <div className="flex items-center gap-2 mb-3">
           <SidebarTrigger label={dict.shell.expand} />
-          <h2 className="text-base font-bold m-0">{dict.sessions.title}</h2>
-          <div className="ml-auto flex gap-2">
-            <Link href="/home" className="ds-btn ds-btn-primary ds-btn-sm" title={dict.sessions.upload}>
+          <h2 className="text-base font-bold m-0 min-w-0 truncate">{dict.sessions.title}</h2>
+          <div className="ml-auto flex flex-none gap-2">
+            <Link
+              href="/home"
+              className="ds-btn ds-btn-primary ds-btn-sm ds-btn-compact"
+              title={dict.sessions.upload}
+              aria-label={dict.sessions.upload}
+            >
               <Icon name="upload" size={13} />
-              {dict.sessions.upload}
+              <span className="ds-btn-label">{dict.sessions.upload}</span>
             </Link>
             <Link
               href="/home#record"
-              className="ds-btn ds-btn-outline ds-btn-sm"
+              className="ds-btn ds-btn-outline ds-btn-sm ds-btn-compact"
               title={dict.sessions.record}
+              aria-label={dict.sessions.record}
             >
               <Icon name="microphone" size={13} />
-              {dict.sessions.record}
+              <span className="ds-btn-label">{dict.sessions.record}</span>
             </Link>
           </div>
         </div>
@@ -190,15 +196,17 @@ export function SessionsMasterPane({
       </div>
 
       <div className="flex-none px-4 py-1.5">
-        <div className="ds-seg w-full" role="group" aria-label={dict.sessions.status}>
+        <div className="ds-seg ds-seg-stacked w-full" role="group" aria-label={dict.sessions.status}>
           {filters.map((item) => (
             <button
               key={item.key}
               type="button"
               aria-pressed={filter === item.key}
               onClick={() => setFilter(item.key)}
+              className="inline-flex items-center gap-1"
             >
-              {item.label} {item.count}
+              <span>{item.label}</span>
+              <span>{item.count}</span>
             </button>
           ))}
         </div>
@@ -241,13 +249,15 @@ export function SessionsMasterPane({
         )}
       </div>
 
-      <div className="flex-none px-3 py-2.5 border-t border-border flex items-center gap-1.5 whitespace-nowrap">
+      <div className="flex-none px-3 py-2.5 border-t border-border flex flex-wrap items-center gap-x-1.5 gap-y-2 whitespace-nowrap">
         <span className="text-xs text-fg-muted">
           {visible.length} / {sessions.length}
         </span>
         <div className="ml-auto flex items-center gap-1.5">
           <NotificationCenter dict={dict} />
           <LanguageSwitch dict={dict} current={locale} />
+        </div>
+        <div className="ml-auto flex items-center gap-1.5">
           <ThemeSwitch dict={dict} current={theme} />
         </div>
       </div>

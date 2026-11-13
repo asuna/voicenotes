@@ -69,6 +69,17 @@
 .ds-btn-sm { padding: 0.26rem 0.58rem; font-size: 0.8rem; }
 .ds-btn-icon { padding: 0.4rem; }
 
+/* Merged sessions sidebar: its column is exactly as wide as the rail (232px),
+   so above md the master-pane chrome compacts — action buttons keep only their
+   icon, the status filter stacks. Below md the list owns the full width and
+   keeps the labelled variants. */
+@media (min-width: 768px) {
+  .ds-btn-compact { padding: 0.4rem; }
+  .ds-btn-compact .ds-btn-label { display: none; }
+  .ds-seg-stacked { display: flex; flex-direction: column; }
+  .ds-seg-stacked > button { display: flex; justify-content: space-between; gap: 0.5rem; }
+}
+
 /* Inputs */
 .ds-input {
   background: var(--surface); border: 1px solid var(--border);
