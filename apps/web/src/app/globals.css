@@ -252,6 +252,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .upload-file-field input[type='file'] { display: block; border: 0; border-radius: 0; padding: 0; min-height: 40px; background: transparent; font-size: 0.78rem; }
 input[type='file']::file-selector-button { min-height: 38px; margin-right: 0.75rem; padding: 0.5rem 0.8rem; border: 1px solid var(--input-border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity: 0.65; }
+/* Compact home dropzone: dashed border, hidden native file input. */
+.upload-dropzone { position: relative; border: 1.5px dashed var(--border); border-radius: var(--panel-radius); padding: 1rem 1.1rem; }
+.upload-dropzone.dragover { border-color: var(--accent); background: var(--accent-muted); }
 .upload-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; padding: 1rem 0 0; border: 0; border-top: 1px solid var(--border); }
 .upload-options legend { padding: 0 0.65rem 0 0; font-weight: 600; font-size: 0.84rem; }
 .upload-options .checkbox-field { grid-column: 1 / -1; margin-block: 0.2rem 0; }
@@ -609,6 +612,7 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .user-confirm-dialog .btn { min-height: 44px; }
 }
 @media (max-width: 1023px) {
+  .session-tags .btn { overflow-wrap: anywhere; max-width: 100%; }
   /* Reading pane is exclusive below lg: all actions live in the ⋯ menu. */
   .session-title-row .session-title-edit { display: none; }
   .tag-create { display: none; }

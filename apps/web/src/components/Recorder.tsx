@@ -55,10 +55,13 @@ function recordingFilename(prefix: string, extension: string): string {
 
 export function Recorder({
   dict,
-  effectiveTranscription,
+
+  compact = false,  effectiveTranscription,
 }: {
   dict: Dictionary;
-  effectiveTranscription: { provider: string; model: string } | null;
+
+  /** Compact: skip the card heading (the wrapper card renders it). */
+  compact?: boolean;  effectiveTranscription: { provider: string; model: string } | null;
 }) {
   const router = useRouter();
   const configured = effectiveTranscription !== null;
@@ -307,11 +310,15 @@ export function Recorder({
 
   return (
     <section aria-labelledby="recorder-title" className="recorder-form">
-      <div className="upload-heading">
-        <span className="section-icon"><Icon name="microphone" size={22} /></span>
-        <h2 id="recorder-title" className="section-title">{dict.home.recorderCta}</h2>
-      </div>
-      <p className="field-hint">{dict.home.recorderHint}</p>
+      {compact ? null : (
+        <>
+          <div className="upload-heading">
+            <span className="section-icon"><Icon name="microphone" size={22} /></span>
+            <h2 id="recorder-title" className="section-title">{dict.home.recorderCta}</h2>
+          </div>
+          <p className="field-hint">{dict.home.recorderHint}</p>
+        </>
+      )}
 
       {configured ? null : (
         <div className="error-banner" role="alert">

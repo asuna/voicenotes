@@ -1,0 +1,310 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
+import { apiFetch } from '@/lib/api-client';
+import { AvatarStack } from '@/components/ui/avatar-stack';
+import { Progress } from '@/components/ui/progress';
+import { StatusBadge } from '@/components/ui/badge';
+import { Icon } from '@/components/Icon';
+import type { Dictionary } from '@/lib/i18n';
+
+export interface SessionRow {
+  id: string;
+  title: string;
+  createdAt: string;
+  durationMs: number;
+  status: string;
+  speakers: string[];
+  tags: string[];
+}
+
+const LIVE_STATUSES = ['transcribing', 'generating_note', 'queued_transcription', 'queued_note'];
+
+function formatClock(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes >= 60) {
+    const hours = Math.floor(minutes / 60);
+    return `${hours}:${String(minutes % 60).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+/**
+ * Recent sessions table (home dashboard): checkbox multi-select with bulk
+ * delete, speaker avatars, live progress, per-row ⋯ menu (open / delete).
+ */
+export function RecentSessionsTable({
+  dict,
+  locale,
+  sessions,
+}: {
+  dict: Dictionary;
+  locale: string;
+  sessions: SessionRow[];
+}) {
+  const router = useRouter();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [pos, setPos] = useState<{ right: number; top: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const dateFmt = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    [locale],
+  );
+
+  const rows = sessions.slice(0, 6);
+  const allSelected = rows.length > 0 && rows.every((row) => selected.has(row.id));
+
+  useEffect(() => {
+    if (!menuFor) return;
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Element;
+      if (menuRef.current?.contains(target) || target.closest(`[data-row-menu="${menuFor}"]`)) return;
+      setMenuFor(null);
+    }
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [menuFor]);
+
+  function openMenu(event: React.MouseEvent, id: string) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setPos({ right: window.innerWidth - rect.right, top: rect.bottom + 6 });
+    setMenuFor((prev) => (prev === id ? null : id));
+  }
+
+  function toggleRow(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    setSelected((prev) => (allSelected ? new Set() : new Set(rows.map((row) => row.id))));
+  }
+
+  async function deleteOne(id: string) {
+    setMenuFor(null);
+    if (!window.confirm(dict.sessions.deleteConfirm)) return;
+    setBusy(true);
+    try {
+      await apiFetch(`/api/sessions/${id}/delete`, { method: 'POST' });
+      setSelected((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteSelected() {
+    if (selected.size === 0 || !window.confirm(dict.sessions.deleteConfirm)) return;
+    setBusy(true);
+    try {
+      for (const id of selected) {
+        await apiFetch(`/api/sessions/${id}/delete`, { method: 'POST' });
+      }
+      setSelected(new Set());
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="relative">
+      {selected.size > 0 ? (
+        <div
+          className="ds-card p-2.5 mb-2 flex items-center gap-2 text-xs"
+          data-testid="sessions-bulkbar"
+        >
+          <span className="font-medium">
+            {dict.home.selectedN.replace('{n}', String(selected.size))}
+          </span>
+          <button
+            type="button"
+            className="ds-btn ds-btn-ghost ds-btn-sm"
+            disabled={busy}
+            onClick={() => void deleteSelected()}
+            data-testid="sessions-bulk-delete"
+          >
+            {dict.home.deleteSelected}
+          </button>
+          <button
+            type="button"
+            className="ds-btn ds-btn-ghost ds-btn-sm ml-auto"
+            aria-label={dict.transcriptEdit.cancel}
+            onClick={() => setSelected(new Set())}
+          >
+            ✕
+          </button>
+        </div>
+      ) : null}
+      <div className="ds-card overflow-x-auto" data-testid="recent-sessions">
+        <table className="ds-table">
+          <thead>
+            <tr>
+              <th style={{ width: 36 }}>
+                <input
+                  type="checkbox"
+                  aria-label={dict.home.selectAll}
+                  checked={allSelected}
+                  onChange={toggleAll}
+                  data-testid="sessions-select-all"
+                />
+              </th>
+              <th>{dict.sessions.title}</th>
+              <th className="hidden lg:table-cell" style={{ width: 110 }}>
+                {dict.sessions.speakers}
+              </th>
+              <th style={{ width: 150 }}>{dict.sessions.status}</th>
+              <th style={{ width: 84 }}>{dict.sessions.duration}</th>
+              <th className="hidden lg:table-cell" style={{ width: 120 }}>
+                {dict.sessions.createdAt}
+              </th>
+              <th style={{ width: 44 }}>
+                <span className="sr-only">{dict.sessions.quickShare}</span>
+              </th>
+              <th style={{ width: 44 }}>
+                <span className="sr-only">{dict.sessions.more}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((session) => {
+              const live = LIVE_STATUSES.includes(session.status);
+              return (
+                <tr key={session.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={dict.home.selectRow.replace('{title}', session.title)}
+                      checked={selected.has(session.id)}
+                      onChange={() => toggleRow(session.id)}
+                      data-testid={`session-check-${session.id}`}
+                    />
+                  </td>
+                  <td>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className="flex-none flex items-center justify-center rounded-lg bg-accent-soft text-accent"
+                        style={{ width: 30, height: 30 }}
+                      >
+                        <Icon name="recording" size={15} />
+                      </span>
+                      <div className="min-w-0">
+                        <a
+                          className="block text-sm font-semibold truncate"
+                          href={`/sessions?selected=${session.id}`}
+                          title={session.title}
+                        >
+                          {session.title}
+                        </a>
+                        {session.tags.length > 0 ? (
+                          <div className="flex gap-1 mt-0.5 flex-wrap">
+                            {session.tags.slice(0, 3).map((tag) => (
+                              <span key={tag} className="ds-badge ds-badge-muted !text-[0.62rem] !px-1.5">
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="hidden lg:table-cell">
+                    <AvatarStack names={session.speakers} />
+                  </td>
+                  <td>
+                    <StatusBadge status={session.status} dict={dict} />
+                    {live ? <Progress className="mt-1.5" /> : null}
+                  </td>
+                  <td className="mono text-xs">{formatClock(session.durationMs)}</td>
+                  <td className="hidden lg:table-cell text-xs text-fg-muted">
+                    {dateFmt.format(Date.parse(session.createdAt))}
+                  </td>
+                  <td>
+                    <a
+                      href={`/sessions?selected=${session.id}&tab=share`}
+                      className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+                      aria-label={dict.sessions.quickShare}
+                      title={dict.sessions.quickShare}
+                    >
+                      <Icon name="share" size={14} />
+                    </a>
+                  </td>
+                  <td className="relative">
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+                      aria-label={dict.sessions.more}
+                      aria-haspopup="menu"
+                      aria-expanded={menuFor === session.id}
+                      onClick={(event) => openMenu(event, session.id)}
+                      data-row-menu={session.id}
+                      data-testid={`session-row-menu-${session.id}`}
+                    >
+                      ⋮
+                    </button>
+                    {menuFor === session.id
+                      ? createPortal(
+                          <div
+                            ref={menuRef}
+                            role="menu"
+                            className="ds-card fixed z-[60] w-44 p-1.5"
+                            style={{ right: pos?.right, top: pos?.top }}
+                            data-testid="session-row-menu"
+                          >
+                            <a
+                              role="menuitem"
+                              className="ds-sb-link w-full"
+                              style={{ color: 'inherit' }}
+                              href={`/sessions?selected=${session.id}`}
+                            >
+                              <Icon name="forward" size={14} />
+                              <span>{dict.sessions.open}</span>
+                            </a>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="ds-sb-link w-full hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                              style={{ color: 'inherit' }}
+                              disabled={busy}
+                              onClick={() => void deleteOne(session.id)}
+                              data-testid="menu-delete"
+                            >
+                              <Icon name="logout" size={14} />
+                              <span>{dict.sessions.deleteSession}</span>
+                            </button>
+                          </div>,
+                          document.body,
+                        )
+                      : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

@@ -81,6 +81,14 @@ interface Dict {
     title: string;
     uploadCta: string;
     uploadHint: string;
+    selectAll: string;
+    selectRow: string;
+    selectedN: string;
+    deleteSelected: string;
+    viewAll: string;
+    vsLastMonth: string;
+    recorderSub: string;
+    dropTitle: string;
     recent: string;
     empty: string;
     kpiSessions: string;
@@ -540,6 +548,14 @@ const zh: Dict = {
     title: '首页',
     uploadCta: '上传录音',
     uploadHint: '支持 MP3、M4A、WAV、OGG、FLAC、MP4、MOV 和 WebM。',
+    selectAll: '全选',
+    selectRow: '选择「{title}」',
+    selectedN: '已选 {n} 项',
+    deleteSelected: '删除所选',
+    viewAll: '全部 {n} 条',
+    vsLastMonth: '较上月',
+    recorderSub: '麦克风或系统内录 · 实时上传 · 边录边转',
+    dropTitle: '拖拽音频 / 视频到此处，或点击选择文件',
     recent: '最近的语音会话',
     empty: '还没有语音会话。',
     kpiSessions: '本月会话',
@@ -1015,6 +1031,14 @@ const en: Dict = {
     title: 'Home',
     uploadCta: 'Upload recording',
     uploadHint: 'Supports MP3, M4A, WAV, OGG, FLAC, MP4, MOV, and WebM.',
+    selectAll: 'Select all',
+    selectRow: 'Select "{title}"',
+    selectedN: '{n} selected',
+    deleteSelected: 'Delete selected',
+    viewAll: 'View all {n}',
+    vsLastMonth: 'vs last month',
+    recorderSub: 'Mic or system capture · live upload · transcribe as you go',
+    dropTitle: 'Drag & drop audio / video here, or click to select',
     recent: 'Recent voice sessions',
     empty: 'No voice sessions yet.',
     kpiSessions: 'Sessions this month',

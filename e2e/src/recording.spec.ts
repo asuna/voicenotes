@@ -123,6 +123,7 @@ test.describe('recorder card (录音)', () => {
     // Re-render so the recorder card sees the just-configured provider.
     await page.reload();
     await expect(page.getByRole('heading', { name: /^录音$|Record audio/ })).toBeVisible();
+    await page.getByTestId('home-recorder-toggle').click();
     await page.getByRole('button', { name: /录麦克风|Record microphone/ }).click();
 
     // Recording state appears with a running timer.
@@ -154,6 +155,7 @@ test.describe('recorder card (录音)', () => {
     await page.goto('/home');
     await expect(page.getByRole('heading', { name: /^录音$|Record audio/ })).toBeVisible();
 
+    await page.getByTestId('home-recorder-toggle').click();
     await page.getByRole('button', { name: /录系统声音|Record system audio/ }).click();
 
     await expect(page.locator('.recorder-live')).toBeVisible({ timeout: 15_000 });
@@ -182,6 +184,7 @@ test.describe('recorder card (录音)', () => {
     });
     await page.reload();
     await expect(page.getByRole('heading', { name: /^录音$|Record audio/ })).toBeVisible();
+    await page.getByTestId('home-recorder-toggle').click();
     await page.getByRole('button', { name: /录系统声音|Record system audio/ }).click();
     await expect(page.getByText(/未捕获到音频|No audio was shared/)).toBeVisible();
     // The start actions are offered again after the failed attempt.
@@ -200,6 +203,7 @@ test.describe('recorder card (录音)', () => {
       });
     });
     await page.goto('/home');
+    await page.getByTestId('home-recorder-toggle').click();
     await page.getByRole('button', { name: /录麦克风|Record microphone/ }).click();
     await expect(page.getByText(/麦克风权限被拒绝|Microphone access was denied/)).toBeVisible();
     // System recording is unaffected by the mic denial.
@@ -214,6 +218,7 @@ test.describe('recorder card (录音)', () => {
       });
     });
     await page.goto('/home');
+    await page.getByTestId('home-recorder-toggle').click();
     await expect(page.getByText(/当前环境不支持网页录音|In-browser recording is unavailable/)).toBeVisible();
     await expect(page.getByRole('button', { name: /录麦克风|Record microphone/ })).toBeDisabled();
     await expect(page.getByRole('button', { name: /录系统声音|Record system audio/ })).toBeDisabled();

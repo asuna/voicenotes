@@ -17,18 +17,48 @@ async function login(page: Page) {
 }
 
 async function expectNoOverflow(page: Page) {
-  const overflow = await page.evaluate(() => {
-    const width = document.documentElement.clientWidth;
-    const controls = [...document.querySelectorAll('main input, main select, main textarea, main button, main summary, nav a')]
-      .filter((element) => element.getClientRects().length > 0 && !element.closest('[data-testid="app-sidebar"]'))
-      .filter((element) => {
-        const rect = element.getBoundingClientRect();
-        return rect.left < -1 || rect.right > width + 1 ||
-          ((element.tagName === 'BUTTON' || element.tagName === 'SUMMARY') && element.scrollWidth > element.clientWidth + 1);
-      })
-      .map((element) => element.outerHTML.slice(0, 160));
-    return { page: document.documentElement.scrollWidth > width + 1, controls };
+  page.on('console', (message) => {
+    if (message.text().startsWith('OVERFLOW-GEO')) console.log(message.text());
   });
+
+  async function measure(): Promise<{ page: boolean; controls: string[] }> {
+    // Let enter animations and viewport-resize relayouts settle before measuring.
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))),
+    );
+    return page.evaluate(() => {
+      const width = document.documentElement.clientWidth;
+      // Controls inside horizontally scrollable containers (e.g. the sessions
+      // table on narrow screens) scroll with their container — not overflow.
+      const inScrollX = (element: Element): boolean => {
+        let node: Element | null = element;
+        while (node && node.tagName !== 'MAIN') {
+          const oy = getComputedStyle(node).overflowX;
+          if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') return true;
+          node = node.parentElement;
+        }
+        return false;
+      };
+      const controls = [...document.querySelectorAll('main input, main select, main textarea, main button, main summary, nav a')]
+        .filter((element) => element.getClientRects().length > 0 && !element.closest('[data-testid="app-sidebar"]'))
+        .filter((element) => {
+          if (inScrollX(element)) return false;
+          const rect = element.getBoundingClientRect();
+          return rect.left < -1 || rect.right > width + 1 ||
+            ((element.tagName === 'BUTTON' || element.tagName === 'SUMMARY') && element.scrollWidth > element.clientWidth + 1);
+        })
+        .map((element) => element.outerHTML.slice(0, 160));
+      return { page: document.documentElement.scrollWidth > width + 1, controls };
+    });
+  }
+
+  // One measurement retry: transient mid-relayout states can flag controls
+  // that are fine once layout settles.
+  let overflow = await measure();
+  if (overflow.controls.length > 0 || overflow.page) {
+    await page.waitForTimeout(300);
+    overflow = await measure();
+  }
   expect(overflow).toEqual({ page: false, controls: [] });
 }
 

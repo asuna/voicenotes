@@ -2,9 +2,11 @@ import { apiFetch } from '@/lib/api-server';
 import { getDictionary, getLocale } from '@/lib/prefs';
 import { UploadForm } from '@/components/UploadForm';
 import { Recorder } from '@/components/Recorder';
+import { RecorderCard } from '@/components/RecorderCard';
+import { RecentSessionsTable } from '@/components/RecentSessionsTable';
 import { Icon } from '@/components/Icon';
+import { Progress } from '@/components/ui/progress';
 import { StatusBadge, Badge } from '@/components/ui/badge';
-import { AvatarStack } from '@/components/ui/avatar-stack';
 
 export const metadata = { title: 'Home' };
 
@@ -30,9 +32,8 @@ interface ShareDto {
   expiresAt: string | null;
 }
 
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const LIVE_STATUSES = ['transcribing', 'generating_note', 'queued_transcription', 'queued_note'];
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function fill(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
@@ -41,36 +42,25 @@ function fill(template: string, values: Record<string, string | number>): string
 function formatHours(ms: number, hoursUnit: string): string {
   const hours = Math.round((ms / 3_600_000) * 10) / 10;
   return `${hours} ${hoursUnit}`;
-  return `${hours} ${hoursUnit}`;
 }
 
-function formatClock(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  if (minutes >= 60) {
-    const hours = Math.floor(minutes / 60);
-    return `${hours}:${String(minutes % 60).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  }
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+function trendBadge(delta: number): { text: string; tone: 'accent' | 'muted' } | null {
+  if (delta === 0) return null;
+  return {
+    text: delta > 0 ? `+${delta}` : String(delta),
+    tone: delta > 0 ? 'accent' : 'muted',
+  };
 }
 
 /**
- * Workspace home: KPI strip, capture bar (upload + recorder), recent sessions
- * table with speaker avatars, and a live right rail (in-progress / todo
- * digest / recent shares). ≥1280px renders two columns; below, the rail
- * stacks under the main column.
+ * Workspace home dashboard: KPI strip with month-over-month trends, compact
+ * capture row (drag-&-drop upload + collapsible recorder), a recent sessions
+ * table with bulk selection and a live right rail (in-progress / recent
+ * shares). No todos — that domain was removed.
  */
 export default async function HomePage() {
   const dict = await getDictionary();
   const locale = await getLocale();
-  const dateFmt = new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
   const [effectiveResponse, sessionsResponse, sharesResponse] = await Promise.all([
     apiFetch('/api/settings/effective'),
     apiFetch('/api/sessions'),
@@ -89,22 +79,51 @@ export default async function HomePage() {
     : [];
 
   const now = Date.now();
-  const recent = sessions.filter((session) => now - Date.parse(session.createdAt) <= THIRTY_DAYS_MS);
-  const monthDurationMs = recent.reduce((sum, session) => sum + (session.durationMs ?? 0), 0);
+  const nowDate = new Date(now);
   const live = sessions.filter((session) => LIVE_STATUSES.includes(session.status));
 
+  // Month-over-month trends (calendar months; the 200-row list is the bound).
+  const monthStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1).getTime();
+  const prevMonthStart = new Date(nowDate.getFullYear(), nowDate.getMonth() - 1, 1).getTime();
+  const thisMonth = sessions.filter((s) => Date.parse(s.createdAt) >= monthStart);
+  const prevMonth = sessions.filter((s) => {
+    const t = Date.parse(s.createdAt);
+    return t >= prevMonthStart && t < monthStart;
+  });
+  const durationMsOf = (list: SessionListItem[]) =>
+    list.reduce((sum, s) => sum + (s.durationMs ?? 0), 0);
+  const sessionTrend = trendBadge(thisMonth.length - prevMonth.length);
+  const durationDeltaMin = Math.round(
+    (durationMsOf(thisMonth) - durationMsOf(prevMonth)) / 60_000,
+  );
+  const durationTrend = trendBadge(durationDeltaMin);
+
+  // Shares: active = not expired; badge shows cumulative view count.
+  const activeShares = shares.filter(
+    (share) => share.expiresAt === null || Date.parse(share.expiresAt) > now,
+  );
+  const totalShareViews = shares.reduce((sum, share) => sum + share.accessCount, 0);
+
   const kpis = [
-    { label: dict.home.kpiSessions, value: String(recent.length), hint: dict.home.kpiSessionsHint },
+    {
+      label: dict.home.kpiSessions,
+      value: String(thisMonth.length),
+      badge: sessionTrend,
+      hint: dict.home.vsLastMonth,
+    },
     {
       label: dict.home.kpiDuration,
-      value: formatHours(monthDurationMs, dict.home.kpiHours),
-      hint: dict.home.kpiDurationHint,
+      value: formatHours(durationMsOf(thisMonth), dict.home.kpiHours),
+      badge: durationTrend,
+      hint: dict.home.vsLastMonth,
     },
-    { label: dict.home.kpiShares, value: String(shares.length), hint: dict.home.kpiSharesHint },
+    {
+      label: dict.home.kpiShares,
+      value: String(activeShares.length),
+      badge: { text: fill(dict.home.shareViews, { views: totalShareViews }), tone: 'muted' as const },
+      hint: dict.home.kpiSharesHint,
+    },
   ];
-
-  const sessionHref = (id: string, tab?: string) =>
-    tab ? `/sessions?selected=${id}&tab=${tab}` : `/sessions?selected=${id}`;
 
   return (
     <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
@@ -114,8 +133,9 @@ export default async function HomePage() {
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-5" data-testid="home-kpis">
           {kpis.map((kpi) => (
             <div key={kpi.label} className="ds-card ds-lift p-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-fg-muted">{kpi.label}</span>
+                {kpi.badge ? <Badge tone={kpi.badge.tone}>{kpi.badge.text}</Badge> : null}
               </div>
               <div className="text-[1.65rem] font-bold mt-1 leading-tight tracking-tight">{kpi.value}</div>
               <div className="text-xs mt-0.5 text-fg-muted">{kpi.hint}</div>
@@ -123,200 +143,130 @@ export default async function HomePage() {
           ))}
         </div>
 
-        <div className="grid gap-5 items-start xl:grid-cols-[minmax(0,1fr)_minmax(280px,460px)]">
-          {/* Main column */}
-          <div className="min-w-0">
-            <div className="grid gap-4 mb-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-              <div className="ds-card p-4" data-testid="home-upload">
-                <UploadForm dict={dict} effectiveTranscription={effective.transcription} />
-              </div>
-              <div className="ds-card p-4" data-testid="home-recorder">
-                <Recorder dict={dict} effectiveTranscription={effective.transcription} />
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 mb-2.5">
-              <h2 className="text-sm font-semibold m-0">{dict.home.recent}</h2>
-              <a className="ds-btn ds-btn-ghost ds-btn-sm ml-auto" href="/sessions">
-                {dict.sessions.title} · {sessions.length}
-                <Icon name="forward" size={13} />
-              </a>
-            </div>
-
-            {sessions.length === 0 ? (
-              <div className="ds-card p-8">
-                <p className="empty-state m-0">
-                  <Icon name="recording" size={30} />
-                  {dict.home.empty}
-                </p>
-              </div>
-            ) : (
-              <div className="ds-card overflow-x-auto" data-testid="recent-sessions">
-                <table className="ds-table">
-                  <thead>
-                    <tr>
-                      <th>{dict.sessions.title}</th>
-                      <th className="hidden lg:table-cell" style={{ width: 110 }}>
-                        {dict.sessions.speakers}
-                      </th>
-                      <th style={{ width: 118 }}>{dict.sessions.status}</th>
-                      <th style={{ width: 80 }}>{dict.sessions.duration}</th>
-                      <th className="hidden lg:table-cell" style={{ width: 120 }}>
-                        {dict.sessions.createdAt}
-                      </th>
-                      <th style={{ width: 56 }}>
-                        <span className="sr-only">{dict.sessions.quickShare}</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sessions.slice(0, 6).map((session) => (
-                      <tr key={session.id}>
-                        <td>
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              aria-hidden="true"
-                              className="flex-none flex items-center justify-center rounded-lg bg-accent-soft text-accent"
-                              style={{ width: 30, height: 30 }}
-                            >
-                              <Icon name="recording" size={15} />
-                            </span>
-                            <div className="min-w-0">
-                              <a
-                                className="ds-row-link block truncate"
-                                href={sessionHref(session.id)}
-                                title={session.title}
-                                data-testid="session-link"
-                              >
-                                {session.title}
-                              </a>
-                              {session.tags.length > 0 ? (
-                                <div className="flex items-center gap-1.5 mt-0.5">
-                                  {session.tags.map((tag) => (
-                                    <Badge key={tag} tone="muted">
-                                      {tag}
-                                    </Badge>
-                                  ))}
-                                </div>
-                              ) : null}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="hidden lg:table-cell">
-                          <AvatarStack names={session.speakers} />
-                        </td>
-                        <td>
-                          <StatusBadge status={session.status} dict={dict} />
-                        </td>
-                        <td className="mono">{formatClock(session.durationMs)}</td>
-                        <td className="hidden lg:table-cell text-fg-muted" style={{ fontSize: '0.8rem' }}>
-                          {dateFmt.format(Date.parse(session.createdAt))}
-                        </td>
-                        <td>
-                          <div className="flex justify-end gap-1">
-                            <a
-                              className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
-                              href={sessionHref(session.id, 'share')}
-                              title={dict.sessions.quickShare}
-                              aria-label={`${dict.sessions.quickShare}: ${session.title}`}
-                            >
-                              <Icon name="share" size={14} />
-                            </a>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+        {/* Capture row */}
+        <div className="grid gap-4 mb-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="ds-card p-4" data-testid="home-upload">
+            <UploadForm dict={dict} effectiveTranscription={effective.transcription} compact />
           </div>
-          {/* Live rail: in-progress / todo digest / recent shares */}
-          <div className="space-y-4 min-w-0">
-            <div className="ds-card p-4" data-testid="rail-live">
-              <div className="flex items-center gap-2 mb-3">
-                <Icon name="recording" size={15} />
-                <span className="font-semibold text-sm">{dict.home.railLive}</span>
-                <Badge tone={live.length > 0 ? 'live' : 'muted'} className="ml-auto">
-                  {live.length > 0 ? (
-                    <>
-                      <span className="ds-dot" aria-hidden="true" />
-                      {fill(dict.home.railTasks, { count: live.length })}
-                    </>
-                  ) : (
-                    dict.home.railLiveEmpty
-                  )}
-                </Badge>
-              </div>
-              <div className="space-y-1">
-                {live.length === 0 ? (
-                  <p className="text-xs m-0 text-fg-muted">{dict.home.railLiveEmpty}</p>
+          <RecorderCard dict={dict}>
+            <Recorder dict={dict} effectiveTranscription={effective.transcription} compact />
+          </RecorderCard>
+        </div>
+
+        {/* Recent sessions + live rail (side-by-side on xl) */}
+        <div className="grid gap-5 items-start xl:grid-cols-[minmax(0,1fr)_minmax(280px,420px)]">
+        <div className="min-w-0">
+        <div className="flex items-center gap-3 mb-2.5">
+          <h2 className="text-sm font-semibold m-0">{dict.home.recent}</h2>
+          <a className="ds-btn ds-btn-ghost ds-btn-sm ml-auto" href="/sessions">
+            {fill(dict.home.viewAll, { n: sessions.length })}
+            <Icon name="forward" size={13} />
+          </a>
+        </div>
+
+        {sessions.length === 0 ? (
+          <div className="ds-card p-8">
+            <p className="empty-state m-0">
+              <Icon name="recording" size={30} />
+              {dict.home.empty}
+            </p>
+          </div>
+        ) : (
+          <RecentSessionsTable dict={dict} locale={locale} sessions={sessions} />
+        )}
+
+          </div>
+        {/* Live rail */}
+        <div className="space-y-4 min-w-0">
+          <div className="ds-card p-4" data-testid="rail-live">
+            <div className="flex items-center gap-2 mb-3">
+              <Icon name="notification" size={15} />
+              <span className="font-semibold text-sm">{dict.home.railLive}</span>
+              <Badge tone={live.length > 0 ? 'live' : 'muted'} className="ml-auto">
+                {live.length > 0 ? (
+                  <>
+                    <span className="ds-dot" aria-hidden="true" />
+                    {fill(dict.home.railTasks, { count: live.length })}
+                  </>
                 ) : (
-                  live.slice(0, 4).map((session) => (
-                    <a key={session.id} className="ds-list-card" href={sessionHref(session.id)} title={session.title}>
+                  dict.home.railLiveEmpty
+                )}
+              </Badge>
+            </div>
+            <div className="space-y-1">
+              {live.length === 0 ? (
+                <p className="text-xs m-0 text-fg-muted">{dict.home.railLiveEmpty}</p>
+              ) : (
+                live.slice(0, 4).map((session) => (
+                  <a key={session.id} className="ds-list-card" href={sessionHref(session.id)} title={session.title}>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13px] font-semibold truncate flex-1">{session.title}</span>
+                        <StatusBadge status={session.status} dict={dict} />
+                      </div>
+                      <Progress className="mt-1.5" />
+                    </div>
+                  </a>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="ds-card p-4" data-testid="rail-shares">
+            <div className="flex items-center gap-2 mb-3">
+              <Icon name="share" size={15} />
+              <span className="font-semibold text-sm">{dict.home.railShares}</span>
+              <Badge tone="muted" className="ml-auto">
+                {fill(dict.home.shareViews, { views: shares.reduce((sum, share) => sum + share.accessCount, 0) })}
+              </Badge>
+            </div>
+            <div className="space-y-0.5">
+              {shares.length === 0 ? (
+                <p className="text-xs m-0 text-fg-muted">—</p>
+              ) : (
+                shares.slice(0, 3).map((share) => {
+                  const days = share.expiresAt
+                    ? Math.max(0, Math.ceil((Date.parse(share.expiresAt) - now) / DAY_MS))
+                    : null;
+                  return (
+                    <a
+                      key={share.id}
+                      className="ds-list-card"
+                      href={sessionHref(share.voiceSessionId, 'share')}
+                      title={share.sessionTitle}
+                    >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="text-[13px] font-semibold truncate flex-1">{session.title}</span>
-                          <StatusBadge status={session.status} dict={dict} />
+                          <span className="text-[13px] font-semibold truncate flex-1">{share.sessionTitle}</span>
+                          <span className="opacity-50 flex-none">
+                            <Icon name="forward" size={12} />
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-fg-muted">
+                          <span className="mono">/{share.id.slice(0, 9)}</span>
+                          <span aria-hidden="true">·</span>
+                          {fill(dict.home.shareViews, { views: share.accessCount })}
+                          {days !== null ? (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              {fill(dict.home.shareExpiresIn, { days })}
+                            </>
+                          ) : null}
                         </div>
                       </div>
                     </a>
-                  ))
-                )}
-              </div>
-            </div>
-
-            <div className="ds-card p-4" data-testid="rail-shares">
-              <div className="flex items-center gap-2 mb-3">
-                <Icon name="share" size={15} />
-                <span className="font-semibold text-sm">{dict.home.railShares}</span>
-                <Badge tone="muted" className="ml-auto">
-                  {fill(dict.home.shareViews, { views: shares.reduce((sum, share) => sum + share.accessCount, 0) })}
-                </Badge>
-              </div>
-              <div className="space-y-0.5">
-                {shares.length === 0 ? (
-                  <p className="text-xs m-0 text-fg-muted">—</p>
-                ) : (
-                  shares.slice(0, 3).map((share) => {
-                    const days = share.expiresAt
-                      ? Math.max(0, Math.ceil((Date.parse(share.expiresAt) - now) / DAY_MS))
-                      : null;
-                    return (
-                      <a
-                        key={share.id}
-                        className="ds-list-card"
-                        href={sessionHref(share.voiceSessionId, 'share')}
-                        title={share.sessionTitle}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[13px] font-semibold truncate flex-1">{share.sessionTitle}</span>
-                            <span className="opacity-50 flex-none">
-                              <Icon name="forward" size={13} />
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 mt-1 text-[11px] text-fg-muted">
-                            <span className="mono">/s/{share.id.slice(0, 8)}</span>
-                            <span>·</span>
-                            <span>{fill(dict.home.shareViews, { views: share.accessCount })}</span>
-                            {days != null ? (
-                              <>
-                                <span>·</span>
-                                <span>{fill(dict.home.shareExpiresIn, { expires: days })}</span>
-                              </>
-                            ) : null}
-                          </div>
-                        </div>
-                      </a>
-                    );
-                  })
-                )}
-              </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
       </div>
     </div>
+    </div>
   );
+}
+
+function sessionHref(id: string, tab?: string): string {
+  return tab ? `/sessions?selected=${id}&tab=${tab}` : `/sessions?selected=${id}`;
 }

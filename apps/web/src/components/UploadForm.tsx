@@ -54,9 +54,12 @@ async function csrfHeader(): Promise<Record<string, string>> {
 export function UploadForm({
   dict,
   effectiveTranscription,
+  compact = false,
 }: {
   dict: Dictionary;
   effectiveTranscription: { provider: string; model: string } | null;
+  /** Dropzone layout for the home dashboard (no processing options). */
+  compact?: boolean;
 }) {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -153,11 +156,11 @@ export function UploadForm({
   function collectOptions(form: HTMLFormElement): Record<string, unknown> {
     const data = new FormData(form);
     return {
-      transcriptLanguage: data.get('transcriptLanguage'),
-      speakerMode: data.get('speakerMode'),
+      transcriptLanguage: data.get('transcriptLanguage') ?? 'auto',
+      speakerMode: data.get('speakerMode') ?? 'auto',
       expectedSpeakers: data.get('expectedSpeakers') ? Number(data.get('expectedSpeakers')) : null,
       noteLanguage: data.get('noteLanguage') || null,
-      autoNote: data.get('autoNote') === 'on',
+      autoNote: data.get('autoNote') === null ? true : data.get('autoNote') === 'on',
     };
   }
 
@@ -262,11 +265,38 @@ export function UploadForm({
   const percent =
     progress && progress.total > 0 ? Math.round((progress.received / progress.total) * 100) : 0;
 
+  const [dragOver, setDragOver] = useState(false);
+  function onDropzoneDrop(event: React.DragEvent) {
+    event.preventDefault();
+    setDragOver(false);
+    const file = event.dataTransfer.files?.[0];
+    if (!file || !fileInput.current) return;
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    fileInput.current.files = dt.files;
+    setFileMeta({ name: file.name, size: file.size });
+  }
+
   return (
-    <form onSubmit={onSubmit} aria-labelledby="upload-cta-title" className="upload-form">
+        <form
+      onSubmit={onSubmit}
+      aria-label={compact ? dict.home.uploadCta : undefined}
+      aria-labelledby={compact ? undefined : 'upload-cta-title'}
+      className="upload-form"
+    >
+    <div
+      className={`upload-dropzone ${dragOver ? 'dragover' : ''}`}
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={onDropzoneDrop}
+      data-testid="upload-dropzone"
+    >
       <div className="upload-heading">
         <span className="section-icon"><Icon name="upload" size={22} /></span>
-        <h2 id="upload-cta-title" className="section-title">{dict.home.uploadCta}</h2>
+        <h2 id="upload-cta-title" className="section-title">{compact ? dict.home.dropTitle : dict.home.uploadCta}</h2>
       </div>
       <p className="field-hint">{dict.home.uploadHint}</p>
 
@@ -303,6 +333,22 @@ export function UploadForm({
           accept={ACCEPT}
           required
           disabled={!configured || busy}
+          style={
+            compact
+              ? {
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: 1,
+                  height: 1,
+                  padding: 0,
+                  margin: 0,
+                  border: 'none',
+                  overflow: 'hidden',
+                  clip: 'rect(0 0 0 0)',
+                }
+              : undefined
+          }
           onChange={(event) => {
             const file = event.target.files?.[0];
             setFileMeta(file ? { name: file.name, size: file.size } : null);
@@ -341,6 +387,7 @@ export function UploadForm({
         </div>
       ) : null}
 
+      {compact ? null : (
       <fieldset
         className="upload-options"
         disabled={!configured || busy}
@@ -391,6 +438,7 @@ export function UploadForm({
           </label>
         </div>
       </fieldset>
+      )}
 
       {error ? (
         <p className="error-banner" role="alert" style={{ marginTop: '1rem' }}>
@@ -424,6 +472,7 @@ export function UploadForm({
           </>
         )}
       </div>
+    </div>
     </form>
   );
 }
