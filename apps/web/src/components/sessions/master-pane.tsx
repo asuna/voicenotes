@@ -3,12 +3,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
-import type { Dictionary, ThemePreference } from '@/lib/i18n';
+import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
-import { SidebarTrigger } from '@/components/sidebar-trigger';
 import { StatusBadge } from '@/components/ui/badge';
-import { NotificationCenter } from '@/components/NotificationCenter';
-import { LanguageSwitch, ThemeSwitch } from '@/components/ShellControls';
 
 export interface SessionListItem {
   id: string;
@@ -49,7 +46,6 @@ export function SessionsMasterPane({
   hideOnMobile = false,
   dict,
   locale,
-  theme,
   sessions,
   selectedId,
   query,
@@ -57,7 +53,6 @@ export function SessionsMasterPane({
 }: {
   dict: Dictionary;
   locale: string;
-  theme: ThemePreference;
   sessions: SessionListItem[];
   selectedId: string | null;
   query: string;
@@ -133,7 +128,6 @@ export function SessionsMasterPane({
     >
       <div className="flex-none px-4 pt-4 pb-2">
         <div className="flex items-center gap-2 mb-3">
-          <SidebarTrigger label={dict.shell.expand} />
           <h2 className="text-base font-bold m-0 min-w-0 truncate">{dict.sessions.title}</h2>
           <div className="ml-auto flex flex-none gap-2">
             <Link
@@ -247,19 +241,6 @@ export function SessionsMasterPane({
             </Link>
           ))
         )}
-      </div>
-
-      <div className="flex-none px-3 py-2.5 border-t border-border flex flex-wrap items-center gap-x-1.5 gap-y-2 whitespace-nowrap">
-        <span className="text-xs text-fg-muted">
-          {visible.length} / {sessions.length}
-        </span>
-        <div className="ml-auto flex items-center gap-1.5">
-          <NotificationCenter dict={dict} />
-          <LanguageSwitch dict={dict} current={locale} />
-        </div>
-        <div className="ml-auto flex items-center gap-1.5">
-          <ThemeSwitch dict={dict} current={theme} />
-        </div>
       </div>
     </section>
   );

@@ -3,7 +3,8 @@ import { apiFetch } from '@/lib/api-server';
 import { getDictionary, getLocale, getThemePreference } from '@/lib/prefs';
 import { SIDEBAR_WIDTH } from '@/lib/sidebar';
 import { SessionsMasterPane } from '@/components/sessions/master-pane';
-import { SessionsSidebarNav } from '@/components/sessions/sidebar-nav';
+import { SessionsSidebarFooter, SessionsSidebarNav } from '@/components/sessions/sidebar-nav';
+import { ShellTopBar } from '@/components/shell-header';
 import {
   SessionReadingPane,
   ReadingPaneEmpty,
@@ -59,6 +60,7 @@ export async function SessionsWorkspace({
     workspaces: Array<{ id: string; name: string; kind: 'personal' | 'team'; role: string; memberCount: number }>;
   };
   const locale = await getLocale();
+  const theme = await getThemePreference();
   const activeTab: ReadingTab = TAB_KEYS.includes(tab as ReadingTab) ? (tab as ReadingTab) : 'transcript';
 
   const dateFmt = new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
@@ -132,6 +134,10 @@ export async function SessionsWorkspace({
           nav chrome and the session list share ONE merged sidebar column so
           the workspace never shows two side-by-side sidebars. */}
       {!detail ? <h1 className="sr-only">{dict.sessions.title}</h1> : null}
+      {/* One merged sidebar column at md+, exactly as wide and laid out as the
+          standalone rail: nav on top, session list in the middle, user menu at
+          the bottom. Below md the panes take turns and this wrapper becomes a
+          pass-through (contents) for the list. */}
       <div
         className="max-md:contents md:flex md:h-auto md:w-[var(--sb-w)] md:flex-none md:flex-col md:border-r md:border-border md:bg-surface"
         style={{ ['--sb-w' as string]: `${SIDEBAR_WIDTH.expanded}px` }}
@@ -139,36 +145,46 @@ export async function SessionsWorkspace({
       >
         <SessionsSidebarNav
           dict={dict}
-          user={shell.user}
           workspaces={shell.workspaces}
           activeWorkspaceId={shell.workspace.id}
         />
-      <SessionsMasterPane
-        hideOnMobile={!!detail}
-        dict={dict}
-        locale={locale}
-        theme={await getThemePreference()}
-        sessions={sessions}
-        selectedId={detail ? selectedId : null}
-        query={q}
-        monthDurationLabel={formatHours(monthDurationMs, dict.home.kpiHours)}
-      />
-      </div>
-      {detail ? (
-        <SessionReadingPane
+        <SessionsMasterPane
+          hideOnMobile={!!detail}
           dict={dict}
-          detail={detail}
-          allTags={allTags}
-          sessionTagIds={sessionTagIds}
-          effective={effective}
-          tab={activeTab}
-          buildHref={buildHref}
-          dateFmt={dateFmt}
-          backQuery={q}
+          locale={locale}
+          sessions={sessions}
+          selectedId={detail ? selectedId : null}
+          query={q}
+          monthDurationLabel={formatHours(monthDurationMs, dict.home.kpiHours)}
         />
-      ) : (
-        <ReadingPaneEmpty dict={dict} />
-      )}
+        <SessionsSidebarFooter dict={dict} user={shell.user} />
+      </div>
+      {/* The global control bar lives in this column so the merged sidebar
+          keeps the full height of the rail (brand at the top, user menu at the
+          bottom) instead of being pushed down by a full-width header. On
+          narrow viewports the column is ordered above the list. */}
+      <div
+        className={`flex min-w-0 min-h-0 flex-col max-md:order-first ${
+          detail ? 'flex-1' : 'max-md:flex-none md:flex-1'
+        }`}
+      >
+        <ShellTopBar dict={dict} locale={locale} theme={theme} />
+        {detail ? (
+          <SessionReadingPane
+            dict={dict}
+            detail={detail}
+            allTags={allTags}
+            sessionTagIds={sessionTagIds}
+            effective={effective}
+            tab={activeTab}
+            buildHref={buildHref}
+            dateFmt={dateFmt}
+            backQuery={q}
+          />
+        ) : (
+          <ReadingPaneEmpty dict={dict} />
+        )}
+      </div>
     </div>
   );
 }

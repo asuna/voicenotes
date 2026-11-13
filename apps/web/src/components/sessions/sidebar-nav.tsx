@@ -9,19 +9,18 @@ import { WorkspaceSwitcher, type WorkspaceOption } from '@/components/workspace-
 
 /**
  * Navigation chrome of the merged sessions sidebar: the rail's brand,
- * workspace switcher, primary nav, admin entry and user menu stacked above
- * the session list in one column. On the sessions workspace the standalone
- * rail is drawer-only (<md), so this component carries the navigation at
- * md+.
+ * workspace switcher and primary nav, stacked above the session list. The
+ * admin entry and the user menu sit in SessionsSidebarFooter below the list so
+ * every page keeps the same rail layout (user menu pinned to the bottom). On
+ * the sessions workspace the standalone rail is drawer-only (<md), so this
+ * component carries the navigation at md+.
  */
 export function SessionsSidebarNav({
   dict,
-  user,
   workspaces,
   activeWorkspaceId,
 }: {
   dict: Dictionary;
-  user: SidebarUser;
   workspaces: WorkspaceOption[];
   activeWorkspaceId: string;
 }) {
@@ -33,7 +32,7 @@ export function SessionsSidebarNav({
   ];
 
   return (
-    <div className="max-md:hidden flex-none flex flex-col gap-1 px-2.5 pt-3">
+    <div className="max-md:hidden flex-none flex flex-col px-2.5 pt-3">
       <Link href="/home" className="flex items-center gap-2.5 px-1.5 pb-2 no-underline text-fg">
         <span
           aria-hidden="true"
@@ -45,7 +44,7 @@ export function SessionsSidebarNav({
         <span className="ds-sb-label font-semibold">{dict.appName}</span>
       </Link>
 
-      <div className="mb-1 mx-0.5">
+      <div className="mb-2 mx-0.5">
         <WorkspaceSwitcher
           dict={dict}
           workspaces={workspaces}
@@ -76,6 +75,28 @@ export function SessionsSidebarNav({
         ))}
       </nav>
 
+    </div>
+  );
+}
+
+/**
+ * Bottom block of the merged sessions sidebar: the admin entry and the user
+ * menu, pinned to the bottom of the column exactly like the standalone rail
+ * (which additionally keeps its collapse toggle below them). Keeps the user
+ * menu in the same place whether you are on /home or /sessions.
+ */
+export function SessionsSidebarFooter({
+  dict,
+  user,
+}: {
+  dict: Dictionary;
+  user: SidebarUser;
+}) {
+  return (
+    <div
+      className="max-md:hidden flex-none flex flex-col gap-1 px-2.5 pb-3"
+      data-testid="sessions-sidebar-footer"
+    >
       {user.isSystemAdmin ? (
         <Link href="/ops" className="ds-sb-link" title={dict.settings.admin}>
           <Icon name="admin" size={17} />
