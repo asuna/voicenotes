@@ -27,11 +27,14 @@ export function WorkspaceSwitcher({
   workspaces,
   activeWorkspace,
   collapsed,
+  onWorkspaceChanged,
 }: {
   dict: Dictionary;
   workspaces: WorkspaceOption[];
   activeWorkspace: WorkspaceOption;
   collapsed: boolean;
+  /** Called after the active workspace changed — used by the mobile drawer to close itself. */
+  onWorkspaceChanged?: () => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -83,6 +86,7 @@ export function WorkspaceSwitcher({
     }
     writeWorkspaceCookie(workspace.id);
     setOpen(false);
+    onWorkspaceChanged?.();
     router.refresh();
   }
 
@@ -107,6 +111,7 @@ export function WorkspaceSwitcher({
       setOpen(false);
       setCreating(false);
       setName('');
+      onWorkspaceChanged?.();
       router.refresh();
     } catch {
       setError(true);

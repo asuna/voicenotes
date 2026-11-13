@@ -188,3 +188,33 @@ test('team workspaces: create, share with a member, and move a session', async (
   await expect(ownerPanel.getByTestId('workspace-notice')).toHaveText(/已移除成员|Member removed/);
   await expect(ownerPanel.getByTestId('workspace-members')).not.toContainText('team-mate@example.com');
 });
+
+test('mobile drawer: create and switch workspaces from the sidebar', async ({ page }) => {
+  await ensureInitialized(page);
+  if (!page.url().includes('/home')) {
+    await login(page, 'owner@example.com', 'correct-horse-battery');
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // The switcher lives at the top of the mobile drawer (it used to be
+  // desktop-only), so open the drawer first.
+  await page.getByTestId('sidebar-menu-button').click();
+  await openWorkspaceMenu(page);
+
+  // Creating a workspace from the drawer activates it and closes the drawer.
+  await page.getByTestId('workspace-create-toggle').click();
+  await page.getByTestId('workspace-create-name').fill('Mobile Team');
+  await page.getByTestId('workspace-create-submit').click();
+  await expect(page.getByTestId('workspace-switcher-button')).toContainText('Mobile Team');
+  await expect(page.getByTestId('sidebar-backdrop')).toBeHidden();
+
+  // Switching back to the Personal Workspace also closes the drawer.
+  await page.getByTestId('sidebar-menu-button').click();
+  await openWorkspaceMenu(page);
+  await page
+    .getByTestId('workspace-menu')
+    .getByRole('menuitemradio', { name: /Owner/ })
+    .click();
+  await expect(page.getByTestId('workspace-switcher-button')).toContainText('Owner');
+  await expect(page.getByTestId('sidebar-backdrop')).toBeHidden();
+});

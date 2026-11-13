@@ -35,6 +35,7 @@ export function AppSidebar({
   const { mobileOpen, setMobileOpen } = useSidebar();
   const [collapsed, setCollapsed] = useState(false);
 
+  const [isDesktop, setIsDesktop] = useState(false);
   useEffect(() => {
     try {
       setCollapsed(window.localStorage.getItem(STORAGE_KEY) === '1');
@@ -43,6 +44,17 @@ export function AppSidebar({
     }
   }, []);
 
+
+  // The collapse preference only applies to the ≥md rail; the <md drawer is
+  // always expanded, so footer/switcher chrome must render expanded there.
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 768px)');
+    const update = () => setIsDesktop(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  const railCollapsed = isDesktop && collapsed;
   useEffect(() => {
     if (!mobileOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -100,7 +112,7 @@ export function AppSidebar({
           <span className="ds-sb-label font-semibold">{dict.appName}</span>
         </Link>
 
-        <div className="mb-2 mx-0.5 hidden md:block">
+        <div className="mb-2 mx-0.5">
           <WorkspaceSwitcher
             dict={dict}
             workspaces={workspaces}
@@ -112,7 +124,8 @@ export function AppSidebar({
                 role: 'owner',
               }
             }
-            collapsed={collapsed}
+            collapsed={railCollapsed}
+            onWorkspaceChanged={() => setMobileOpen(false)}
           />
         </div>
 
@@ -145,7 +158,7 @@ export function AppSidebar({
             </Link>
           ) : null}
           <div className={`flex items-center px-2 pt-2 pb-1 ${collapsed ? 'md:justify-center md:px-0' : ''}`}>
-            <UserMenu dict={dict} user={user} collapsed={collapsed} />
+            <UserMenu dict={dict} user={user} collapsed={railCollapsed} />
           </div>
           <div className={`flex items-center ${collapsed ? 'md:flex-col md:items-center md:gap-1' : 'justify-between'}`}>
             <button
