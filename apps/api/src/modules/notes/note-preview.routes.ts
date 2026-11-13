@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { AppError, ErrorCode, newId, NoteBlockSchema, projectNote } from '@voicenotes/domain';
@@ -313,6 +313,28 @@ export function registerNotePreviewRoutes(app: FastifyInstance, deps: AppDeps): 
           .update(notePreviews)
           .set({ status: 'accepted', processedAt: new Date() })
           .where(eq(notePreviews.id, preview.id));
+
+        // The accepted candidate IS the current note now: a stale failed or
+        // cancelled current-purpose summary stage (the reason the user
+        // regenerated in the first place) must not keep the session marked
+        // note_failed. A pending/queued generation is left alone — it will
+        // resolve and set the truthful status itself.
+        await tx
+          .update(processingStages)
+          .set({
+            status: 'succeeded',
+            lastErrorCode: null,
+            lastErrorSummary: null,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(processingStages.voiceSessionId, id),
+              eq(processingStages.stage, 'summary'),
+              eq(processingStages.purpose, 'current'),
+              inArray(processingStages.status, ['failed', 'cancelled']),
+            ),
+          );
 
         const updatedNote = await tx
           .select({ title: notes.title, version: notes.version, id: notes.id })

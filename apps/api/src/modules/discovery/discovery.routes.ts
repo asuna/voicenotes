@@ -1,7 +1,14 @@
+import { alias } from 'drizzle-orm/pg-core';
 import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
-import { AppError, ErrorCode, newId } from '@voicenotes/domain';
+import {
+  AppError,
+  ErrorCode,
+  deriveSessionStatusV2,
+  newId,
+  type StageStatus,
+} from '@voicenotes/domain';
 import {
   notes,
   processingStages,
@@ -145,6 +152,11 @@ export function registerDiscoveryRoutes(app: FastifyInstance, deps: AppDeps): vo
       conditions.push(sql`${voiceSessions.createdAt} < (${query.dateTo}::date + interval '1 day')`);
     }
 
+    // Both stages + transcript presence feed the derived status: the
+    // transcription-only join used to hardcode summary:null, showing
+    // 'completed' while a note was queued/failed, and had no transcript
+    // signal for the failed-retranscribe case.
+    const summaryStage = alias(processingStages, 'summary_stage');
     const rows = await db
       .select({
         id: voiceSessions.id,
@@ -155,6 +167,8 @@ export function registerDiscoveryRoutes(app: FastifyInstance, deps: AppDeps): vo
         sizeBytes: recordings.sizeBytes,
         transcriptionStatus: processingStages.status,
         transcriptionStage: processingStages.stage,
+        summaryStatus: summaryStage.status,
+        transcriptId: transcripts.id,
       })
       .from(voiceSessions)
       .innerJoin(recordings, eq(recordings.voiceSessionId, voiceSessions.id))
@@ -166,6 +180,15 @@ export function registerDiscoveryRoutes(app: FastifyInstance, deps: AppDeps): vo
           eq(processingStages.purpose, 'current'),
         ),
       )
+      .leftJoin(
+        summaryStage,
+        and(
+          eq(summaryStage.voiceSessionId, voiceSessions.id),
+          eq(summaryStage.stage, 'summary'),
+          eq(summaryStage.purpose, 'current'),
+        ),
+      )
+      .leftJoin(transcripts, eq(transcripts.voiceSessionId, voiceSessions.id))
       .where(and(...conditions))
       .orderBy(desc(voiceSessions.createdAt))
       .limit(200);
@@ -217,7 +240,13 @@ export function registerDiscoveryRoutes(app: FastifyInstance, deps: AppDeps): vo
         durationMs: row.durationMs,
         mediaFormat: row.mediaFormat,
         sizeBytes: row.sizeBytes,
-        status: deriveSessionStatusSafe(row.transcriptionStage, row.transcriptionStatus),
+        status: deriveSessionStatusV2({
+          transcription: row.transcriptionStage
+            ? { status: row.transcriptionStatus as StageStatus }
+            : null,
+          summary: row.summaryStatus ? { status: row.summaryStatus as StageStatus } : null,
+          hasTranscript: row.transcriptId !== null,
+        }),
         speakers: speakersBy.get(row.id) ?? [],
         tags: tagsBy.get(row.id) ?? [],
       })),
@@ -344,11 +373,3 @@ export function registerDiscoveryRoutes(app: FastifyInstance, deps: AppDeps): vo
   });
 }
 
-import { deriveSessionStatusV2, type StageStatus } from '@voicenotes/domain';
-function deriveSessionStatusSafe(stage: string | null, status: string | null): string {
-  if (!stage) return 'uploaded';
-  return deriveSessionStatusV2({
-    transcription: { status: status as StageStatus },
-    summary: null,
-  });
-}

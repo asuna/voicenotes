@@ -89,13 +89,20 @@ export type StageErrorCode = (typeof STAGE_ERROR_CODES)[number];
 
 /**
  * User-visible voice session status derived from the two stages — never stored
- * redundantly in the sessions table.
+ * redundantly in the sessions table. A failed transcription attempt with an
+ * existing transcript (`hasTranscript`) is a failed re-run: the artifact is
+ * intact, so the status follows the summary stage instead of staying stuck on
+ * 转录失败 (the failed attempt itself remains visible on the stage row).
  */
 export function deriveSessionStatusV2(stages: {
   transcription: { status: StageStatus } | null;
   summary: { status: StageStatus } | null;
+  hasTranscript?: boolean;
 }): string {
   const { transcription, summary } = stages;
+  const transcriptionDone =
+    transcription?.status === 'succeeded' ||
+    (transcription?.status === 'failed' && (stages.hasTranscript ?? false));
   if (transcription) {
     switch (transcription.status) {
       case 'pending':
@@ -103,7 +110,8 @@ export function deriveSessionStatusV2(stages: {
       case 'running':
         return 'transcribing';
       case 'failed':
-        return 'transcription_failed';
+        if (!transcriptionDone) return 'transcription_failed';
+        break;
       case 'cancelled':
         return 'cancelled';
       case 'succeeded':
@@ -124,7 +132,7 @@ export function deriveSessionStatusV2(stages: {
         break;
     }
   }
-  if (transcription?.status === 'succeeded') {
+  if (transcriptionDone) {
     return summary === null ? 'completed' : 'queued_note';
   }
   return 'uploaded';

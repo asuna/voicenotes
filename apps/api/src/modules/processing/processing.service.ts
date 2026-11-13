@@ -732,7 +732,11 @@ function defaultBaseUrl(provider: string): string {
 export async function loadStageStatuses(
   db: Db,
   voiceSessionId: string,
-): Promise<{ transcription: { status: StageStatus } | null; summary: { status: StageStatus } | null }> {
+): Promise<{
+  transcription: { status: StageStatus } | null;
+  summary: { status: StageStatus } | null;
+  hasTranscript: boolean;
+}> {
   const rows = await db
     .select({ stage: processingStages.stage, purpose: processingStages.purpose, status: processingStages.status })
     .from(processingStages)
@@ -741,7 +745,16 @@ export async function loadStageStatuses(
     const row = rows.find((candidate) => candidate.stage === kind && (kind !== 'summary' || candidate.purpose === 'current'));
     return row ? { status: row.status as StageStatus } : null;
   };
-  return { transcription: pick('transcription'), summary: pick('summary') };
+  const transcript = await db
+    .select({ id: transcripts.id })
+    .from(transcripts)
+    .where(eq(transcripts.voiceSessionId, voiceSessionId))
+    .limit(1);
+  return {
+    transcription: pick('transcription'),
+    summary: pick('summary'),
+    hasTranscript: transcript.length > 0,
+  };
 }
 
 /**
