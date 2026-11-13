@@ -217,6 +217,7 @@ interface Dict {
     generating: string;
     generateFailed: string;
     exportMd: string;
+    exportMermaid: string;
     exportPng: string;
     exportFailed: string;
     collapseAll: string;
@@ -756,6 +757,7 @@ const zh: Dict = {
     generating: '生成中…',
     generateFailed: '生成失败，请重试。',
     exportMd: '导出 Markdown 大纲',
+    exportMermaid: '导出 Mermaid',
     exportPng: '导出图片',
     exportFailed: '导出失败，请重试。',
     collapseAll: '全部折叠',
@@ -1252,6 +1254,7 @@ const en: Dict = {
     generating: 'Generating…',
     generateFailed: 'Could not generate the mind map. Please try again.',
     exportMd: 'Export Markdown outline',
+    exportMermaid: 'Export Mermaid',
     exportPng: 'Export image',
     exportFailed: 'Export failed. Please try again.',
     collapseAll: 'Collapse all',

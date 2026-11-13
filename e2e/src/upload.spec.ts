@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /**
@@ -204,6 +205,22 @@ test.describe('upload and first recording', () => {
       page.getByTestId('mindmap-export-png').click(),
     ]);
     expect(pngDownload.suggestedFilename()).toMatch(/^mindmap-.*\.png$/);
+
+    // Mermaid export: the same outline as a mermaid mindmap diagram. Labels are
+    // quoted with explicit ids so punctuation in a label cannot break the syntax,
+    // and every non-root node carries its time anchor.
+    const [mmdDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('mindmap-export-mermaid').click(),
+    ]);
+    expect(mmdDownload.suggestedFilename()).toMatch(/^mindmap-.*\.mmd$/);
+    const mmd = await readFile((await mmdDownload.path())!, 'utf8');
+    expect(mmd.startsWith('mindmap\n')).toBe(true);
+    expect(mmd).toMatch(/^n0\["Meeting topic"\]$/m);
+    expect(mmd).toMatch(/^ {2}n\d+\["[^"]+ \(\d+:\d{2}\)"\]$/m);
+    expect(mmd).toMatch(/^ {4}n\d+\["/m);
+    expect(mmd).toContain('Overview');
+    expect(mmd).toContain("Let's begin the review");
 
     // Collapsing must keep the toggled node inside the viewport: zoom in,
     // pan so the canvas origin leaves the view while the root stays visible,

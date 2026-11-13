@@ -474,19 +474,49 @@ export function MindMap({
     for (const child of node.children ?? []) toMarkdown(child, lines, depth + 1);
   }
 
+  /**
+   * Mermaid `mindmap` diagram of the whole outline. Every node gets an explicit
+   * id and a quoted label so brackets, parentheses, CJK and quotes in labels
+   * cannot be read as diagram syntax; indentation carries the hierarchy.
+   */
+  function toMermaid(node: MindMapNodeDto, lines: string[], depth: number, counter: { next: number }) {
+    const id = `n${counter.next++}`;
+    const label = node.label.replace(/"/g, "'").replace(/\s+/g, ' ').trim();
+    const time = depth > 0 && node.tMs != null ? ` (${formatMindClock(node.tMs)})` : '';
+    lines.push(`${'  '.repeat(depth)}${id}["${label}${time}"]`);
+    for (const child of node.children ?? []) toMermaid(child, lines, depth + 1, counter);
+  }
+
+  function downloadText(text: string, mime: string, filename: string): void {
+    const blob = new Blob([text], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const exportSlug = sessionTitle.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'session';
+
   function exportMarkdown() {
     if (!root) return;
     try {
       const lines: string[] = [];
       toMarkdown(root, lines, 0);
-      const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/markdown' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      const slug = sessionTitle.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'session';
-      anchor.href = url;
-      anchor.download = `mindmap-${slug}.md`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      downloadText(lines.join('\n') + '\n', 'text/markdown', `mindmap-${exportSlug}.md`);
+      setExportFailed(false);
+    } catch {
+      setExportFailed(true);
+    }
+  }
+
+  function exportMermaid() {
+    if (!root) return;
+    try {
+      const lines: string[] = ['mindmap'];
+      toMermaid(root, lines, 0, { next: 0 });
+      downloadText(lines.join('\n') + '\n', 'text/plain', `mindmap-${exportSlug}.mmd`);
       setExportFailed(false);
     } catch {
       setExportFailed(true);
@@ -516,9 +546,9 @@ export function MindMap({
 
   return (
     <div>
-      <div className="section-heading">
-        <h2 className="section-title m-0">{dict.title}</h2>
-        <span className="ml-auto flex items-center gap-1.5">
+      <div className="section-heading flex-wrap">
+        <h2 className="section-title m-0 flex-none whitespace-nowrap">{dict.title}</h2>
+        <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
           {triggerButton('mindmap-regenerate')}
           <button
             type="button"
@@ -560,6 +590,15 @@ export function MindMap({
           >
             <Icon name="download" size={13} />
             <span>{dict.exportMd}</span>
+          </button>
+          <button
+            type="button"
+            className="ds-btn ds-btn-ghost ds-btn-sm"
+            onClick={exportMermaid}
+            data-testid="mindmap-export-mermaid"
+          >
+            <Icon name="download" size={13} />
+            <span>{dict.exportMermaid}</span>
           </button>
           <button
             type="button"
