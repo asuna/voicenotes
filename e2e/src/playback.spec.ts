@@ -118,6 +118,17 @@ test.describe('playback and transcript sync', () => {
     // Range requests power seeking: the audio element loads metadata.
     await expect(page.getByTestId('player-clock')).toContainText(/0:00 \//);
 
+    // The player is one slim row under the header: transport controls and the
+    // waveform share a line. (Unstyled, the waveform drops below the controls
+    // and the bar roughly doubles in height.)
+    const barBox = (await page.locator('.player-bar').boundingBox())!;
+    expect(barBox.height).toBeLessThan(80);
+    const clockBox = (await page.getByTestId('player-clock').boundingBox())!;
+    const playerWaveBox = (await page.getByTestId('waveform').boundingBox())!;
+    expect(
+      Math.abs(clockBox.y + clockBox.height / 2 - (playerWaveBox.y + playerWaveBox.height / 2)),
+    ).toBeLessThan(12);
+
     // In-transcript search: matches highlight, Enter jumps and seeks to the hit.
     const searchInput = page.getByTestId('transcript-search-input');
     await searchInput.fill('review');
@@ -157,7 +168,7 @@ test.describe('playback and transcript sync', () => {
     await expect(page.getByRole('button', { name: '暂停', exact: true })).toBeVisible();
     await page.keyboard.press(' ');
     await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
-    // Restore the 0:02 playhead the later dock assertions are calibrated to.
+    // Restore the 0:02 playhead the later tab-switch assertions are calibrated to.
     await page
       .getByTestId('transcript')
       .getByRole('listitem')
@@ -185,13 +196,13 @@ test.describe('playback and transcript sync', () => {
       return status === 'pending' || status === 'running' ? 'active' : 'idle';
     }, { timeout: 30_000 }).toBe('idle');
 
-    // The player is persistent: switching tabs must not reset the playhead.
-    // On other tabs it docks into a slim sticky bar, still fully controllable.
+    // There is one player and it lives under the header, so every tab shows it
+    // and switching tabs never interrupts or resets playback.
     await page.getByRole('tab', { name: /思维导图|Mind Map/ }).click();
-    await expect(page.locator('.player-dock')).toBeVisible();
-    const dockedClock = page.getByTestId('player-clock');
-    await expect(dockedClock).not.toContainText(/^0:00 /);
-    // Mind-map time chips still seek from this tab (fixture segment at 0:02).
+    await expect(page.locator('.player-bar')).toBeVisible();
+    const barClock = page.getByTestId('player-clock');
+    await expect(barClock).not.toContainText(/^0:00 /);
+    // Mind-map time chips seek that player (fixture segment at 0:02).
     const timeChip = page
       .locator('g[data-testid="mindmap-node"]')
       .filter({ hasText: /begin the review/i })
@@ -200,14 +211,37 @@ test.describe('playback and transcript sync', () => {
     await timeChip.click();
     await page.getByRole('button', { name: '暂停', exact: true }).click();
     await expect.poll(async () => {
-      const text = await dockedClock.textContent();
+      const text = await barClock.textContent();
       const [current] = (text ?? '').split('/');
       const [m, s] = current!.trim().split(':').map(Number);
       return m! * 60 + s!;
     }).toBe(2);
-    // Returning to the transcript tab restores the full panel mid-track.
+    // The jump also lands on the transcript tab with its target segment active.
     await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
     await expect(page.getByTestId('player-clock')).toContainText(/^0:02 /);
+    await expect(page.getByTestId('transcript').locator('[aria-current="true"]')).toContainText(
+      /begin the review/i,
+    );
+    // Fresh load straight onto the mind-map tab: the player has never played,
+    // and the chip must still move the always-visible player to its anchor.
+    const jumpTarget =
+      new URL(page.url()).searchParams.get('selected') ??
+      new URL(page.url()).pathname.split('/').at(-1)!;
+    await page.goto(`/sessions?selected=${jumpTarget}&tab=mindmap`);
+    await expect(page.getByTestId('player-clock')).toContainText(/^0:00 \//);
+    await page
+      .locator('g[data-testid="mindmap-node"]')
+      .filter({ hasText: /begin the review/i })
+      .getByTestId('mindmap-node-time')
+      .click();
+    await page.getByRole('button', { name: '暂停', exact: true }).click();
+    await expect
+      .poll(async () => {
+        const [current] = ((await page.getByTestId('player-clock').textContent()) ?? '').split('/');
+        const [m, sec] = current!.trim().split(':').map(Number);
+        return m! * 60 + sec!;
+      })
+      .toBeGreaterThanOrEqual(2);
     // A completed session can be retranscribed with new per-session settings.
     // Processing settings live in the 摘要 tab rail.
     await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();

@@ -1,0 +1,189 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import { SegmentEditControls } from '@/components/TranscriptEdit';
+import { Icon } from '@/components/Icon';
+import { formatPlayerClock, useTranscriptPlayer } from '@/components/TranscriptPlayer';
+
+/**
+ * Transcript tab content: speaker filter, in-transcript search and the segment
+ * list. It shares the fixed player's playhead through TranscriptPlayerProvider,
+ * so clicking a segment seeks the one visible player and the active segment
+ * follows playback whether or not this panel is mounted.
+ */
+export function TranscriptPanel() {
+  const player = useTranscriptPlayer();
+  const router = useRouter();
+  const listRef = useRef<HTMLOListElement>(null);
+  const {
+    dict,
+    sessionId,
+    revision,
+    segments,
+    activeId,
+    speakerOptions,
+    speakerColorByKey,
+    selectedSpeakers,
+    onlySelectedSpeakers,
+    query,
+    normalizedQuery,
+    matches,
+    currentMatch,
+    visibleSegments,
+    focus,
+  } = player;
+
+  // Seeking can request a segment before this panel exists (mind-map jump from
+  // another tab): the request lives in the shared state, so scroll it into view
+  // as soon as the list renders.
+  useEffect(() => {
+    if (!focus) return;
+    const item = listRef.current?.querySelector(`[data-segment-id="${focus.segmentId}"]`);
+    item?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [focus, segments]);
+
+  return (
+    <div className="transcript-panel" data-testid="transcript-panel">
+      {speakerOptions.length > 0 ? (
+        <div className="speaker-filter" aria-label={dict.player.filterSpeakers} data-testid="speaker-filter">
+          <span className="speaker-filter-label">{dict.player.filterSpeakers}</span>
+          <div className="speaker-filter-options">
+            {speakerOptions.map(({ key, label }, index) => (
+              <button
+                key={key}
+                type="button"
+                className={`btn speaker-filter-option${selectedSpeakers.has(key) ? ' selected' : ''}`}
+                aria-pressed={selectedSpeakers.has(key)}
+                data-speaker-color={index % 6}
+                onClick={() => player.toggleSpeaker(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className="speaker-filter-only">
+            <input
+              type="checkbox"
+              checked={onlySelectedSpeakers}
+              disabled={selectedSpeakers.size === 0}
+              onChange={(event) => player.setOnlySelectedSpeakers(event.target.checked)}
+            />
+            <span>{dict.player.onlySelected}</span>
+          </label>
+          {selectedSpeakers.size > 0 ? (
+            <button type="button" className="btn speaker-filter-clear" onClick={player.clearSpeakers}>
+              {dict.player.clearSpeakerFilter}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="transcript-search" data-testid="transcript-search">
+        <Icon name="search" size={13} />
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => player.setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              player.goToMatch(event.shiftKey ? currentMatch - 1 : currentMatch + 1);
+            } else if (event.key === 'Escape') {
+              player.setQuery('');
+            }
+          }}
+          placeholder={dict.player.searchTranscript}
+          aria-label={dict.player.searchTranscript}
+          data-testid="transcript-search-input"
+        />
+        {normalizedQuery ? (
+          <>
+            <span className="transcript-search-count" data-testid="transcript-search-count">
+              {matches.length > 0 ? `${currentMatch + 1}/${matches.length}` : dict.player.searchNoMatch}
+            </span>
+            <button
+              type="button"
+              className="transcript-search-nav"
+              aria-label={dict.player.prevMatch}
+              disabled={matches.length === 0}
+              onClick={() => player.goToMatch(currentMatch - 1)}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className="transcript-search-nav"
+              aria-label={dict.player.nextMatch}
+              disabled={matches.length === 0}
+              onClick={() => player.goToMatch(currentMatch + 1)}
+            >
+              ↓
+            </button>
+          </>
+        ) : null}
+      </div>
+
+      <ol className="transcript-list transcript-sync" ref={listRef} tabIndex={0} data-testid="transcript">
+        {visibleSegments.map(({ segment, index }) => {
+          const isActive = segment.id === activeId;
+          const speakerKey = segment.speakerId ?? segment.speaker ?? '';
+          const speakerColor = speakerColorByKey.get(speakerKey);
+          const isSpeakerSelected = selectedSpeakers.has(speakerKey);
+          const previous = segments[index - 1];
+          return (
+            <li
+              key={segment.id}
+              data-segment-id={segment.id}
+              data-speaker-color={speakerColor}
+              aria-current={isActive ? 'true' : undefined}
+              className={`segment${isActive ? ' active' : ''}${isSpeakerSelected ? ' speaker-selected' : ''}`}
+            >
+              <button
+                type="button"
+                className="segment-seek"
+                onClick={() => player.seekTo(segment.startMs, segment.id)}
+                aria-label={`${dict.player.jumpTo} ${formatPlayerClock(segment.startMs)}`}
+              >
+                {formatPlayerClock(segment.startMs)}
+              </button>
+              <span className="transcript-speaker">
+                {isActive ? '→ ' : ''}
+                {segment.speaker ?? '—'}
+              </span>
+              <span className="transcript-text">
+                <HighlightedText text={segment.text} query={normalizedQuery} />
+              </span>
+              <SegmentEditControls
+                dict={dict}
+                sessionId={sessionId}
+                revision={revision}
+                segment={segment}
+                previousSegmentId={previous?.id ?? null}
+                onSaved={(newRevision) => {
+                  player.setRevision(newRevision);
+                  // Re-render with server truth: merges change the segment list.
+                  router.refresh();
+                }}
+              />
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+/** Highlights every case-insensitive occurrence of `query` inside `text`. */
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  if (!query) return <>{text}</>;
+  const index = text.toLowerCase().indexOf(query);
+  if (index === -1) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark className="segment-mark">{text.slice(index, index + query.length)}</mark>
+      <HighlightedText text={text.slice(index + query.length)} query={query} />
+    </>
+  );
+}

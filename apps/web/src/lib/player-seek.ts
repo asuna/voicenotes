@@ -1,11 +1,10 @@
 /**
  * Seek requests between mind-map nodes and the recording player.
  *
- * The player is persistent (it keeps playing across session-detail tabs, only
- * switching between its full panel and the docked bar), so a jump is a live
- * pub/sub: the mind map publishes a seek for its session and the mounted
- * player applies it immediately — playback position changes even while the
- * user stays on the mind-map tab.
+ * There is one player per session detail page and it stays mounted across tab
+ * switches, so a jump is a live pub/sub: the mind map publishes a seek for its
+ * session and the player applies it immediately — the playhead moves even
+ * while the user is on the mind-map tab, before the transcript tab renders.
  */
 type SeekListener = (ms: number) => void;
 

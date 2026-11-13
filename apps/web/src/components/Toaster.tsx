@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react';
 import { dismissToast, subscribeToasts, type ToastMessage } from '@/lib/toast';
 
 /**
- * Toast stack for the workspace shell. Fixed bottom-center so it clears the
- * docked player bar; toasts auto-dismiss and can be clicked away.
+ * Toast stack for the workspace shell. Fixed bottom-center where it stays away
+ * from the player bar at the top of the detail page; toasts auto-dismiss and
+ * can be clicked away.
  */
 export function Toaster() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);

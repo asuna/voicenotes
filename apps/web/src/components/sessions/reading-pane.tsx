@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { AutoRefresh } from '@/components/AutoRefresh';
-import { TranscriptPlayer } from '@/components/TranscriptPlayer';
+import { TranscriptPlayer, TranscriptPlayerProvider } from '@/components/TranscriptPlayer';
+import { TranscriptPanel } from '@/components/TranscriptPanel';
 import { SessionTags } from '@/components/SessionTags';
 import { TranscriptSharePanel } from '@/components/TranscriptSharePanel';
 import { StageControls } from '@/components/StageControls';
@@ -175,18 +176,32 @@ export function SessionReadingPane({
         backHref={`/sessions${backQuery ? `?q=${encodeURIComponent(backQuery)}` : ''}`}
       />
 
-      <TabLinks tabs={tabs} current={tab} buildHref={buildHref} ariaLabel={dict.sessions.title} />
-
-      <div
-        key={tab}
-        className={
-          tab === 'transcript' && detail.transcript
-            ? // The persistent player below owns the vertical space on this tab:
-              // metadata card on top, scrolling transcript list below it.
-              'flex flex-none flex-col gap-3 px-4 pt-3 sm:px-6 sm:pt-4 ds-page-enter'
-            : 'flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 ds-page-enter'
-        }
+      {/* One player for the whole detail page: it sits between the header and
+          the tab strip, so the recording stays visible (and seekable) on every
+          tab. The transcript list joins it through the provider below. */}
+      <TranscriptPlayerProvider
+        dict={dict}
+        sessionId={detail.session.id}
+        mediaFormat={detail.recording.mediaFormat}
+        durationMs={detail.recording.durationMs}
+        initialRevision={detail.transcript?.revision ?? 0}
+        initialSegments={detail.transcript?.segments ?? []}
+        available={detail.transcript !== null}
       >
+        {detail.transcript ? <TranscriptPlayer /> : null}
+
+        <TabLinks tabs={tabs} current={tab} buildHref={buildHref} ariaLabel={dict.sessions.title} />
+
+        <div
+          key={tab}
+          className={
+            tab === 'transcript' && detail.transcript
+              ? // The transcript panel scrolls on its own: metadata card on top,
+                // segment list filling the rest.
+                'flex flex-1 min-h-0 flex-col gap-3 px-4 pt-3 sm:px-6 sm:pt-4 ds-page-enter'
+              : 'flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 ds-page-enter'
+          }
+        >
         {tab === 'transcript' ? (
           <div className="ds-card p-5 min-w-0" data-testid="transcript-disclosure">
             {detail.transcript ? (
@@ -367,21 +382,10 @@ export function SessionReadingPane({
         ) : null}
 
         {tab === 'share' ? <TranscriptSharePanel sessionId={detail.session.id} labels={dict.share} /> : null}
-      </div>
-      {/* Persistent player: mounted once per session, survives tab switches so
-          playback continues. Full panel on the transcript tab; a docked mini
-          bar on every other tab (still seekable via mind-map time chips). */}
-      {detail.transcript ? (
-        <TranscriptPlayer
-          dict={dict}
-          sessionId={detail.session.id}
-          mediaFormat={detail.recording.mediaFormat}
-          durationMs={detail.recording.durationMs}
-          initialRevision={detail.transcript.revision}
-          initialSegments={detail.transcript.segments}
-          mode={tab === 'transcript' ? 'full' : 'dock'}
-        />
-      ) : null}
+
+          {tab === 'transcript' && detail.transcript ? <TranscriptPanel /> : null}
+        </div>
+      </TranscriptPlayerProvider>
     </section>
   );
 }
