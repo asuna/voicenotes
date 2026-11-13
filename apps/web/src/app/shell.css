@@ -40,6 +40,12 @@
 .ds-lift { transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease; }
 .ds-lift:hover { transform: translateY(-1px); box-shadow: var(--popover-shadow); }
 
+/* KPI card: stronger hover lift with an accent-tinted border (prototype .kpi) */
+.ds-kpi:hover {
+  transform: translateY(-2px); box-shadow: var(--popover-shadow);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
 /* Buttons (ds- prefix avoids clashing with legacy .btn rules) */
 .ds-btn {
   display: inline-flex; align-items: center; gap: 0.45rem;

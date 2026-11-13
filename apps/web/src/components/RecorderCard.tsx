@@ -18,18 +18,18 @@ export function RecorderCard({
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <section className="ds-card p-4" data-testid="home-recorder">
+    <section className="ds-card ds-lift px-6 py-5" data-testid="home-recorder">
       <button
         type="button"
-        className="flex w-full items-center gap-3 bg-transparent border-0 p-0 text-left cursor-pointer"
+        className="group flex w-full items-center gap-4 bg-transparent border-0 p-0 text-left cursor-pointer"
         aria-expanded={expanded}
         onClick={() => setExpanded((prev) => !prev)}
         data-testid="home-recorder-toggle"
       >
         <span
           aria-hidden="true"
-          className="flex-none flex items-center justify-center rounded-lg text-accent bg-accent-soft"
-          style={{ width: 40, height: 40 }}
+          className="flex-none flex items-center justify-center rounded-full bg-accent text-accent-fg transition-colors group-hover:bg-accent-hover"
+          style={{ width: 52, height: 52 }}
         >
           <Icon name="microphone" size={20} />
         </span>
@@ -40,7 +40,7 @@ export function RecorderCard({
         <Icon
           name="caretDown"
           size={16}
-          className={`flex-none opacity-60 transition-transform ${expanded ? 'rotate-180' : ''}`}
+          className={`flex-none opacity-40 transition-transform ${expanded ? 'rotate-180' : ''}`}
         />
       </button>
       {expanded ? <div className="mt-3">{children}</div> : null}

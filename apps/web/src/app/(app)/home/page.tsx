@@ -120,7 +120,7 @@ export default async function HomePage() {
     {
       label: dict.home.kpiShares,
       value: String(activeShares.length),
-      badge: { text: fill(dict.home.shareViews, { views: totalShareViews }), tone: 'muted' as const },
+      badge: { text: fill(dict.home.shareViews, { views: totalShareViews }), tone: 'accent' as const },
       hint: dict.home.kpiSharesHint,
     },
   ];
@@ -132,7 +132,7 @@ export default async function HomePage() {
         {/* KPI strip */}
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-5" data-testid="home-kpis">
           {kpis.map((kpi) => (
-            <div key={kpi.label} className="ds-card ds-lift p-4">
+            <div key={kpi.label} className="ds-card ds-kpi ds-lift p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-fg-muted">{kpi.label}</span>
                 {kpi.badge ? <Badge tone={kpi.badge.tone}>{kpi.badge.text}</Badge> : null}
@@ -143,19 +143,20 @@ export default async function HomePage() {
           ))}
         </div>
 
-        {/* Capture row */}
-        <div className="grid gap-4 mb-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div className="ds-card p-4" data-testid="home-upload">
-            <UploadForm dict={dict} effectiveTranscription={effective.transcription} compact />
-          </div>
-          <RecorderCard dict={dict}>
-            <Recorder dict={dict} effectiveTranscription={effective.transcription} compact />
-          </RecorderCard>
-        </div>
 
         {/* Recent sessions + live rail (side-by-side on xl) */}
-        <div className="grid gap-5 items-start xl:grid-cols-[minmax(0,1fr)_minmax(280px,420px)]">
+        <div className="grid gap-5 items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,330px)]">
         <div className="min-w-0">
+          {/* Capture row (prototype: capture sits inside the left column,
+              with the live rail starting at the same height on xl) */}
+          <div className="grid gap-4 mb-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div data-testid="home-upload">
+              <UploadForm dict={dict} effectiveTranscription={effective.transcription} compact />
+            </div>
+            <RecorderCard dict={dict}>
+              <Recorder dict={dict} effectiveTranscription={effective.transcription} compact />
+            </RecorderCard>
+          </div>
         <div className="flex items-center gap-3 mb-2.5">
           <h2 className="text-sm font-semibold m-0">{dict.home.recent}</h2>
           <a className="ds-btn ds-btn-ghost ds-btn-sm ml-auto" href="/sessions">
@@ -180,7 +181,7 @@ export default async function HomePage() {
         <div className="space-y-4 min-w-0">
           <div className="ds-card p-4" data-testid="rail-live">
             <div className="flex items-center gap-2 mb-3">
-              <Icon name="notification" size={15} />
+              <Icon name="waveform" size={15} />
               <span className="font-semibold text-sm">{dict.home.railLive}</span>
               <Badge tone={live.length > 0 ? 'live' : 'muted'} className="ml-auto">
                 {live.length > 0 ? (
@@ -204,7 +205,7 @@ export default async function HomePage() {
                         <span className="text-[13px] font-semibold truncate flex-1">{session.title}</span>
                         <StatusBadge status={session.status} dict={dict} />
                       </div>
-                      <Progress className="mt-1.5" />
+                      <Progress className="mt-2" />
                     </div>
                   </a>
                 ))
@@ -239,10 +240,10 @@ export default async function HomePage() {
                         <div className="flex items-center gap-2">
                           <span className="text-[13px] font-semibold truncate flex-1">{share.sessionTitle}</span>
                           <span className="opacity-50 flex-none">
-                            <Icon name="forward" size={12} />
+                            <Icon name="external" size={13} />
                           </span>
                         </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-fg-muted">
+                        <div className="flex items-center gap-1.5 mt-1 text-[11px] text-fg-muted">
                           <span className="mono">/{share.id.slice(0, 9)}</span>
                           <span aria-hidden="true">·</span>
                           {fill(dict.home.shareViews, { views: share.accessCount })}

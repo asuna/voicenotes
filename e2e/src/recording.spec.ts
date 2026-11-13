@@ -122,7 +122,7 @@ test.describe('recorder card (录音)', () => {
 
     // Re-render so the recorder card sees the just-configured provider.
     await page.reload();
-    await expect(page.getByRole('heading', { name: /^录音$|Record audio/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^浏览器录音$|Browser recording/ })).toBeVisible();
     await page.getByTestId('home-recorder-toggle').click();
     await page.getByRole('button', { name: /录麦克风|Record microphone/ }).click();
 
@@ -153,7 +153,7 @@ test.describe('recorder card (录音)', () => {
 
     await fakeLoopbackAudio(page);
     await page.goto('/home');
-    await expect(page.getByRole('heading', { name: /^录音$|Record audio/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^浏览器录音$|Browser recording/ })).toBeVisible();
 
     await page.getByTestId('home-recorder-toggle').click();
     await page.getByRole('button', { name: /录系统声音|Record system audio/ }).click();
@@ -183,7 +183,7 @@ test.describe('recorder card (录音)', () => {
       });
     });
     await page.reload();
-    await expect(page.getByRole('heading', { name: /^录音$|Record audio/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^浏览器录音$|Browser recording/ })).toBeVisible();
     await page.getByTestId('home-recorder-toggle').click();
     await page.getByRole('button', { name: /录系统声音|Record system audio/ }).click();
     await expect(page.getByText(/未捕获到音频|No audio was shared/)).toBeVisible();

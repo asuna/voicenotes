@@ -171,21 +171,18 @@ export function RecentSessionsTable({
                 />
               </th>
               <th>{dict.sessions.title}</th>
-              <th className="hidden lg:table-cell" style={{ width: 110 }}>
+              <th className="hidden lg:table-cell" style={{ width: 130 }}>
                 {dict.sessions.speakers}
               </th>
-              <th style={{ width: 150 }}>{dict.sessions.status}</th>
-              <th style={{ width: 84 }}>{dict.sessions.duration}</th>
-              <th className="hidden lg:table-cell" style={{ width: 120 }}>
+              <th style={{ width: 130 }}>{dict.sessions.status}</th>
+              <th style={{ width: 80 }}>{dict.sessions.duration}</th>
+              <th className="hidden lg:table-cell" style={{ width: 110 }}>
                 {dict.sessions.createdAt}
               </th>
-              <th style={{ width: 44 }}>
+              <th style={{ width: 70 }}>
                 <span className="sr-only">{dict.sessions.quickShare}</span>
               </th>
-              <th style={{ width: 44 }}>
-                <span className="sr-only">{dict.sessions.more}</span>
-              </th>
-            </tr>
+              </tr>
           </thead>
           <tbody>
             {rows.map((session) => {
@@ -212,7 +209,7 @@ export function RecentSessionsTable({
                       </span>
                       <div className="min-w-0">
                         <a
-                          className="block text-sm font-semibold truncate"
+                          className="block text-sm font-semibold truncate transition-colors hover:text-accent"
                           href={`/sessions?selected=${session.id}`}
                           title={session.title}
                         >
@@ -235,35 +232,35 @@ export function RecentSessionsTable({
                   </td>
                   <td>
                     <StatusBadge status={session.status} dict={dict} />
-                    {live ? <Progress className="mt-1.5" /> : null}
+                    {live ? <Progress className="mt-2" /> : null}
                   </td>
                   <td className="mono text-xs">{formatClock(session.durationMs)}</td>
                   <td className="hidden lg:table-cell text-xs text-fg-muted">
                     {dateFmt.format(Date.parse(session.createdAt))}
                   </td>
                   <td>
-                    <a
-                      href={`/sessions?selected=${session.id}&tab=share`}
-                      className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
-                      aria-label={dict.sessions.quickShare}
-                      title={dict.sessions.quickShare}
-                    >
-                      <Icon name="share" size={14} />
-                    </a>
-                  </td>
-                  <td className="relative">
-                    <button
-                      type="button"
-                      className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
-                      aria-label={dict.sessions.more}
-                      aria-haspopup="menu"
-                      aria-expanded={menuFor === session.id}
-                      onClick={(event) => openMenu(event, session.id)}
-                      data-row-menu={session.id}
-                      data-testid={`session-row-menu-${session.id}`}
-                    >
-                      ⋮
-                    </button>
+                    <div className="flex justify-end gap-1">
+                      <a
+                        href={`/sessions?selected=${session.id}&tab=share`}
+                        className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+                        aria-label={dict.sessions.quickShare}
+                        title={dict.sessions.quickShare}
+                      >
+                        <Icon name="share" size={14} />
+                      </a>
+                      <button
+                        type="button"
+                        className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+                        aria-label={dict.sessions.more}
+                        aria-haspopup="menu"
+                        aria-expanded={menuFor === session.id}
+                        onClick={(event) => openMenu(event, session.id)}
+                        data-row-menu={session.id}
+                        data-testid={`session-row-menu-${session.id}`}
+                      >
+                        ⋮
+                      </button>
+                    </div>
                     {menuFor === session.id
                       ? createPortal(
                           <div

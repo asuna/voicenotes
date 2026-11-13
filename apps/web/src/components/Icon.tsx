@@ -26,7 +26,9 @@ import { ClockIcon } from '@phosphor-icons/react/dist/ssr/Clock';
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/ssr/CalendarBlank';
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/ssr/SidebarSimple';
 import { SparkleIcon } from '@phosphor-icons/react/dist/ssr/Sparkle';
+import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/ssr/ArrowSquareOut';
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown';
+import { WaveformIcon } from '@phosphor-icons/react/dist/ssr/Waveform';
 const icons = {
   back: ArrowLeftIcon,
   forward: ArrowRightIcon,
@@ -55,6 +57,8 @@ const icons = {
   panel: SidebarSimpleIcon,
   sparkles: SparkleIcon,
   caretDown: CaretDownIcon,
+  waveform: WaveformIcon,
+  external: ArrowSquareOutIcon,
   stop: StopIcon,
   upload: UploadSimpleIcon,
 } as const;

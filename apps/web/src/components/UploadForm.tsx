@@ -277,202 +277,330 @@ export function UploadForm({
     setFileMeta({ name: file.name, size: file.size });
   }
 
-  return (
-        <form
-      onSubmit={onSubmit}
-      aria-label={compact ? dict.home.uploadCta : undefined}
-      aria-labelledby={compact ? undefined : 'upload-cta-title'}
-      className="upload-form"
-    >
-    <div
-      className={`upload-dropzone ${dragOver ? 'dragover' : ''}`}
-      onDragOver={(event) => {
-        event.preventDefault();
-        setDragOver(true);
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={onDropzoneDrop}
-      data-testid="upload-dropzone"
-    >
-      <div className="upload-heading">
-        <span className="section-icon"><Icon name="upload" size={22} /></span>
-        <h2 id="upload-cta-title" className="section-title">{compact ? dict.home.dropTitle : dict.home.uploadCta}</h2>
-      </div>
-      <p className="field-hint">{dict.home.uploadHint}</p>
-
-      {configured ? (
-        <p className="field-hint upload-provider">
-          {dict.home.providerUsing}: {effectiveTranscription!.provider} / {effectiveTranscription!.model}
-        </p>
-      ) : (
-        <div className="error-banner" role="alert">
-          <strong>{dict.home.providerMissing}</strong>
-          <br />
-          {dict.home.providerMissingDetail}
-        </div>
-      )}
-
-      {resumable ? (
-        <div className="resumable-banner" role="status">
-          <span>{dict.home.resumableFound}</span>
-          <button type="button" className="btn" onClick={() => void onResumeBanner()}>
-            {dict.home.resumeUpload}
-          </button>
-          <button type="button" className="btn" onClick={() => void onDiscard()}>
-            {dict.home.discardUpload}
-          </button>
-        </div>
-      ) : null}
-
-      <div className="field upload-file-field">
-        <label htmlFor="upload-file"><Icon name="recording" size={18} />{dict.home.fileLabel}</label>
-        <input
-          id="upload-file"
-          ref={fileInput}
-          type="file"
-          accept={ACCEPT}
-          required
-          disabled={!configured || busy}
-          style={
-            compact
-              ? {
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: 1,
-                  height: 1,
-                  padding: 0,
-                  margin: 0,
-                  border: 'none',
-                  overflow: 'hidden',
-                  clip: 'rect(0 0 0 0)',
-                }
-              : undefined
-          }
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            setFileMeta(file ? { name: file.name, size: file.size } : null);
+  if (compact) {
+    return (
+      <form onSubmit={onSubmit} aria-label={dict.home.uploadCta} className="upload-form">
+        <div
+          className={`upload-dropzone upload-dropzone-compact ${dragOver ? 'dragover' : ''}`}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragOver(true);
           }}
-        />
-        <p className="field-hint">{dict.home.fileHint}</p>
+          onDragLeave={() => setDragOver(false)}
+          onDrop={onDropzoneDrop}
+          onClick={() => {
+            if (configured && !busy) fileInput.current?.click();
+          }}
+          onKeyDown={(event) => {
+            if ((event.key === 'Enter' || event.key === ' ') && configured && !busy) {
+              event.preventDefault();
+              fileInput.current?.click();
+            }
+          }}
+          role="button"
+          tabIndex={0}
+          aria-disabled={!configured || busy || undefined}
+          data-testid="upload-dropzone"
+        >
+          <span className="section-icon" aria-hidden="true">
+            <Icon name="upload" size={20} />
+          </span>
+          <span className="min-w-0">
+            <span className="upload-hero-title">{dict.home.dropTitle}</span>
+            <span className="field-hint upload-hero-hint">{dict.home.uploadHint}</span>
+          </span>
+          <input
+            id="upload-file"
+            ref={fileInput}
+            type="file"
+            accept={ACCEPT}
+            required
+            disabled={!configured || busy}
+            aria-label={dict.home.fileLabel}
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: 1,
+              height: 1,
+              padding: 0,
+              margin: 0,
+              border: 'none',
+              overflow: 'hidden',
+              clip: 'rect(0 0 0 0)',
+            }}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              setFileMeta(file ? { name: file.name, size: file.size } : null);
+            }}
+          />
+        </div>
+
+        {configured ? (
+          <p className="field-hint upload-provider">
+            {dict.home.providerUsing}: {effectiveTranscription!.provider} / {effectiveTranscription!.model}
+          </p>
+        ) : (
+          <div className="error-banner" role="alert">
+            <strong>{dict.home.providerMissing}</strong>
+            <br />
+            {dict.home.providerMissingDetail}
+          </div>
+        )}
+
+        {resumable ? (
+          <div className="resumable-banner" role="status">
+            <span>{dict.home.resumableFound}</span>
+            <button type="button" className="btn" onClick={() => void onResumeBanner()}>
+              {dict.home.resumeUpload}
+            </button>
+            <button type="button" className="btn" onClick={() => void onDiscard()}>
+              {dict.home.discardUpload}
+            </button>
+          </div>
+        ) : null}
+
         {fileMeta ? (
           <p className="field-hint" data-testid="file-meta">
             {dict.home.selectedFile}: {fileMeta.name} ({Math.ceil(fileMeta.size / 1024)} KB)
           </p>
         ) : null}
-      </div>
 
-      {progress ? (
-        <div
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          data-testid="upload-progress"
-          style={{ margin: '0.75rem 0' }}
-        >
+        {progress ? (
           <div
-            style={{
-              height: '0.5rem',
-              borderRadius: 999,
-              background: 'var(--surface-muted)',
-              overflow: 'hidden',
-            }}
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            data-testid="upload-progress"
+            style={{ margin: '0.75rem 0' }}
           >
-            <div style={{ width: `${percent}%`, height: '100%', background: 'var(--accent)' }} />
+            <div
+              style={{
+                height: '0.5rem',
+                borderRadius: 999,
+                background: 'var(--surface-muted)',
+                overflow: 'hidden',
+              }}
+            >
+              <div style={{ width: `${percent}%`, height: '100%', background: 'var(--accent)' }} />
+            </div>
+            <p className="field-hint">
+              {dict.home.progress} {percent}%
+            </p>
           </div>
-          <p className="field-hint">
-            {dict.home.progress} {percent}%
-          </p>
-        </div>
-      ) : null}
+        ) : null}
 
-      {compact ? null : (
-      <fieldset
-        className="upload-options"
-        disabled={!configured || busy}
+        {error ? (
+          <p className="error-banner" role="alert" style={{ marginTop: '1rem' }}>
+            {error}
+          </p>
+        ) : null}
+        {notice ? (
+          <p className="field-hint" role="status" style={{ marginTop: '0.5rem' }}>
+            {notice}
+          </p>
+        ) : null}
+
+        <div className="upload-actions">
+          {progress === null ? (
+            <button
+              type="submit"
+              className="btn btn-primary btn-busy"
+              disabled={!configured || busy}
+            >
+              <Icon name="upload" size={18} />
+              {busy ? dict.home.uploading : dict.home.uploadCta}
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn" onClick={onPauseToggle}>
+                {paused ? dict.home.resume : dict.home.pause}
+              </button>
+              <button type="button" className="btn" onClick={onCancel}>
+                {dict.home.cancelUpload}
+              </button>
+            </>
+          )}
+        </div>
+      </form>
+    );
+  }
+
+  return (
+    <form onSubmit={onSubmit} aria-labelledby="upload-cta-title" className="upload-form">
+      <div
+        className={`upload-dropzone ${dragOver ? 'dragover' : ''}`}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={onDropzoneDrop}
+        data-testid="upload-dropzone"
       >
-        <legend>{dict.home.optionsTitle}</legend>
-        <div className="field">
-          <label htmlFor="transcriptLanguage">{dict.home.transcriptLanguage}</label>
-          <select id="transcriptLanguage" name="transcriptLanguage" defaultValue="auto">
-            <option value="auto">{dict.home.languageAuto}</option>
-            <option value="zh">中文</option>
-            <option value="en">English</option>
-          </select>
+        <div className="upload-heading">
+          <span className="section-icon"><Icon name="upload" size={22} /></span>
+          <h2 id="upload-cta-title" className="section-title">{dict.home.uploadCta}</h2>
         </div>
-        <div className="field">
-          <label htmlFor="speakerMode">{dict.home.speakerMode}</label>
-          <select id="speakerMode" name="speakerMode" defaultValue="auto">
-            <option value="auto">{dict.home.speakerAuto}</option>
-            <option value="on">{dict.home.speakerOn}</option>
-            <option value="off">{dict.home.speakerOff}</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="expectedSpeakers">{dict.home.expectedSpeakers}</label>
-          <input
-            id="expectedSpeakers"
-            name="expectedSpeakers"
-            type="number"
-            min={1}
-            max={12}
-            aria-describedby="expected-speakers-hint"
-          />
-          <p className="field-hint" id="expected-speakers-hint">
-            {dict.home.expectedSpeakersHint}
+        <p className="field-hint">{dict.home.uploadHint}</p>
+
+        {configured ? (
+          <p className="field-hint upload-provider">
+            {dict.home.providerUsing}: {effectiveTranscription!.provider} / {effectiveTranscription!.model}
           </p>
-        </div>
-        <div className="field">
-          <label htmlFor="noteLanguage">{dict.home.noteLanguage}</label>
-          <select id="noteLanguage" name="noteLanguage" defaultValue="">
-            <option value="">{dict.home.noteLanguageNone}</option>
-            <option value="zh">中文</option>
-            <option value="en">English</option>
-          </select>
-        </div>
-        <div className="field checkbox-field">
-          <input id="autoNote" name="autoNote" type="checkbox" defaultChecked />
-          <label htmlFor="autoNote">
-            {dict.home.autoNote}
-          </label>
-        </div>
-      </fieldset>
-      )}
-
-      {error ? (
-        <p className="error-banner" role="alert" style={{ marginTop: '1rem' }}>
-          {error}
-        </p>
-      ) : null}
-      {notice ? (
-        <p className="field-hint" role="status" style={{ marginTop: '0.5rem' }}>
-          {notice}
-        </p>
-      ) : null}
-
-      <div className="upload-actions">
-        {progress === null ? (
-          <button
-            type="submit"
-            className="btn btn-primary btn-busy"
-            disabled={!configured || busy}
-          >
-            <Icon name="upload" size={18} />
-            {busy ? dict.home.uploading : dict.home.uploadCta}
-          </button>
         ) : (
-          <>
-            <button type="button" className="btn" onClick={onPauseToggle}>
-              {paused ? dict.home.resume : dict.home.pause}
-            </button>
-            <button type="button" className="btn" onClick={onCancel}>
-              {dict.home.cancelUpload}
-            </button>
-          </>
+          <div className="error-banner" role="alert">
+            <strong>{dict.home.providerMissing}</strong>
+            <br />
+            {dict.home.providerMissingDetail}
+          </div>
         )}
+
+        {resumable ? (
+          <div className="resumable-banner" role="status">
+            <span>{dict.home.resumableFound}</span>
+            <button type="button" className="btn" onClick={() => void onResumeBanner()}>
+              {dict.home.resumeUpload}
+            </button>
+            <button type="button" className="btn" onClick={() => void onDiscard()}>
+              {dict.home.discardUpload}
+            </button>
+          </div>
+        ) : null}
+
+        <div className="field upload-file-field">
+          <label htmlFor="upload-file"><Icon name="recording" size={18} />{dict.home.fileLabel}</label>
+          <input
+            id="upload-file"
+            ref={fileInput}
+            type="file"
+            accept={ACCEPT}
+            required
+            disabled={!configured || busy}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              setFileMeta(file ? { name: file.name, size: file.size } : null);
+            }}
+          />
+          <p className="field-hint">{dict.home.fileHint}</p>
+          {fileMeta ? (
+            <p className="field-hint" data-testid="file-meta">
+              {dict.home.selectedFile}: {fileMeta.name} ({Math.ceil(fileMeta.size / 1024)} KB)
+            </p>
+          ) : null}
+        </div>
+
+        {progress ? (
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            data-testid="upload-progress"
+            style={{ margin: '0.75rem 0' }}
+          >
+            <div
+              style={{
+                height: '0.5rem',
+                borderRadius: 999,
+                background: 'var(--surface-muted)',
+                overflow: 'hidden',
+              }}
+            >
+              <div style={{ width: `${percent}%`, height: '100%', background: 'var(--accent)' }} />
+            </div>
+            <p className="field-hint">
+              {dict.home.progress} {percent}%
+            </p>
+          </div>
+        ) : null}
+
+        <fieldset
+          className="upload-options"
+          disabled={!configured || busy}
+        >
+          <legend>{dict.home.optionsTitle}</legend>
+          <div className="field">
+            <label htmlFor="transcriptLanguage">{dict.home.transcriptLanguage}</label>
+            <select id="transcriptLanguage" name="transcriptLanguage" defaultValue="auto">
+              <option value="auto">{dict.home.languageAuto}</option>
+              <option value="zh">中文</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="speakerMode">{dict.home.speakerMode}</label>
+            <select id="speakerMode" name="speakerMode" defaultValue="auto">
+              <option value="auto">{dict.home.speakerAuto}</option>
+              <option value="on">{dict.home.speakerOn}</option>
+              <option value="off">{dict.home.speakerOff}</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="expectedSpeakers">{dict.home.expectedSpeakers}</label>
+            <input
+              id="expectedSpeakers"
+              name="expectedSpeakers"
+              type="number"
+              min={1}
+              max={12}
+              aria-describedby="expected-speakers-hint"
+            />
+            <p className="field-hint" id="expected-speakers-hint">
+              {dict.home.expectedSpeakersHint}
+            </p>
+          </div>
+          <div className="field">
+            <label htmlFor="noteLanguage">{dict.home.noteLanguage}</label>
+            <select id="noteLanguage" name="noteLanguage" defaultValue="">
+              <option value="">{dict.home.noteLanguageNone}</option>
+              <option value="zh">中文</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div className="field checkbox-field">
+            <input id="autoNote" name="autoNote" type="checkbox" defaultChecked />
+            <label htmlFor="autoNote">
+              {dict.home.autoNote}
+            </label>
+          </div>
+        </fieldset>
+
+        {error ? (
+          <p className="error-banner" role="alert" style={{ marginTop: '1rem' }}>
+            {error}
+          </p>
+        ) : null}
+        {notice ? (
+          <p className="field-hint" role="status" style={{ marginTop: '0.5rem' }}>
+            {notice}
+          </p>
+        ) : null}
+
+        <div className="upload-actions">
+          {progress === null ? (
+            <button
+              type="submit"
+              className="btn btn-primary btn-busy"
+              disabled={!configured || busy}
+            >
+              <Icon name="upload" size={18} />
+              {busy ? dict.home.uploading : dict.home.uploadCta}
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn" onClick={onPauseToggle}>
+                {paused ? dict.home.resume : dict.home.pause}
+              </button>
+              <button type="button" className="btn" onClick={onCancel}>
+                {dict.home.cancelUpload}
+              </button>
+            </>
+          )}
+        </div>
       </div>
-    </div>
     </form>
   );
 }
