@@ -135,10 +135,25 @@ export interface SummarizeInput {
   signal?: AbortSignal;
 }
 
+/** A speaker name the model inferred from the transcript text. `label` is the
+ * provider's diarization label ("spk_0") exactly as it appears in the
+ * transcript; `name` is the human name (or clear role) the text supports. */
+export interface SpeakerNameGuess {
+  label: string;
+  name: string;
+}
+
+/** Everything one summary call yields: the note draft, plus the optional
+ * outline and the speaker names the model could infer from the same text. */
+export interface SummaryResult extends NoteDraft {
+  mindMap?: MindMapDraft;
+  speakerNames?: SpeakerNameGuess[];
+}
+
 export interface SummaryAdapter {
   provider: string;
-  /** The mind map, when the provider returned a usable outline, rides along. */
-  summarize(input: SummarizeInput): Promise<NoteDraft & { mindMap?: MindMapDraft }>;
+  /** The mind map and speaker names ride along when the provider returns them. */
+  summarize(input: SummarizeInput): Promise<SummaryResult>;
 }
 
 /** Renders blocks to the markdown and plaintext projections. */

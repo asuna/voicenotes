@@ -75,6 +75,7 @@ const MICROSOFT_TRANSCRIPTION_OK = {
  *   /slowtx/    delays ONLY speech endpoints (8s) — validation stays instant
  *   /slow/      delays everything 6s (probe timeout is 5s)
  *   /ratelimited/ 429; /malformed/ non-JSON 200; /wrongshape/ unexpected shape
+ *   /messyspeakers/  summary JSON whose speaker guesses are partly unusable
  *   /unreachable/  connection reset
  */
 export function startMockProviderServer(): Promise<MockProviderServer> {
@@ -151,6 +152,10 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                           { label: '待办事项', children: [{ label: '确认发布时间' }] },
                         ],
                       },
+                      speakers: [
+                        { label: 'spk_A', name: '陈晨' },
+                        { label: 'spk_B', name: '李雷' },
+                      ],
                     }),
                   },
                 },
@@ -162,6 +167,31 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
       }
       if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
       if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      // Speaker guesses a real model actually produces: duplicated labels,
+      // missing/blank names, junk entries, and the same person twice.
+      if (url.includes('/messyspeakers/')) {
+        return respond(200, {
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  title: 'Meeting Notes',
+                  sections: [{ heading: 'Overview', items: ['The team reviewed the transcript pipeline.'] }],
+                  speakers: [
+                    { label: 'spk_0', name: '  Alex Chen ' },
+                    { label: 'spk_0', name: 'Duplicate label' },
+                    { label: 'spk_1' },
+                    { label: 'spk_2', name: '   ' },
+                    'not an object',
+                    { label: 'spk_1', name: 'Robin' },
+                    { label: 'spk_3', name: 'alex chen' },
+                  ],
+                }),
+              },
+            },
+          ],
+        });
+      }
       return respond(200, {
         choices: [
           {
@@ -179,6 +209,10 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                     { label: 'Action Items', children: [{ label: "Let's begin the review" }] },
                   ],
                 },
+                speakers: [
+                  { label: 'spk_0', name: 'Alex Chen' },
+                  { label: 'spk_1', name: 'Robin' },
+                ],
               }),
             },
           },

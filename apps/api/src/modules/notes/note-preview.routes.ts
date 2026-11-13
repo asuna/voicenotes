@@ -300,7 +300,11 @@ export function registerNotePreviewRoutes(app: FastifyInstance, deps: AppDeps): 
         if (preview.suggestedSessionTitle) {
           await tx
             .update(voiceSessions)
-            .set({ title: preview.suggestedSessionTitle, updatedAt: new Date() })
+            .set({
+              title: preview.suggestedSessionTitle,
+              modelSuggestedTitle: preview.suggestedSessionTitle,
+              updatedAt: new Date(),
+            })
             .where(
               and(
                 eq(voiceSessions.id, id),

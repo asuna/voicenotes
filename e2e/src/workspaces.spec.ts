@@ -115,7 +115,8 @@ test('team workspaces: create, share with a member, and move a session', async (
   await page.getByRole('button', { name: /上传录音|Upload recording/ }).click();
   await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
   const sessionUrl = page.url();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('meeting-recording');
+  // The summary renames the session after its own title; either is expected here.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/meeting-recording|Meeting Notes/);
 
   // Move it to the Personal Workspace from the session header.
   await page.getByTestId('session-move').click();
@@ -134,8 +135,9 @@ test('team workspaces: create, share with a member, and move a session', async (
     .getByRole('menuitemradio', { name: /Owner/ })
     .click();
   await expect(page.getByTestId('workspace-switcher-button')).toContainText('Owner');
+  const movedId = sessionUrl.split('/').pop()!;
   await page.goto('/sessions');
-  await expect(page.getByText('meeting-recording').first()).toBeVisible();
+  await expect(page.locator(`[data-testid="session-item"][href*="${movedId}"]`)).toHaveCount(1);
 
   // The member sees the shared team workspace but no management controls,
   // and the moved session is not in the team workspace.
@@ -151,15 +153,14 @@ test('team workspaces: create, share with a member, and move a session', async (
     await expect(memberPage.getByTestId('workspace-switcher-button')).toContainText('Product Team');
     await memberPage.goto(`/sessions`);
     await expect(memberPage.getByTestId('app-sidebar')).toContainText('Product Team');
-    await expect(memberPage.getByText('meeting-recording')).toHaveCount(0);
+    await expect(memberPage.locator(`[data-testid="session-item"][href*="${movedId}"]`)).toHaveCount(0);
 
     await memberPage.goto('/settings');
     const memberPanel = memberPage.getByTestId('workspace-panel');
     await expect(memberPanel.getByTestId('workspace-name')).toHaveText('Product Team');
     await expect(memberPanel.getByTestId('workspace-add-member-email')).toHaveCount(0);
     await expect(memberPanel.getByTestId('workspace-rename-toggle')).toHaveCount(0);
-    await expect(memberPage.getByText('meeting-recording')).toHaveCount(0);
-    void sessionUrl;
+    await expect(memberPage.locator(`[data-testid="session-item"][href*="${movedId}"]`)).toHaveCount(0);
   } finally {
     await memberContext.close();
   }

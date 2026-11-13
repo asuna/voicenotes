@@ -6,6 +6,7 @@ import {
   newId,
   type ProviderSnapshot,
   type MindMapNode,
+  type SpeakerNameGuess,
   type StageKind,
   type StageStatus,
   type TranscriptionResult,
@@ -364,6 +365,14 @@ async function runSummaryStage(
           });
         }
       }
+      // The same call also names speakers and proposes a session title. Both
+      // are best-effort metadata, so they are written after the note and never
+      // override anything a person set.
+      await applySpeakerNameGuesses(tx, stage.voiceSessionId, draft.speakerNames);
+      if (purpose === 'current') {
+        await applyModelSessionTitle(tx, stage.voiceSessionId, draft.title);
+      }
+
       await tx
         .update(processingStages)
         .set({ status: 'succeeded', updatedAt: new Date() })
@@ -408,6 +417,65 @@ async function runSummaryStage(
       summary: `${errorCode}: ${summary}`,
     });
   }
+}
+
+/**
+ * Fills in speaker names the summary model inferred from the transcript text.
+ * Only unnamed speakers are touched: once a person renames a speaker that name
+ * is final, so later guesses slide off it. Labels the model invented (no such
+ * speaker in this session) are ignored.
+ */
+async function applySpeakerNameGuesses(
+  tx: Parameters<Parameters<Db['transaction']>[0]>[0],
+  voiceSessionId: string,
+  guesses: SpeakerNameGuess[] | undefined,
+): Promise<void> {
+  if (!guesses?.length) return;
+  const rows = await tx
+    .select({
+      id: speakers.id,
+      providerLabel: speakers.providerLabel,
+      displayName: speakers.displayName,
+    })
+    .from(speakers)
+    .where(eq(speakers.voiceSessionId, voiceSessionId));
+  const unnamed = new Map<string, string>();
+  for (const row of rows) {
+    if (!row.displayName) unnamed.set(row.providerLabel, row.id);
+  }
+  for (const guess of guesses) {
+    const speakerId = unnamed.get(guess.label);
+    if (!speakerId) continue;
+    unnamed.delete(guess.label);
+    await tx.update(speakers).set({ displayName: guess.name }).where(eq(speakers.id, speakerId));
+  }
+}
+
+/**
+ * Records the model's session-title suggestion and, unless a person already
+ * renamed the session, adopts it. A manual rename (titleEditedAt) is final:
+ * regenerating notes later only refreshes modelSuggestedTitle.
+ */
+async function applyModelSessionTitle(
+  tx: Parameters<Parameters<Db['transaction']>[0]>[0],
+  voiceSessionId: string,
+  title: string,
+): Promise<void> {
+  const rows = await tx
+    .select({ titleEditedAt: voiceSessions.titleEditedAt })
+    .from(voiceSessions)
+    .where(eq(voiceSessions.id, voiceSessionId))
+    .limit(1);
+  const current = rows[0];
+  if (!current) return;
+  await tx
+    .update(voiceSessions)
+    .set({
+      modelSuggestedTitle: title,
+      ...(current.titleEditedAt ? {} : { title }),
+      updatedAt: new Date(),
+    })
+    .where(eq(voiceSessions.id, voiceSessionId));
 }
 
 async function executeTranscriptionJob(deps: StageExecutionDeps, job: ProcessingJobData): Promise<void> {

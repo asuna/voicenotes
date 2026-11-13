@@ -88,6 +88,11 @@ describe('search + tags (full-app seam)', () => {
     const client = await authed();
     const voiceSessionId = await sessionWithTranscriptAndNote(client);
 
+    // Finishing the note renames the session to the model's title, so set a
+    // distinctive one through the same endpoint a person uses.
+    const renamed = await client.patch(`/api/sessions/${voiceSessionId}`, { title: 'search-meeting notes' });
+    expect(renamed.status).toBe(200);
+
     // Transcript content searchable ('Good morning' is in the mock transcript).
     const byTranscript = (await (
       await client.get('/api/sessions?q=good%20morning')

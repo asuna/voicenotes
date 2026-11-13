@@ -37,6 +37,22 @@ describe('OpenAI summary adapter contract', () => {
     expect(draft.mindMap?.root.children?.map((child) => child.label)).toEqual(['Overview', 'Action Items']);
   });
 
+  it('keeps the usable speaker guesses and drops duplicates or malformed ones', async () => {
+    const draft = await adapter.summarize(input('messyspeakers'));
+    expect(draft.speakerNames).toEqual([
+      { label: 'spk_0', name: 'Alex Chen' },
+      { label: 'spk_1', name: 'Robin' },
+    ]);
+  });
+
+  it('returns the speaker guesses with the draft', async () => {
+    const draft = await adapter.summarize(input());
+    expect(draft.speakerNames).toEqual([
+      { label: 'spk_0', name: 'Alex Chen' },
+      { label: 'spk_1', name: 'Robin' },
+    ]);
+  });
+
   it('maps auth failure, rate limiting, timeout, and malformed shapes to safe codes', async () => {
     await expect(adapter.summarize(input('', 'bad-key'))).rejects.toMatchObject({
       stageErrorCode: 'provider_auth_failed',

@@ -86,7 +86,8 @@ test.describe('upload and first recording', () => {
     await page.getByRole('button', { name: /上传录音|Upload recording/ }).click();
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
     const sessionUrl = page.url();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('meeting-recording');
+    // The title starts as the filename; the summary later renames it.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/meeting-recording|Meeting Notes/);
     // Recording metadata (filename, durations) lives in the 摘要 tab rail.
     await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
     await expect(page.getByText('meeting-recording.wav')).toBeVisible();
@@ -97,6 +98,8 @@ test.describe('upload and first recording', () => {
     await expect(page.getByText(/检测语言|Detected language/)).toContainText('en');
     await expect(page.getByTestId('transcript')).toContainText(/Good morning everyone/);
     await expect(page.getByTestId('session-status')).toHaveText(/已完成|Completed/);
+    // The summary call also renamed the session after its suggested title.
+    await expect(page.getByTestId('session-title')).toHaveText('Meeting Notes');
 
     // Mind map tab: the mock summary ships an outline; the tree renders.
     await page.getByRole('tab', { name: /思维导图|Mind Map/ }).click();
@@ -249,7 +252,7 @@ test.describe('upload and first recording', () => {
     await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
     await expect(page.getByTestId('note-markdown')).toBeHidden();
     await page.getByTestId('session-title-edit').click();
-    await expect(page.getByTestId('session-title-input')).toHaveValue('meeting-recording');
+    await expect(page.getByTestId('session-title-input')).toHaveValue('Meeting Notes');
     await page.getByTestId('session-title-input').fill('Weekly Team Sync');
     await page.getByTestId('session-title-save').click();
     await expect(page.getByTestId('session-title')).toHaveText('Weekly Team Sync');
@@ -334,6 +337,6 @@ test.describe('upload and first recording', () => {
     await page.getByLabel(/选择文件|Choose file/).setInputFiles(wavPath);
     await page.getByRole('button', { name: /继续上传|Resume upload/ }).click();
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('meeting-recording');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/meeting-recording|Meeting Notes/);
   });
 });

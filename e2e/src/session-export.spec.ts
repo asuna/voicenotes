@@ -99,7 +99,9 @@ test.describe('note and transcript exports', () => {
     await content.selectOption('transcript');
     await page.getByLabel(/Include timestamps|包含时间戳/).uncheck();
     const [txtDownload] = await Promise.all([page.waitForEvent('download'), submit.click()]);
-    expect(txtDownload.suggestedFilename()).toBe('export-clip.txt');
+    // Transcript exports are named after the session, which the summary renamed
+    // from the uploaded filename to its own title.
+    expect(txtDownload.suggestedFilename()).toBe('Meeting Notes.txt');
     const txtText = await readFile(await txtDownload.path(), 'utf8');
     expect(txtText).toContain('Good morning everyone');
     expect(txtText).not.toMatch(/\[\d+:\d+\]/);

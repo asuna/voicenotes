@@ -2,8 +2,10 @@ import type {
   MindMapDraft,
   MindMapNode,
   NoteDraft,
+  SpeakerNameGuess,
   SummarizeInput,
   SummaryAdapter,
+  SummaryResult,
 } from '@voicenotes/domain';
 import { ProviderStageError } from './transcription-adapters.js';
 
@@ -28,11 +30,15 @@ interface ChatCompletionResponse {
 }
 
 const SYSTEM_PROMPT =
-  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "mindmap": {"label": string, "children": [{"label": string, "children": []}]}}' +
+  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "mindmap": {"label": string, "children": [{"label": string, "children": []}]}, "speakers": [{"label": string, "name": string}]}' +
   ' Include overview, key points, decisions sections when present. "mindmap" is an outline of the discussion' +
   ' (root label = meeting topic, then themes, then concrete points; at most 4 levels deep, at most 8 children per node,' +
-  ' labels in the same language as the notes).';
-function parseDraft(content: string): NoteDraft & { mindMap?: MindMapDraft } {
+  ' labels in the same language as the notes).' +
+  ' "speakers" names the people in the transcript: copy the speaker label exactly as it is written in brackets' +
+  ' ("spk_0") and give the name or clear role the text itself supports (self-introduction, being addressed by' +
+  ' name). Only list speakers the text actually identifies — an empty list is the correct answer when no name' +
+  ' is evident, and a guessed or placeholder name is worse than none.';
+function parseDraft(content: string): SummaryResult {
   let parsed: unknown;
   try {
     // Tolerate fenced JSON from chatty models.
@@ -48,6 +54,7 @@ function parseDraft(content: string): NoteDraft & { mindMap?: MindMapDraft } {
     title?: unknown;
     sections?: Array<{ heading?: unknown; items?: unknown }>;
     mindmap?: unknown;
+    speakers?: unknown;
   };
   // Tolerant mind-map extraction: a missing or malformed outline must not
   // fail the whole summary — the session just ships without a mind map.
@@ -103,10 +110,34 @@ function parseDraft(content: string): NoteDraft & { mindMap?: MindMapDraft } {
       blocks.push({ type: 'bullet', text: item.slice(0, 2000) });
     }
   }
-  const draft: NoteDraft & { mindMap?: MindMapDraft } = {
+  // Speaker naming is best effort: anything malformed is dropped rather than
+  // failing the note, and the transcript only applies names to speakers a
+  // person has not renamed anyway.
+  const speakerNames: SpeakerNameGuess[] = [];
+  if (Array.isArray(payload.speakers)) {
+    const seenLabels = new Set<string>();
+    const seenNames = new Set<string>();
+    for (const raw of payload.speakers.slice(0, 24)) {
+      if (typeof raw !== 'object' || raw === null) continue;
+      const label = (raw as { label?: unknown }).label;
+      const name = (raw as { name?: unknown }).name;
+      if (typeof label !== 'string' || typeof name !== 'string') continue;
+      const trimmedLabel = label.trim();
+      const trimmedName = name.trim().slice(0, 120);
+      if (!trimmedLabel || !trimmedName) continue;
+      const nameKey = trimmedName.toLowerCase();
+      if (seenLabels.has(trimmedLabel) || seenNames.has(nameKey)) continue;
+      seenLabels.add(trimmedLabel);
+      seenNames.add(nameKey);
+      speakerNames.push({ label: trimmedLabel, name: trimmedName });
+    }
+  }
+
+  const draft: SummaryResult = {
     title: payload.title.slice(0, 180),
     blocks,
     ...(mindMap ? { mindMap } : {}),
+    ...(speakerNames.length > 0 ? { speakerNames } : {}),
   };
   return draft;
 }
@@ -115,7 +146,7 @@ function parseDraft(content: string): NoteDraft & { mindMap?: MindMapDraft } {
 function chatCompletionAdapter(provider: string): SummaryAdapter {
   return {
     provider,
-    async summarize(input: SummarizeInput): Promise<NoteDraft> {
+    async summarize(input: SummarizeInput): Promise<SummaryResult> {
       const url = `${input.baseUrl.replace(/\/$/, '')}/chat/completions`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), input.timeoutMs);

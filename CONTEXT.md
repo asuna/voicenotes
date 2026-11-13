@@ -65,8 +65,12 @@ A time-bounded portion of a transcript attributed to one speaker.
 _Avoid_: Chunk, Subtitle
 
 **Speaker（说话人）**:
-A participant label assigned to transcript segments and optionally renamed by a user.
+A participant label assigned to transcript segments, optionally named from the transcript text by the summary model and renamed by a user. A user's name is final: later model guesses only fill in speakers that are still unnamed.
 _Avoid_: Voice
+
+**Session Title（会话标题）**:
+The human-facing name of a voice session. It starts as the source filename, is rewritten to the model's suggestion whenever a note is generated, and becomes final once a user edits it.
+_Avoid_: Filename
 
 **Note（摘要）**:
 An editable summary document generated from a transcript and refined by a user.
