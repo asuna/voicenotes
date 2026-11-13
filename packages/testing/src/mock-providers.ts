@@ -176,7 +176,7 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                   label: 'Meeting topic',
                   children: [
                     { label: 'Overview', children: [{ label: 'Transcript pipeline review and rollout checklist for the next release window with owner follow-ups recorded for every team' }] },
-                    { label: 'Action Items', children: [{ label: 'Confirm the release window' }] },
+                    { label: 'Action Items', children: [{ label: "Let's begin the review" }] },
                   ],
                 },
               }),

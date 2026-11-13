@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { eq } from 'drizzle-orm';
 import { mindMaps } from '@voicenotes/db';
+import { attachMindMapTimestamps } from '@voicenotes/domain';
 import { startApiHarness, type ApiHarness } from './harness.js';
 
 const execFileAsync = promisify(execFile);
@@ -110,7 +111,11 @@ describe('mind maps generated with the summary stage (full-app seam)', () => {
     const detail = await client.get(`/api/sessions/${voiceSessionId}`);
     const body = (await detail.json()) as {
       mindmap: {
-        root: { label: string; children?: Array<{ label: string; children?: Array<{ label: string }> }> };
+        root: {
+          label: string;
+          tMs?: number;
+          children?: Array<{ label: string; tMs?: number; children?: Array<{ label: string; tMs?: number }> }>;
+        };
         revision: number;
         generatedFromTranscriptRevision: number | null;
         provider: string;
@@ -124,6 +129,13 @@ describe('mind maps generated with the summary stage (full-app seam)', () => {
     expect(body.mindmap!.revision).toBe(1);
     expect(body.mindmap!.generatedFromTranscriptRevision).toBe(body.transcript!.revision);
     expect(body.mindmap!.provider).toBe('openai');
+    // Timestamps: fixture labels matching a transcript segment link to its
+    // start; paraphrased labels stay unlinked (no invented times).
+    const overviewChild = body.mindmap!.root.children![0]!.children![0]!;
+    const actionChild = body.mindmap!.root.children![1]!.children![0]!;
+    expect(actionChild.label).toBe("Let's begin the review");
+    expect(actionChild.tMs).toBe(2000);
+    expect(overviewChild.tMs).toBeUndefined();
 
     const rows = await harness.db.select().from(mindMaps).where(eq(mindMaps.voiceSessionId, voiceSessionId));
     expect(rows).toHaveLength(1);
@@ -250,5 +262,46 @@ describe('mind maps generated with the summary stage (full-app seam)', () => {
     expect(purge.status).toBe(200);
     rows = await harness.db.select().from(mindMaps).where(eq(mindMaps.voiceSessionId, voiceSessionId));
     expect(rows).toHaveLength(0);
+  });
+});
+
+describe('attachMindMapTimestamps (pure matcher)', () => {
+  const segments = [
+    { text: ' Good morning everyone.', startMs: 0 },
+    { text: " Let's begin the review.", startMs: 2000 },
+    { text: '大家确认一下发布时间。', startMs: 4000 },
+  ];
+
+  it('links labels to the earliest containing segment, ignoring punctuation and whitespace', () => {
+    const tree = attachMindMapTimestamps(
+      {
+        label: 'Meeting',
+        children: [
+          { label: "Let's begin the review" },
+          { label: '发布时间' },
+          { label: 'good  morning everyone!' },
+          { label: 'q' },
+          { label: 'missing topic' },
+        ],
+      },
+      segments,
+    );
+    expect(tree.children![0]!.tMs).toBe(2000);
+    expect(tree.children![1]!.tMs).toBe(4000);
+    expect(tree.children![2]!.tMs).toBe(0);
+    // A one-character label is too weak a signal; unmatched labels stay unlinked.
+    expect(tree.children![3]!.tMs).toBeUndefined();
+    expect(tree.children![4]!.tMs).toBeUndefined();
+  });
+
+  it('picks the earliest segment when several contain the label', () => {
+    const tree = attachMindMapTimestamps(
+      { label: 'review' },
+      [
+        { text: 'second review mention', startMs: 5000 },
+        { text: 'first review', startMs: 1500 },
+      ],
+    );
+    expect(tree.tMs).toBe(1500);
   });
 });

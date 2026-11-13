@@ -4,10 +4,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/Icon';
 import { apiFetch } from '@/lib/api-client';
+import { requestSeek } from '@/lib/player-seek';
 import type { Dictionary } from '@/lib/i18n';
 
 export interface MindMapNodeDto {
   label: string;
+  /** First transcript mention — click the time chip to seek the recording. */
+  tMs?: number;
   children?: MindMapNodeDto[];
 }
 export type MindMapRoot = MindMapNodeDto;
@@ -30,6 +33,18 @@ const PALETTE = ['#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0891b2
 
 function branchColor(branch: number): string {
   return PALETTE[branch % PALETTE.length]!;
+}
+
+/** m:ss, or h:mm:ss past an hour — used on mind-map time chips and exports. */
+function formatMindClock(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes >= 60) {
+    const hours = Math.floor(minutes / 60);
+    return `${hours}:${String(minutes % 60).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
 const charWidth = (ch: string): number => (ch.charCodeAt(0) > 0x2e80 ? 12.4 : 7);
@@ -80,6 +95,7 @@ function wrapLabel(label: string, budgetPx: number): { lines: string[]; truncate
 interface LaidOutNode {
   path: string;
   label: string;
+  tMs?: number;
   lines: string[];
   w: number;
   h: number;
@@ -120,12 +136,15 @@ export function MindMap({
   sessionTitle,
   root,
   stale,
+  jumpHref,
 }: {
   dict: MindMapDict;
   sessionId: string;
   sessionTitle: string;
   root: MindMapRoot | null;
   stale: boolean;
+  /** Transcript-tab URL: time chips seek the recording then land here. */
+  jumpHref: string;
 }) {
   const router = useRouter();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -215,6 +234,7 @@ export function MindMap({
       const laidOut: LaidOutNode = {
         path,
         label: node.label,
+        tMs: node.tMs,
         lines,
         w,
         h: nodeHeight,
@@ -447,7 +467,10 @@ export function MindMap({
 
   function toMarkdown(node: MindMapNodeDto, lines: string[], depth: number) {
     if (depth === 0) lines.push(`# ${node.label}`);
-    else lines.push(`${'  '.repeat(depth - 1)}- ${node.label}`);
+    else {
+      const time = node.tMs != null ? ` (${formatMindClock(node.tMs)})` : '';
+      lines.push(`${'  '.repeat(depth - 1)}- ${node.label}${time}`);
+    }
     for (const child of node.children ?? []) toMarkdown(child, lines, depth + 1);
   }
 
@@ -672,6 +695,46 @@ export function MindMap({
                             ))}
                           </text>
                         </>
+                      );
+                    })()}
+                    {(() => {
+                      if (node.tMs == null || node.depth === 0) return null;
+                      const timeLabel = formatMindClock(node.tMs);
+                      const chipW = Math.max(30, Math.ceil(timeLabel.length * 5.6) + 12);
+                      return (
+                        <g
+                          transform={`translate(${node.x + node.w + 6}, ${node.y - 8})`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            requestSeek(sessionId, node.tMs!);
+                            router.push(jumpHref);
+                          }}
+                          style={{ cursor: 'pointer' }}
+                          role="button"
+                          aria-label={dict.jumpTo.replace('{time}', timeLabel)}
+                          data-testid="mindmap-node-time"
+                          data-ms={node.tMs}
+                        >
+                          <rect
+                            width={chipW}
+                            height={16}
+                            rx={8}
+                            fill="var(--accent-muted)"
+                            stroke="var(--accent)"
+                            strokeOpacity={0.5}
+                          />
+                          <text
+                            x={chipW / 2}
+                            y={11.5}
+                            textAnchor="middle"
+                            fontSize="9.5"
+                            fontWeight={600}
+                            fill="var(--accent)"
+                          >
+                            {timeLabel}
+                          </text>
+                          <title>{dict.jumpTo.replace('{time}', timeLabel)}</title>
+                        </g>
                       );
                     })()}
                     <title>{node.label}</title>

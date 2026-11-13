@@ -135,6 +135,20 @@ test.describe('upload and first recording', () => {
     await page.getByTestId('mindmap-expand').click();
     await expect(page.getByTestId('mindmap-svg').locator('g[data-testid="mindmap-node"]').first()).toBeVisible();
 
+    // Time chips: fixture labels that appear in the transcript carry a real
+    // timestamp; clicking one jumps to the transcript tab and seeks there.
+    await expect(page.getByTestId('mindmap-node-time')).toHaveCount(1);
+    const timeChip = page.getByTestId('mindmap-node-time').filter({ hasText: '0:02' });
+    await expect(timeChip).toBeVisible();
+    await timeChip.click();
+    await expect(page).toHaveURL(/tab=transcript/);
+    const activeSegment = page.locator('[aria-current="true"]').first();
+    await expect(activeSegment).toContainText(/begin the review/i, { timeout: 15_000 });
+    // Back to the mind map (fresh mount: tree expanded, view reset) for the
+    // zoom/collapse checks below.
+    await page.getByRole('tab', { name: /思维导图|Mind Map/ }).click();
+    await expect(page.getByTestId('mindmap-svg')).toBeVisible();
+    await expect(page.getByTestId('mindmap-zoom-label')).toHaveText('100%');
     // Zoom toolbar updates the percentage readout and the viewport transform.
     await page.getByTestId('mindmap-zoom-in').click();
     await expect(page.getByTestId('mindmap-zoom-label')).toHaveText('120%');

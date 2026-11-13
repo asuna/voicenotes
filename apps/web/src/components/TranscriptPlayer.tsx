@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Dictionary } from '@/lib/i18n';
+import { consumeSeek } from '@/lib/player-seek';
 import { SegmentEditControls } from '@/components/TranscriptEdit';
 import { Icon } from '@/components/Icon';
 
@@ -103,6 +104,33 @@ export function TranscriptPlayer({
       const item = listRef.current?.querySelector(`[data-segment-id="${focusSegmentId}"]`);
       item?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
+  }, []);
+
+  // Mind-map jump: consume a pending seek once on mount, move the playhead to
+  // the nearest segment and start playing. Waiting for loadedmetadata when the
+  // media has not been probed yet — setting currentTime earlier is ignored.
+  useEffect(() => {
+    const seek = consumeSeek(sessionId);
+    if (seek === null) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+    const target =
+      segments.find((segment) => seek.ms >= segment.startMs && seek.ms < segment.endMs) ??
+      [...segments].reverse().find((segment) => segment.startMs <= seek.ms) ??
+      segments[0];
+    if (!target) return;
+    const apply = () => {
+      seekTo(target.startMs, target.id);
+      void audio.play().catch(() => undefined);
+    };
+    if (audio.readyState >= 1) {
+      apply();
+      return;
+    }
+    audio.addEventListener('loadedmetadata', apply, { once: true });
+    return () => audio.removeEventListener('loadedmetadata', apply);
+    // Mount-only: the pending seek is consumed exactly once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function onTimeUpdate() {

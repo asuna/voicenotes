@@ -218,6 +218,7 @@ interface Dict {
     zoomOut: string;
     zoomReset: string;
     hint: string;
+    jumpTo: string;
   };
   settings: { title: string; account: string; appearance: string; admin: string; workspace: string };
   providers: {
@@ -743,7 +744,8 @@ const zh: Dict = {
     zoomIn: '放大',
     zoomOut: '缩小',
     zoomReset: '重置视图',
-    hint: '点击节点可折叠或展开分支。',
+    hint: '点击节点可折叠或展开分支；点击时间标记跳转到录音中的位置。',
+    jumpTo: '跳转到录音 {time}',
   },
   settings: {
     title: '设置',
@@ -1226,7 +1228,8 @@ const en: Dict = {
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
     zoomReset: 'Reset view',
-    hint: 'Click a node to collapse or expand its branch.',
+    hint: 'Click a node to collapse or expand its branch; click a time chip to jump to that point in the recording.',
+    jumpTo: 'Jump to {time} in the recording',
   },
   settings: {
     title: 'Settings',

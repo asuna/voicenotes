@@ -31,7 +31,7 @@ import { getTranscriptionAdapter } from './transcription-adapters.js';
 import { getSummaryAdapter } from './summary-adapters.js';
 import { reindexSession } from '../discovery/discovery.routes.js';
 import { createNotification } from '../notifications/notification.routes.js';
-import { projectNote, type NoteBlock } from '@voicenotes/domain';
+import { attachMindMapTimestamps, projectNote, type NoteBlock } from '@voicenotes/domain';
 import type { ProcessingJobData } from '@voicenotes/queue';
 
 const LEASE_MS = 5 * 60 * 1000;
@@ -256,7 +256,12 @@ async function runSummaryStage(
       throw new ProviderStageFailure('provider_invalid_request', 'No transcript to summarize.');
     }
     const segments = await db
-      .select({ text: transcriptSegments.text, speakerLabel: speakers.providerLabel, speakerName: speakers.displayName })
+      .select({
+        text: transcriptSegments.text,
+        startMs: transcriptSegments.startMs,
+        speakerLabel: speakers.providerLabel,
+        speakerName: speakers.displayName,
+      })
       .from(transcriptSegments)
       .leftJoin(speakers, eq(speakers.id, transcriptSegments.speakerId))
       .where(eq(transcriptSegments.transcriptId, transcript.id))
@@ -282,6 +287,9 @@ async function runSummaryStage(
     });
     stopHeartbeat();
     debugLog('summary_adapter_returned', { blocks: draft.blocks.length });
+    // Anchor outline nodes to the recording while the segments are at hand:
+    // each node links to the earliest transcript segment containing its label.
+    const mindMapRoot = draft.mindMap ? attachMindMapTimestamps(draft.mindMap.root, segments) : null;
 
     let discarded = false;
     await db.transaction(async (tx) => {
@@ -321,7 +329,7 @@ async function runSummaryStage(
           await upsertMindMap(tx, {
             voiceSessionId: stage.voiceSessionId,
             workspaceId: stage.workspaceId,
-            root: draft.mindMap.root,
+            root: mindMapRoot!,
             generatedFromTranscriptRevision: transcript.revision,
             provider: resolved.meta.provider,
             model: resolved.meta.model,
@@ -349,7 +357,7 @@ async function runSummaryStage(
           await upsertMindMap(tx, {
             voiceSessionId: stage.voiceSessionId,
             workspaceId: stage.workspaceId,
-            root: draft.mindMap.root,
+            root: mindMapRoot!,
             generatedFromTranscriptRevision: transcript.revision,
             provider: resolved.meta.provider,
             model: resolved.meta.model,
@@ -1115,7 +1123,12 @@ export async function generateMindMapManually(
   }
 
   const segments = await deps.db
-    .select({ text: transcriptSegments.text, speakerLabel: speakers.providerLabel, speakerName: speakers.displayName })
+    .select({
+      text: transcriptSegments.text,
+      startMs: transcriptSegments.startMs,
+      speakerLabel: speakers.providerLabel,
+      speakerName: speakers.displayName,
+    })
     .from(transcriptSegments)
     .leftJoin(speakers, eq(speakers.id, transcriptSegments.speakerId))
     .where(eq(transcriptSegments.transcriptId, transcript.id))
@@ -1157,7 +1170,7 @@ export async function generateMindMapManually(
     await upsertMindMap(tx, {
       voiceSessionId,
       workspaceId,
-      root: draft.mindMap!.root,
+      root: attachMindMapTimestamps(draft.mindMap!.root, segments),
       generatedFromTranscriptRevision: transcript.revision,
       provider: resolved.meta.provider,
       model: resolved.meta.model,

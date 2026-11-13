@@ -360,6 +360,7 @@ export function SessionReadingPane({
               detail.mindmap.generatedFromTranscriptRevision !== null &&
               (detail.transcript?.revision ?? 0) > detail.mindmap.generatedFromTranscriptRevision
             }
+              jumpHref={buildHref('transcript')}
             />
           </div>
         ) : null}
