@@ -110,6 +110,10 @@ _Avoid_: API Key, Integration
 One independently retryable part of a voice session’s processing lifecycle: transcription or note generation.
 _Avoid_: Job, Pipeline Task
 
+**Audit Event（审计事件）**:
+An append-only record of a user action: who did what, in which workspace, and when. It carries identifiers and a safe summary only — never note, transcript, or credential content.
+_Avoid_: Log line, Activity Feed
+
 **Retention Policy（保留策略）**:
 A workspace rule defining when recordings become eligible for automatic permanent deletion while derived text remains.
 _Avoid_: Expiry

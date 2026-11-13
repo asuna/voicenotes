@@ -5,6 +5,7 @@ import { AppError, ErrorCode } from '@voicenotes/domain';
 import { voiceSessions } from '@voicenotes/db';
 import { generateMindMapManually } from '../processing/processing.service.js';
 import type { AppDeps } from '../../app-deps.js';
+import { recordAudit } from '../../lib/audit.js';
 
 const IdParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -34,6 +35,13 @@ export function registerMindMapRoutes(app: FastifyInstance, deps: AppDeps): void
         throw new AppError(ErrorCode.NotFound, 'Voice session not found.');
       }
       await generateMindMapManually(deps, id, workspaceId);
+      await recordAudit(deps.db, {
+        workspaceId,
+        actorUserId: request.currentUser!.id,
+        action: 'voice_session.mind_map_generate',
+        resourceKind: 'voice_session',
+        resourceId: id,
+      });
       return { ok: true };
     },
   );

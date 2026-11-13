@@ -11,6 +11,7 @@ import {
 } from '@voicenotes/db';
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
+import { recordAudit } from '../../lib/audit.js';
 
 const SegmentEditsSchema = z.object({
   expectedRevision: z.number().int().min(1),
@@ -90,6 +91,14 @@ export function registerTranscriptRoutes(app: FastifyInstance, deps: AppDeps): v
             .where(eq(transcripts.id, transcript.id));
           return { revision };
         });
+        await recordAudit(deps.db, {
+          workspaceId,
+          actorUserId: request.currentUser!.id,
+          action: 'transcript.edit',
+          resourceKind: 'voice_session',
+          resourceId: id,
+          summary: `${input.segments.length} segment(s)`,
+        });
         return reply.code(200).send({ revision: result.revision });
       } catch (error) {
         if (error instanceof AppError) {
@@ -152,6 +161,14 @@ export function registerTranscriptRoutes(app: FastifyInstance, deps: AppDeps): v
             .set({ revision, updatedAt: new Date() })
             .where(eq(transcripts.id, transcript.id));
           return { revision };
+        });
+        await recordAudit(deps.db, {
+          workspaceId,
+          actorUserId: request.currentUser!.id,
+          action: 'transcript.speaker.rename',
+          resourceKind: 'voice_session',
+          resourceId: id,
+          summary: input.displayName,
         });
         return reply.code(200).send({ revision: result.revision });
       } catch (error) {
@@ -237,6 +254,13 @@ export function registerTranscriptRoutes(app: FastifyInstance, deps: AppDeps): v
             .set({ revision, updatedAt: new Date() })
             .where(eq(transcripts.id, transcript.id));
           return { revision, mergedText };
+        });
+        await recordAudit(deps.db, {
+          workspaceId,
+          actorUserId: request.currentUser!.id,
+          action: 'transcript.merge',
+          resourceKind: 'voice_session',
+          resourceId: id,
         });
         return reply.code(200).send({ revision: result.revision, text: result.mergedText });
       } catch (error) {

@@ -25,6 +25,7 @@ import { createVoiceSessionWithRecording } from './uploads.routes.js';
 import { enqueueTranscriptionStage } from '../processing/processing.service.js';
 import { reindexSession } from '../discovery/discovery.routes.js';
 import type { AppDeps } from '../../app-deps.js';
+import { recordAudit } from '../../lib/audit.js';
 
 const HEAD_BYTES = 64;
 
@@ -324,6 +325,14 @@ export function registerUploadSessionRoutes(app: FastifyInstance, deps: AppDeps)
       );
       const body = parseBody(request.body ?? {}, CompleteSchema);
       const result = await completeUploadSession(deps, session, body.checksum);
+      await recordAudit(db, {
+        workspaceId: session.workspaceId,
+        actorUserId: request.currentUser!.id,
+        action: 'voice_session.create',
+        resourceKind: 'voice_session',
+        resourceId: result.voiceSessionId,
+        summary: result.title,
+      });
       await enqueueTranscriptionStage(deps, result.voiceSessionId, session.workspaceId);
       await reindexSession(db, result.voiceSessionId, session.workspaceId);
       return reply.code(201).send(result);

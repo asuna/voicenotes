@@ -11,6 +11,7 @@ import {
 import { notes, voiceSessions } from '@voicenotes/db';
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
+import { recordAudit } from '../../lib/audit.js';
 import { enqueueSummaryStage } from '../processing/processing.service.js';
 import { reindexSession } from '../discovery/discovery.routes.js';
 
@@ -47,6 +48,13 @@ export function registerNoteRoutes(app: FastifyInstance, deps: AppDeps): void {
           error: { code: ErrorCode.Conflict, message: messages[result.conflict], details: { reason: result.conflict } },
         });
       }
+      await recordAudit(deps.db, {
+        workspaceId,
+        actorUserId: request.currentUser!.id,
+        action: 'voice_session.note_generate',
+        resourceKind: 'voice_session',
+        resourceId: id,
+      });
       return reply.code(202).send({ queued: true });
     },
   );
@@ -101,11 +109,21 @@ export function registerNoteRoutes(app: FastifyInstance, deps: AppDeps): void {
         provider: notes.provider,
         model: notes.model,
       });
-    if (updated.length === 0) {
+    const savedNote = updated[0];
+    if (!savedNote) {
       return reply.code(409).send({
         error: { code: ErrorCode.Conflict, message: 'The note changed elsewhere. Reload to see the current version.' },
       });
     }
+
+    await recordAudit(deps.db, {
+      workspaceId,
+      actorUserId: request.currentUser!.id,
+      action: 'note.edit',
+      resourceKind: 'note',
+      resourceId: id,
+      summary: `v${savedNote.version}`,
+    });
 
     // Manual title edits are protected from model suggestions later on.
     if (titleEdited) {
@@ -115,6 +133,6 @@ export function registerNoteRoutes(app: FastifyInstance, deps: AppDeps): void {
         .where(eq(voiceSessions.id, id));
     }
     await reindexSession(deps.db, id, workspaceId);
-    return updated[0];
+    return savedNote;
   });
 }

@@ -294,6 +294,27 @@ interface Dict {
     userDisabled: string;
     userEnabled: string;
   };
+  audit: {
+    title: string;
+    hint: string;
+    time: string;
+    action: string;
+    actor: string;
+    workspace: string;
+    summary: string;
+    resource: string;
+    searchPlaceholder: string;
+    allActions: string;
+    clearFilters: string;
+    empty: string;
+    instanceScope: string;
+    unknownActor: string;
+    pageInfo: string;
+    pageSize: string;
+    prev: string;
+    next: string;
+    actions: Record<string, string>;
+  };
   notifications: {
     title: string;
     empty: string;
@@ -733,6 +754,60 @@ const zh: Dict = {
     cancel: '取消',
     userDisabled: '用户已停用，登录会话已结束。',
     userEnabled: '用户已启用，可以重新登录。',
+  },
+  audit: {
+    title: '操作审计',
+    hint: '记录谁在哪个工作空间改动了什么（仅 ID 与安全摘要，不含转录或摘要正文）。',
+    time: '时间',
+    action: '操作',
+    actor: '操作人',
+    workspace: '工作空间',
+    summary: '摘要',
+    resource: '对象',
+    searchPlaceholder: '搜索用户、工作空间、摘要或对象 ID',
+    allActions: '全部操作',
+    clearFilters: '清除筛选',
+    empty: '没有匹配的审计记录。',
+    instanceScope: '实例',
+    unknownActor: '系统',
+    pageInfo: '第 {page}/{pages} 页 · 共 {total} 条',
+    pageSize: '每页',
+    prev: '上一页',
+    next: '下一页',
+    actions: {
+      'voice_session.create': '创建会话',
+      'voice_session.rename': '重命名会话',
+      'voice_session.retranscribe': '重新转写',
+      'voice_session.note_generate': '生成摘要',
+      'voice_session.mind_map_generate': '生成思维导图',
+      'voice_session.stage_retry': '重试阶段',
+      'voice_session.stage_cancel': '取消阶段',
+      'voice_session.move_in': '移入工作空间',
+      'voice_session.move_out': '移出工作空间',
+      'session.delete': '删除会话',
+      'session.restore': '恢复会话',
+      'note.edit': '编辑摘要',
+      'transcript.edit': '编辑转写',
+      'transcript.speaker.rename': '重命名说话人',
+      'transcript.merge': '合并转录片段',
+      'provider_config.save': '保存供应商配置',
+      'provider_config.delete': '删除供应商配置',
+      'tag.create': '新建标签',
+      'tag.update': '重命名标签',
+      'tag.delete': '删除标签',
+      'workspace.create': '创建工作空间',
+      'workspace.rename': '重命名工作空间',
+      'workspace.hotwords': '更新术语与热词',
+      'workspace.retention_policy': '更新保留策略',
+      'workspace.member.add': '添加成员',
+      'workspace.member.remove': '移除成员',
+      'workspace.member.role_change': '变更成员角色',
+      'share.create': '创建分享',
+      'share.revoke': '撤销分享',
+      'user.create': '创建用户',
+      'user.register': '注册用户',
+      'instance.registration_policy': '更新注册策略',
+    },
   },
   notifications: {
     title: '通知',
@@ -1230,6 +1305,60 @@ const en: Dict = {
     cancel: 'Cancel',
     userDisabled: 'User disabled and sign-in sessions ended.',
     userEnabled: 'User enabled. They can sign in again.',
+  },
+  audit: {
+    title: 'Audit log',
+    hint: 'Who changed what in which workspace — IDs and safe summaries only, never transcript or note content.',
+    time: 'Time',
+    action: 'Action',
+    actor: 'Actor',
+    workspace: 'Workspace',
+    summary: 'Summary',
+    resource: 'Resource',
+    searchPlaceholder: 'Search user, workspace, summary or resource id',
+    allActions: 'All actions',
+    clearFilters: 'Clear filters',
+    empty: 'No audit events match these filters.',
+    instanceScope: 'Instance',
+    unknownActor: 'System',
+    pageInfo: 'Page {page} of {pages} · {total} events',
+    pageSize: 'Per page',
+    prev: 'Previous page',
+    next: 'Next page',
+    actions: {
+      'voice_session.create': 'Session created',
+      'voice_session.rename': 'Session renamed',
+      'voice_session.retranscribe': 'Retranscribed',
+      'voice_session.note_generate': 'Note generated',
+      'voice_session.mind_map_generate': 'Mind map generated',
+      'voice_session.stage_retry': 'Stage retried',
+      'voice_session.stage_cancel': 'Stage cancelled',
+      'voice_session.move_in': 'Moved into workspace',
+      'voice_session.move_out': 'Moved out of workspace',
+      'session.delete': 'Session deleted',
+      'session.restore': 'Session restored',
+      'note.edit': 'Note edited',
+      'transcript.edit': 'Transcript edited',
+      'transcript.speaker.rename': 'Speaker renamed',
+      'transcript.merge': 'Segments merged',
+      'provider_config.save': 'Provider config saved',
+      'provider_config.delete': 'Provider config deleted',
+      'tag.create': 'Tag created',
+      'tag.update': 'Tag renamed',
+      'tag.delete': 'Tag deleted',
+      'workspace.create': 'Workspace created',
+      'workspace.rename': 'Workspace renamed',
+      'workspace.hotwords': 'Terms & hotwords updated',
+      'workspace.retention_policy': 'Retention policy updated',
+      'workspace.member.add': 'Member added',
+      'workspace.member.remove': 'Member removed',
+      'workspace.member.role_change': 'Member role changed',
+      'share.create': 'Share created',
+      'share.revoke': 'Share revoked',
+      'user.create': 'User created',
+      'user.register': 'User registered',
+      'instance.registration_policy': 'Registration policy updated',
+    },
   },
   notifications: {
     title: 'Notifications',

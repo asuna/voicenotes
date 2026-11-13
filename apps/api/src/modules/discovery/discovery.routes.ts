@@ -24,6 +24,7 @@ import {
 } from '@voicenotes/db';
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
+import { recordAudit } from '../../lib/audit.js';
 
 /**
  * Search projection maintenance. Content tables are authoritative; this
@@ -272,10 +273,19 @@ export function registerDiscoveryRoutes(app: FastifyInstance, deps: AppDeps): vo
       .values({ id: newId(), workspaceId, name: input.name })
       .onConflictDoNothing()
       .returning({ id: tags.id, name: tags.name });
-    if (inserted.length === 0) {
+    const created = inserted[0];
+    if (!created) {
       throw new AppError(ErrorCode.Conflict, 'A tag with this name already exists.');
     }
-    return reply.code(201).send({ tag: inserted[0] });
+    await recordAudit(db, {
+      workspaceId,
+      actorUserId: request.currentUser!.id,
+      action: 'tag.create',
+      resourceKind: 'tag',
+      resourceId: created.id,
+      summary: created.name,
+    });
+    return reply.code(201).send({ tag: created });
   });
 
   app.patch('/api/tags/:tagId', { preHandler: app.requireAuth }, async (request, reply) => {
@@ -287,8 +297,17 @@ export function registerDiscoveryRoutes(app: FastifyInstance, deps: AppDeps): vo
       .set({ name: input.name })
       .where(and(eq(tags.id, tagId), eq(tags.workspaceId, workspaceId)))
       .returning({ id: tags.id, name: tags.name });
-    if (updated.length === 0) throw new AppError(ErrorCode.NotFound, 'Tag not found.');
-    return { tag: updated[0] };
+    const renamed = updated[0];
+    if (!renamed) throw new AppError(ErrorCode.NotFound, 'Tag not found.');
+    await recordAudit(db, {
+      workspaceId,
+      actorUserId: request.currentUser!.id,
+      action: 'tag.update',
+      resourceKind: 'tag',
+      resourceId: renamed.id,
+      summary: renamed.name,
+    });
+    return { tag: renamed };
   });
 
   app.delete('/api/tags/:tagId', { preHandler: app.requireAuth }, async (request) => {
@@ -298,6 +317,15 @@ export function registerDiscoveryRoutes(app: FastifyInstance, deps: AppDeps): vo
       .delete(tags)
       .where(and(eq(tags.id, tagId), eq(tags.workspaceId, workspaceId)))
       .returning({ id: tags.id });
+    if (deleted.length > 0) {
+      await recordAudit(db, {
+        workspaceId,
+        actorUserId: request.currentUser!.id,
+        action: 'tag.delete',
+        resourceKind: 'tag',
+        resourceId: tagId,
+      });
+    }
     return { deleted: deleted.length > 0 };
   });
 

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary, getLocale } from '@/lib/prefs';
 import { UserAdministration, type AdminUserDto } from '@/components/UserAdministration';
+import { AuditLog } from '@/components/AuditLog';
 
 export const metadata = { title: 'System administration' };
 
@@ -55,6 +56,7 @@ export default async function OpsPage() {
       {registration && usersRes?.ok ? (
         <UserAdministration dict={dict} locale={await getLocale()} initialUsers={users} initialRegistrationEnabled={registration.enabled} />
       ) : <p className="error-banner" role="alert">{dict.errors.fallback}</p>}
+      <AuditLog dict={dict} locale={await getLocale()} />
       <div className="ops-grid">
       <section className="content-panel">
       <h2 className="section-title">{dict.ops.health}</h2>

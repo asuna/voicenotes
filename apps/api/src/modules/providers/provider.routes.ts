@@ -10,6 +10,7 @@ import {
 } from '@voicenotes/domain';
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
+import { recordAudit } from '../../lib/audit.js';
 import {
   configKeyForScope,
   deleteProviderConfig,
@@ -98,6 +99,14 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
     // capability, field shapes). Live endpoint probing is the explicit
     // "Validate" action — the save button never blocks on it.
     const meta = await upsertProviderConfig(db, cipher, coords, body);
+    await recordAudit(db, {
+      workspaceId: body.scope === 'workspace' ? request.workspaceContext!.workspaceId : null,
+      actorUserId: request.currentUser!.id,
+      action: 'provider_config.save',
+      resourceKind: 'provider_config',
+      resourceId: `${body.scope}:${body.capability}`,
+      summary: `${meta.provider} / ${meta.model}`,
+    });
     return meta;
   });
 
@@ -118,6 +127,15 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
       ),
       parsed.data.capability,
     );
+    if (deleted) {
+      await recordAudit(db, {
+        workspaceId: parsed.data.scope === 'workspace' ? request.workspaceContext!.workspaceId : null,
+        actorUserId: request.currentUser!.id,
+        action: 'provider_config.delete',
+        resourceKind: 'provider_config',
+        resourceId: `${parsed.data.scope}:${parsed.data.capability}`,
+      });
+    }
     return { deleted };
   });
 

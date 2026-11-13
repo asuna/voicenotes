@@ -35,6 +35,7 @@ import { clientKeyOf } from '../instance/instance.routes.js';
 import { resolveProviderConfig } from '../providers/provider.service.js';
 import { enqueueTranscriptionStage, loadStageStatuses } from '../processing/processing.service.js';
 import { reindexSession } from '../discovery/discovery.routes.js';
+import { recordAudit } from '../../lib/audit.js';
 import type { AppDeps } from '../../app-deps.js';
 
 const HEAD_BYTES = 64;
@@ -270,6 +271,14 @@ export function registerUploadRoutes(app: FastifyInstance, deps: AppDeps): void 
       file,
       optionsField,
     });
+    await recordAudit(db, {
+      workspaceId: request.workspaceContext!.workspaceId,
+      actorUserId: request.currentUser!.id,
+      action: 'voice_session.create',
+      resourceKind: 'voice_session',
+      resourceId: result.voiceSessionId,
+      summary: result.title,
+    });
     // Completion automatically enters the transcription pipeline.
     await enqueueTranscriptionStage(deps, result.voiceSessionId, request.workspaceContext!.workspaceId);
     await reindexSession(db, result.voiceSessionId, request.workspaceContext!.workspaceId);
@@ -503,6 +512,14 @@ export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps)
         error: { code: ErrorCode.NotFound, message: 'Voice session not found.' },
       });
     }
+    await recordAudit(db, {
+      workspaceId,
+      actorUserId: request.currentUser!.id,
+      action: 'voice_session.rename',
+      resourceKind: 'voice_session',
+      resourceId: id,
+      summary: updated[0].title,
+    });
     await reindexSession(db, id, workspaceId);
     return { session: updated[0] };
   });

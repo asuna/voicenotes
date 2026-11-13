@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError, ErrorCode } from '@voicenotes/domain';
 import {
@@ -13,7 +13,7 @@ import type { AppDeps } from '../../app-deps.js';
 import { retryStage } from '../processing/processing.service.js';
 
 import { z } from 'zod';
-import { authSessions, instanceSettings, users } from '@voicenotes/db';
+import { auditEvents, authSessions, instanceSettings, users, workspaces } from '@voicenotes/db';
 import { CreateUserInputSchema } from '@voicenotes/domain';
 import { parseBody } from '../../lib/parse.js';
 import { recordAudit } from '../../lib/audit.js';
@@ -208,6 +208,87 @@ export function registerOpsRoutes(app: FastifyInstance, deps: AppDeps): void {
       return reply.code(200).send(result);
     },
   );
+
+  /**
+   * Audit trail listing for the System Administrator: who did what in which
+   * workspace, newest first. Pages and filters run in SQL so the table stays
+   * usable as the trail grows; `actions` feeds the filter dropdown.
+   */
+  app.get('/api/ops/audit-events', { preHandler: [app.requireAuth, requireAdmin] }, async (request) => {
+    const query = parseBody(request.query ?? {}, z.object({
+      page: z.coerce.number().int().min(1).max(10_000).default(1),
+      pageSize: z.coerce.number().int().min(1).max(100).default(25),
+      action: z.string().max(80).optional(),
+      q: z.string().max(120).optional(),
+      order: z.enum(['asc', 'desc']).default('desc'),
+    }));
+    const pattern = query.q?.trim() ? `%${query.q.trim()}%` : null;
+    const filters = [
+      query.action ? eq(auditEvents.action, query.action) : undefined,
+      pattern
+        ? or(
+            ilike(users.email, pattern),
+            ilike(users.displayName, pattern),
+            ilike(workspaces.name, pattern),
+            ilike(auditEvents.summary, pattern),
+            ilike(auditEvents.resourceId, pattern),
+          )
+        : undefined,
+    ].filter((filter): filter is NonNullable<typeof filter> => filter !== undefined);
+
+    const rows = await deps.db
+      .select({
+        id: auditEvents.id,
+        action: auditEvents.action,
+        resourceKind: auditEvents.resourceKind,
+        resourceId: auditEvents.resourceId,
+        summary: auditEvents.summary,
+        createdAt: auditEvents.createdAt,
+        workspaceId: auditEvents.workspaceId,
+        workspaceName: workspaces.name,
+        actorUserId: auditEvents.actorUserId,
+        actorEmail: users.email,
+        actorName: users.displayName,
+      })
+      .from(auditEvents)
+      .leftJoin(users, eq(users.id, auditEvents.actorUserId))
+      .leftJoin(workspaces, eq(workspaces.id, auditEvents.workspaceId))
+      .where(filters.length > 0 ? and(...filters) : undefined)
+      .orderBy(
+        query.order === 'asc' ? asc(auditEvents.createdAt) : desc(auditEvents.createdAt),
+        desc(auditEvents.id),
+      )
+      .limit(query.pageSize)
+      .offset((query.page - 1) * query.pageSize);
+
+    const totals = await deps.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(auditEvents)
+      .leftJoin(users, eq(users.id, auditEvents.actorUserId))
+      .leftJoin(workspaces, eq(workspaces.id, auditEvents.workspaceId))
+      .where(filters.length > 0 ? and(...filters) : undefined);
+
+    const actions = await deps.db
+      .selectDistinct({ action: auditEvents.action })
+      .from(auditEvents)
+      .orderBy(asc(auditEvents.action));
+
+    return {
+      events: rows.map((row) => ({
+        ...row,
+        workspaceId: row.workspaceId ?? null,
+        workspaceName: row.workspaceName ?? null,
+        actorUserId: row.actorUserId ?? null,
+        actorEmail: row.actorEmail ?? null,
+        actorName: row.actorName ?? null,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total: totals[0]?.count ?? 0,
+      page: query.page,
+      pageSize: query.pageSize,
+      actions: actions.map((entry) => entry.action),
+    };
+  });
 
   // Usage aggregates per workspace (counts + audio seconds; no content).
   app.get('/api/ops/usage', { preHandler: [app.requireAuth, requireAdmin] }, async () => {

@@ -11,6 +11,7 @@ import {
 import { voiceSessions } from '@voicenotes/db';
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
+import { recordAudit } from '../../lib/audit.js';
 import { cancelStage, retranscribeStage, retryStage } from './processing.service.js';
 
 const StageParamsSchema = z.object({
@@ -35,7 +36,16 @@ export function registerStageControlRoutes(app: FastifyInstance, deps: AppDeps):
       const settings = parseBody(request.body, RetranscribeBodySchema);
       const workspaceId = request.workspaceContext!.workspaceId;
       const voiceSessionId = await assertOwnedSession(deps, id, workspaceId);
-      return retranscribeStage(deps, voiceSessionId, workspaceId, settings);
+      const result = await retranscribeStage(deps, voiceSessionId, workspaceId, settings);
+      await recordAudit(deps.db, {
+        workspaceId,
+        actorUserId: request.currentUser!.id,
+        action: 'voice_session.retranscribe',
+        resourceKind: 'voice_session',
+        resourceId: voiceSessionId,
+        summary: `${settings.transcriptLanguage}/${settings.speakerMode}`,
+      });
+      return result;
     },
   );
 
@@ -45,7 +55,16 @@ export function registerStageControlRoutes(app: FastifyInstance, deps: AppDeps):
     async (request) => {
       const parsed = parseBody(request.params, StageParamsSchema);
       const voiceSessionId = await assertOwnedSession(deps, parsed.id, request.workspaceContext!.workspaceId);
-      return retryStage(deps, voiceSessionId, request.workspaceContext!.workspaceId, parsed.stage as StageKind);
+      const result = await retryStage(deps, voiceSessionId, request.workspaceContext!.workspaceId, parsed.stage as StageKind);
+      await recordAudit(deps.db, {
+        workspaceId: request.workspaceContext!.workspaceId,
+        actorUserId: request.currentUser!.id,
+        action: 'voice_session.stage_retry',
+        resourceKind: 'voice_session',
+        resourceId: voiceSessionId,
+        summary: parsed.stage,
+      });
+      return result;
     },
   );
 
@@ -55,7 +74,16 @@ export function registerStageControlRoutes(app: FastifyInstance, deps: AppDeps):
     async (request) => {
       const parsed = parseBody(request.params, StageParamsSchema);
       const voiceSessionId = await assertOwnedSession(deps, parsed.id, request.workspaceContext!.workspaceId);
-      return cancelStage(deps, voiceSessionId, request.workspaceContext!.workspaceId, parsed.stage as StageKind);
+      const result = await cancelStage(deps, voiceSessionId, request.workspaceContext!.workspaceId, parsed.stage as StageKind);
+      await recordAudit(deps.db, {
+        workspaceId: request.workspaceContext!.workspaceId,
+        actorUserId: request.currentUser!.id,
+        action: 'voice_session.stage_cancel',
+        resourceKind: 'voice_session',
+        resourceId: voiceSessionId,
+        summary: parsed.stage,
+      });
+      return result;
     },
   );
 }
