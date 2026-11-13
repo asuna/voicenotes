@@ -219,3 +219,71 @@ test('mobile drawer: create and switch workspaces from the sidebar', async ({ pa
   await expect(page.getByTestId('workspace-switcher-button')).toContainText('Owner');
   await expect(page.getByTestId('sidebar-backdrop')).toBeHidden();
 });
+
+/**
+ * Terms & hotwords are workspace-owned. The panel used to load them once on
+ * mount, so switching workspaces kept showing — and saving — the previous
+ * workspace's list.
+ */
+test('terms and hotwords stay per workspace across switches', async ({ page }) => {
+  await ensureInitialized(page);
+  if (!page.url().includes('/home')) {
+    await login(page, 'owner@example.com', 'correct-horse-battery');
+  }
+
+  const workspaceId = async (): Promise<string> =>
+    page.evaluate(
+      () =>
+        decodeURIComponent(
+          document.cookie
+            .split('; ')
+            .find((row) => row.startsWith('vn_ws='))
+            ?.split('=')[1] ?? '',
+        ),
+    );
+  const hotwordsFor = async (id: string): Promise<string> => {
+    const response = await page.request.get('/api/workspace/hotwords', {
+      headers: { 'x-workspace-id': id },
+    });
+    return ((await response.json()) as { hotwords: string }).hotwords;
+  };
+
+  // Save a list in the Personal Workspace (another test in this file may have
+  // written one already, so set it rather than assuming it is empty).
+  await page.goto('/settings');
+  const personalId = await workspaceId();
+  const personalTerms = 'VoiceNotes\n张伟';
+  await page.getByTestId('hotwords-input').fill(personalTerms);
+  await page.getByTestId('hotwords-save').click();
+  await expect(page.getByTestId('hotwords-notice')).toContainText(/已保存|Saved/);
+  await expect(page.getByTestId('hotwords-input')).toHaveValue(personalTerms);
+  expect(await hotwordsFor(personalId)).toBe(personalTerms);
+
+  // Switch workspace from this very page: the panel is client state on a
+  // refreshing server page, so it must pick up the new workspace's list without
+  // a full reload (it used to keep the previous workspace's terms and would
+  // save them into the new one).
+  await openWorkspaceMenu(page);
+  await page.getByTestId('workspace-create-toggle').click();
+  await page.getByTestId('workspace-create-name').fill('Hotword Team');
+  await page.getByTestId('workspace-create-submit').click();
+  await expect(page.getByTestId('workspace-switcher-button')).toContainText('Hotword Team');
+  await expect(page.getByTestId('hotwords-input')).toHaveValue('');
+
+  const teamId = await workspaceId();
+  expect(teamId).not.toBe(personalId);
+  await page.getByTestId('hotwords-input').fill('DeepSeek');
+  await page.getByTestId('hotwords-save').click();
+  await expect(page.getByTestId('hotwords-notice')).toContainText(/已保存|Saved/);
+  expect(await hotwordsFor(teamId)).toBe('DeepSeek');
+  expect(await hotwordsFor(personalId)).toBe(personalTerms);
+
+  // Switching back restores the personal list instead of keeping the team's.
+  await openWorkspaceMenu(page);
+  await page
+    .getByTestId('workspace-menu')
+    .getByRole('menuitemradio', { name: /Owner/ })
+    .click();
+  await expect(page.getByTestId('workspace-switcher-button')).toContainText('Owner');
+  await expect(page.getByTestId('hotwords-input')).toHaveValue(personalTerms);
+});

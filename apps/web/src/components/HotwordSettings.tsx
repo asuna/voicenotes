@@ -9,24 +9,33 @@ import type { Dictionary } from '@/lib/i18n';
  * Workspace transcription hotwords (terms/jargon biased into transcription
  * providers via vocabulary prompting). Members see a read-only view;
  * admins/owners edit.
+ *
+ * The list belongs to one workspace, so the settings page renders this with the
+ * active workspace's terms and remounts it (key={workspaceId}) on a workspace
+ * switch — loading it here on mount instead left a switched workspace showing
+ * the previous workspace's terms and would have saved them into the new one.
  */
-export function HotwordSettings({ dict, canManage }: { dict: Dictionary; canManage: boolean }) {
+export function HotwordSettings({
+  dict,
+  workspaceId,
+  initialHotwords,
+  canManage,
+}: {
+  dict: Dictionary;
+  workspaceId: string;
+  initialHotwords: string;
+  canManage: boolean;
+}) {
   const router = useRouter();
-  const [hotwords, setHotwords] = useState('');
-  const [loaded, setLoaded] = useState(false);
+  const [hotwords, setHotwords] = useState(initialHotwords);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // A refresh (save, workspace switch) re-renders the server page with the
+  // stored, normalized list; keep the textarea in step with it.
   useEffect(() => {
-    void (async () => {
-      const response = await apiFetch('/api/workspace/hotwords');
-      if (response?.ok) {
-        const payload = (await response.json()) as { hotwords: string };
-        setHotwords(payload.hotwords);
-      }
-      setLoaded(true);
-    })();
-  }, []);
+    setHotwords(initialHotwords);
+  }, [initialHotwords, workspaceId]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -48,10 +57,13 @@ export function HotwordSettings({ dict, canManage }: { dict: Dictionary; canMana
     }
   }
 
-  if (!loaded) return null;
-
   return (
-    <section className="content-panel" aria-labelledby="hotwords-title" data-testid="hotwords-panel">
+    <section
+      className="content-panel"
+      aria-labelledby="hotwords-title"
+      data-testid="hotwords-panel"
+      data-workspace-id={workspaceId}
+    >
       <h2 id="hotwords-title" className="section-title">{dict.hotwords.title}</h2>
       <p className="page-description">{dict.hotwords.hint}</p>
       <form className="mt-3 flex flex-col gap-2" onSubmit={save}>

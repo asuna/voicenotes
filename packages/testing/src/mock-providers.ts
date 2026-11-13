@@ -76,6 +76,7 @@ const MICROSOFT_TRANSCRIPTION_OK = {
  *   /slow/      delays everything 6s (probe timeout is 5s)
  *   /ratelimited/ 429; /malformed/ non-JSON 200; /wrongshape/ unexpected shape
  *   /messyspeakers/  summary JSON whose speaker guesses are partly unusable
+ *   /echoprompt/     transcription echoes the `prompt` field (workspace hotwords)
  *   /unreachable/  connection reset
  */
 export function startMockProviderServer(): Promise<MockProviderServer> {
@@ -125,6 +126,26 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
       if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
       if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
       if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      // Echoes the prompt (workspace hotwords) back in the transcript, so a
+      // test can prove which workspace's term list reached the provider.
+      if (url.includes('/echoprompt/')) {
+        const chunks: Buffer[] = [];
+        request.on('data', (chunk: Buffer) => chunks.push(chunk));
+        request.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          const match = /name="prompt"\r\n\r\n([\s\S]*?)\r\n--/.exec(raw);
+          const prompt = match ? match[1]!.trim() : '';
+          respond(200, {
+            ...TRANSCRIPTION_OK,
+            text: `${TRANSCRIPTION_OK.text} Prompt: ${prompt}`,
+            segments: [
+              ...TRANSCRIPTION_OK.segments,
+              { id: 2, start: 4.5, end: 6, text: ` Prompt: ${prompt}`, speaker: 'spk_1' },
+            ],
+          });
+        });
+        return;
+      }
       return respondLater(200, TRANSCRIPTION_OK);
     }
 

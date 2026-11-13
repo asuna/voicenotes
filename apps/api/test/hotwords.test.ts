@@ -94,6 +94,39 @@ describe('workspace hotwords (transcription biasing)', () => {
     expect((await errorOf(oversized)).code).toBe('validation_error');
   });
 
+  it('biases transcription with the session workspace list only', async () => {
+    const owner = await makeUser('hotword-scope@example.com', 'Scope');
+    // Instance provider config is a system-admin action.
+    const admin = await adminClient();
+    const save = await admin.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/echoprompt/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(save.status).toBe(200);
+
+    await owner.client.put('/api/workspace/hotwords', { hotwords: 'PersonalTerm' });
+    const teamCreated = await owner.client.post('/api/workspaces', { name: 'Scope Team' });
+    const teamId = ((await teamCreated.json()) as { id: string }).id;
+    const teamHeaders = { 'x-workspace-id': teamId };
+    await owner.client.put('/api/workspace/hotwords', { hotwords: 'TeamTerm' }, teamHeaders);
+
+    const personalText = await transcribeWith(
+      owner.client,
+      'personal-recording.wav',
+      {},
+    );
+    const teamText = await transcribeWith(owner.client, 'team-recording.wav', teamHeaders);
+
+    expect(personalText).toContain('Prompt: PersonalTerm');
+    expect(personalText).not.toContain('TeamTerm');
+    expect(teamText).toContain('Prompt: TeamTerm');
+    expect(teamText).not.toContain('PersonalTerm');
+  });
+
   it('is readable by members but writable only by admins/owners', async () => {
     const owner = await makeUser('hot-team-owner@example.com', 'Team Owner');
     const member = await makeUser('hot-team-member@example.com', 'Team Member');
@@ -127,3 +160,55 @@ describe('workspace hotwords (transcription biasing)', () => {
     expect((await errorOf(forbidden)).code).toBe('forbidden');
   });
 });
+
+/** Uploads a 1s silent WAV through the API and returns the finished transcript text. */
+async function transcribeWith(
+  client: ReturnType<ApiHarness['newClient']>,
+  filename: string,
+  headers: Record<string, string>,
+): Promise<string> {
+  const { execFile } = await import('node:child_process');
+  const { mkdtemp, readFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { promisify } = await import('node:util');
+  const dir = await mkdtemp(join(tmpdir(), 'vn-hotword-'));
+  const path = join(dir, 'fixture.wav');
+  await promisify(execFile)(
+    'ffmpeg',
+    ['-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:a', 'pcm_s16le', path],
+    { timeout: 60_000 },
+  );
+  const buffer = await readFile(path);
+  await rm(dir, { recursive: true, force: true });
+
+  const created = await client.post(
+    '/api/uploads/sessions',
+    { filename, sizeBytes: buffer.length, options: {} },
+    headers,
+  );
+  const { id } = (await created.json()) as { id: string };
+  await fetch(`${harness.baseUrl}/api/uploads/sessions/${id}/parts?offset=0`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/octet-stream',
+      cookie: `vn_session=${client.getCookie('vn_session')}; vn_csrf=${client.getCookie('vn_csrf')}`,
+      'x-csrf-token': client.getCookie('vn_csrf')!,
+      ...headers,
+    },
+    body: new Uint8Array(buffer),
+  });
+  const completed = await client.post(`/api/uploads/sessions/${id}/complete`, {}, headers);
+  const { voiceSessionId } = (await completed.json()) as { voiceSessionId: string };
+
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const response = await client.get(`/api/sessions/${voiceSessionId}`, headers);
+    const body = (await response.json()) as {
+      transcript: { segments: Array<{ text: string }> } | null;
+    };
+    if (body.transcript) return body.transcript.segments.map((segment) => segment.text).join('\n');
+    if (Date.now() > deadline) throw new Error('transcription stalled');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
