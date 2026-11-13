@@ -272,7 +272,14 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .recorder-card { border-top: 3px solid var(--danger); }
 .recorder-form > p { margin: 0.5rem 0 1rem; }
 .recorder-unsupported { border-radius: 7px; padding: 0.6rem 0.8rem; background: var(--warning-muted); color: var(--warning); }
-.recorder-language-field { max-width: 280px; }
+/* Transcription and note language are separate choices on every entry point
+   (upload card, recorder card). Narrow columns stack them; the upload card has
+   room for a row. */
+.language-options { display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 1fr); margin-top: 0.9rem; }
+.language-options .field { margin: 0; min-width: 0; }
+.language-options select { width: 100%; }
+.language-options-inline { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.5rem 0.9rem; margin-top: 0.6rem; }
+.upload-options > .language-options { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin-top: 0; }
 .recorder-live { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.1rem; margin-block: 0.9rem; padding: 0.85rem 1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
 .recorder-timer { display: inline-flex; align-items: center; gap: 0.55rem; font-variant-numeric: tabular-nums; font-size: 1.05rem; font-weight: 600; }
 .recorder-dot { width: 10px; height: 10px; border-radius: 999px; background: var(--danger); animation: recorder-pulse 1.6s ease-in-out infinite; }

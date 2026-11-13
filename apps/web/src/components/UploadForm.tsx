@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { apiFetch, readWorkspaceCookie } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
+import { LanguageOptions } from '@/components/LanguageOptions';
 
 const ACCEPT = '.mp3,.m4a,.wav,.ogg,.flac,.mp4,.mov,.webm';
 const ACTIVE_SESSION_KEY = 'vn_active_upload';
@@ -403,6 +404,13 @@ export function UploadForm({
           </p>
         ) : null}
 
+        <LanguageOptions
+          dict={dict}
+          idPrefix="upload-card"
+          layout="inline"
+          disabled={!configured || busy}
+        />
+
         <div className="upload-actions">
           {progress === null ? (
             <button
@@ -522,14 +530,7 @@ export function UploadForm({
           disabled={!configured || busy}
         >
           <legend>{dict.home.optionsTitle}</legend>
-          <div className="field">
-            <label htmlFor="transcriptLanguage">{dict.home.transcriptLanguage}</label>
-            <select id="transcriptLanguage" name="transcriptLanguage" defaultValue="auto">
-              <option value="auto">{dict.home.languageAuto}</option>
-              <option value="zh">中文</option>
-              <option value="en">English</option>
-            </select>
-          </div>
+          <LanguageOptions dict={dict} idPrefix="upload" disabled={!configured || busy} />
           <div className="field">
             <label htmlFor="speakerMode">{dict.home.speakerMode}</label>
             <select id="speakerMode" name="speakerMode" defaultValue="auto">
@@ -551,14 +552,6 @@ export function UploadForm({
             <p className="field-hint" id="expected-speakers-hint">
               {dict.home.expectedSpeakersHint}
             </p>
-          </div>
-          <div className="field">
-            <label htmlFor="noteLanguage">{dict.home.noteLanguage}</label>
-            <select id="noteLanguage" name="noteLanguage" defaultValue="">
-              <option value="">{dict.home.noteLanguageNone}</option>
-              <option value="zh">中文</option>
-              <option value="en">English</option>
-            </select>
           </div>
           <div className="field checkbox-field">
             <input id="autoNote" name="autoNote" type="checkbox" defaultChecked />

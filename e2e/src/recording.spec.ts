@@ -124,6 +124,10 @@ test.describe('recorder card (录音)', () => {
     await page.reload();
     await expect(page.getByRole('heading', { name: /^浏览器录音$|Browser recording/ })).toBeVisible();
     await page.getByTestId('home-recorder-toggle').click();
+    // Transcription and note language are set separately; the note follows the
+    // transcript unless a language is picked.
+    await expect(page.locator('#recorder-noteLanguage')).toHaveValue('');
+    await page.locator('#recorder-noteLanguage').selectOption('en');
     await page.getByRole('button', { name: /录麦克风|Record microphone/ }).click();
 
     // Recording state appears with a running timer.
@@ -142,6 +146,14 @@ test.describe('recorder card (录音)', () => {
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/语音录音|Voice recording/);
     await expect(page.getByTestId('session-status')).toHaveText(/已完成|Completed/, { timeout: 30_000 });
+
+    // The chosen note language reached the session, apart from the transcript one.
+    const sessionId = new URL(page.url()).pathname.split('/').pop()!;
+    const detail = (await (await page.request.get(`/api/sessions/${sessionId}`)).json()) as {
+      session: { noteLanguage: string | null; transcriptLanguage: string };
+    };
+    expect(detail.session.noteLanguage).toBe('en');
+    expect(detail.session.transcriptLanguage).toBe('auto');
   });
 
   test('records system audio via the loopback path and completes into a voice session', async ({
@@ -204,6 +216,10 @@ test.describe('recorder card (录音)', () => {
     });
     await page.goto('/home');
     await page.getByTestId('home-recorder-toggle').click();
+    // Transcription and note language are set separately; the note follows the
+    // transcript unless a language is picked.
+    await expect(page.locator('#recorder-noteLanguage')).toHaveValue('');
+    await page.locator('#recorder-noteLanguage').selectOption('en');
     await page.getByRole('button', { name: /录麦克风|Record microphone/ }).click();
     await expect(page.getByText(/麦克风权限被拒绝|Microphone access was denied/)).toBeVisible();
     // System recording is unaffected by the mic denial.

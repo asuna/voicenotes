@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/Icon';
+import { LanguageOptions } from '@/components/LanguageOptions';
 import {
   CaptureError,
   isLoopbackSupported,
@@ -82,6 +83,7 @@ export function Recorder({
   const stoppingRef = useRef(false);
   const lastPushRef = useRef<Promise<void>>(Promise.resolve());
   const languageRef = useRef<HTMLSelectElement>(null);
+  const noteLanguageRef = useRef<HTMLSelectElement>(null);
 
   // Feature detection only on the client to avoid a hydration mismatch.
   useEffect(() => {
@@ -212,10 +214,13 @@ export function Recorder({
           capture.extension,
         ),
         {
+          // Transcription and note language are chosen separately: the note
+          // language may differ from the spoken language, and an empty value
+          // means "follow the transcript".
           transcriptLanguage: languageRef.current?.value ?? 'auto',
           speakerMode: 'auto',
           expectedSpeakers: null,
-          noteLanguage: null,
+          noteLanguage: noteLanguageRef.current?.value || null,
           autoNote: true,
         },
       );
@@ -332,19 +337,13 @@ export function Recorder({
         <p className="field-hint recorder-unsupported" role="note">{dict.home.recorderUnsupported}</p>
       )}
 
-      <div className="field recorder-language-field">
-        <label htmlFor="recorder-transcriptLanguage">{dict.home.transcriptLanguage}</label>
-        <select
-          id="recorder-transcriptLanguage"
-          ref={languageRef}
-          defaultValue="auto"
-          disabled={!configured || active}
-        >
-          <option value="auto">{dict.home.languageAuto}</option>
-          <option value="zh">中文</option>
-          <option value="en">English</option>
-        </select>
-      </div>
+      <LanguageOptions
+        dict={dict}
+        idPrefix="recorder"
+        disabled={!configured || active}
+        transcriptRef={languageRef}
+        noteRef={noteLanguageRef}
+      />
       <p className="field-hint">{dict.home.recorderAutoOptions}</p>
 
       {phase === 'recording' || phase === 'paused' || phase === 'finishing' ? (

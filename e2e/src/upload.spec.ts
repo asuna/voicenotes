@@ -79,6 +79,11 @@ test.describe('upload and first recording', () => {
     await page.goto('/home');
     await expect(page.getByText(/将使用|Will use/)).toContainText(/openai/);
 
+    // Transcription and note language are separate choices on the upload card.
+    await expect(page.locator('#upload-card-transcriptLanguage')).toHaveValue('auto');
+    await expect(page.locator('#upload-card-noteLanguage')).toHaveValue('');
+    await page.locator('#upload-card-noteLanguage').selectOption('en');
+
     const wavPath = join(import.meta.dirname, '../fixtures/meeting-recording.wav');
     await page.getByLabel(/选择文件|Choose file/).setInputFiles(wavPath);
     await expect(page.getByTestId('file-meta')).toContainText('meeting-recording.wav');
@@ -100,6 +105,14 @@ test.describe('upload and first recording', () => {
     await expect(page.getByTestId('session-status')).toHaveText(/已完成|Completed/);
     // The summary call also renamed the session after its suggested title.
     await expect(page.getByTestId('session-title')).toHaveText('Meeting Notes');
+
+    // The chosen note language was stored separately from the transcript one.
+    const sessionId = new URL(sessionUrl).pathname.split('/').pop()!;
+    const stored = (await (await page.request.get(`/api/sessions/${sessionId}`)).json()) as {
+      session: { noteLanguage: string | null; transcriptLanguage: string };
+    };
+    expect(stored.session.noteLanguage).toBe('en');
+    expect(stored.session.transcriptLanguage).toBe('auto');
 
     // Mind map tab: the mock summary ships an outline; the tree renders.
     await page.getByRole('tab', { name: /思维导图|Mind Map/ }).click();
