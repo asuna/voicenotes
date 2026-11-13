@@ -160,6 +160,7 @@ interface Dict {
   sessions: {
     title: string;
     empty: string;
+    selectHint: string;
     searchPlaceholder: string;
     upload: string;
     record: string;
@@ -639,6 +640,7 @@ const zh: Dict = {
   sessions: {
     title: '语音会话',
     empty: '还没有语音会话。',
+    selectHint: '从左侧选择一个语音会话。',
     searchPlaceholder: '搜索标题、转录或摘要',
     upload: '上传',
     record: '录音',
@@ -1134,6 +1136,7 @@ const en: Dict = {
   sessions: {
     title: 'Voice Sessions',
     empty: 'No voice sessions yet.',
+    selectHint: 'Select a voice session from the list.',
     searchPlaceholder: 'Search title, transcript, or note',
     upload: 'Upload',
     record: 'Record',

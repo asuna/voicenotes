@@ -137,8 +137,13 @@ test.describe('upload and first recording', () => {
 
     // Time chips: fixture labels that appear in the transcript carry a real
     // timestamp; clicking one jumps to the transcript tab and seeks there.
-    await expect(page.getByTestId('mindmap-node-time')).toHaveCount(1);
-    const timeChip = page.getByTestId('mindmap-node-time').filter({ hasText: '0:02' });
+    // Every non-root node is anchored now (exact/fuzzy/inherit); the fixture
+    // outline has one root + four linked descendants.
+    await expect(page.getByTestId('mindmap-node-time')).toHaveCount(4);
+    const timeChip = page
+      .locator('g[data-testid="mindmap-node"]')
+      .filter({ hasText: /begin the review/i })
+      .getByTestId('mindmap-node-time');
     await expect(timeChip).toBeVisible();
     await timeChip.click();
     await expect(page).toHaveURL(/tab=transcript/);

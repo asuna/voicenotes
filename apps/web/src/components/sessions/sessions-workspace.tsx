@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary, getLocale, getThemePreference } from '@/lib/prefs';
 import { SessionsMasterPane } from '@/components/sessions/master-pane';
+import { SessionsSidebarNav } from '@/components/sessions/sidebar-nav';
 import {
   SessionReadingPane,
   ReadingPaneEmpty,
@@ -46,6 +47,16 @@ export async function SessionsWorkspace({
   requireExist?: boolean;
 }) {
   const dict = await getDictionary();
+
+  // The merged sessions sidebar carries its own nav chrome (workspace
+  // switcher, links, user menu), so it needs the shell payload here.
+  const meResponse = await apiFetch('/api/auth/me');
+  if (!meResponse?.ok) notFound();
+  const shell = (await meResponse.json()) as {
+    user: { displayName: string; email: string; isSystemAdmin: boolean };
+    workspace: { id: string };
+    workspaces: Array<{ id: string; name: string; kind: 'personal' | 'team'; role: string; memberCount: number }>;
+  };
   const locale = await getLocale();
   const activeTab: ReadingTab = TAB_KEYS.includes(tab as ReadingTab) ? (tab as ReadingTab) : 'transcript';
 
@@ -114,10 +125,22 @@ export async function SessionsWorkspace({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+    <div className="flex-1 min-h-0 flex flex-col md:flex-row">
       {/* Narrow viewports show the panes exclusively: list without a
-          selection, full-screen reading pane with one selected. */}
+          selection, full-screen reading pane with one selected. At md+ the
+          nav chrome and the session list share ONE merged sidebar column so
+          the workspace never shows two side-by-side sidebars. */}
       {!detail ? <h1 className="sr-only">{dict.sessions.title}</h1> : null}
+      <div
+        className="max-md:contents md:flex md:h-auto md:w-[320px] md:flex-none md:flex-col md:border-r md:border-border md:bg-surface"
+        data-testid="sessions-sidebar"
+      >
+        <SessionsSidebarNav
+          dict={dict}
+          user={shell.user}
+          workspaces={shell.workspaces}
+          activeWorkspaceId={shell.workspace.id}
+        />
       <SessionsMasterPane
         hideOnMobile={!!detail}
         dict={dict}
@@ -128,6 +151,7 @@ export async function SessionsWorkspace({
         query={q}
         monthDurationLabel={formatHours(monthDurationMs, dict.home.kpiHours)}
       />
+      </div>
       {detail ? (
         <SessionReadingPane
           dict={dict}

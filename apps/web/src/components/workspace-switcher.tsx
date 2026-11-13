@@ -28,6 +28,7 @@ export function WorkspaceSwitcher({
   activeWorkspace,
   collapsed,
   onWorkspaceChanged,
+  testId,
 }: {
   dict: Dictionary;
   workspaces: WorkspaceOption[];
@@ -35,6 +36,8 @@ export function WorkspaceSwitcher({
   collapsed: boolean;
   /** Called after the active workspace changed — used by the mobile drawer to close itself. */
   onWorkspaceChanged?: () => void;
+  /** Override for the button's data-testid (dedupes when two switchers exist). */
+  testId?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -238,7 +241,7 @@ export function WorkspaceSwitcher({
           collapsed ? 'justify-center px-0' : 'w-full',
         )}
         title={activeWorkspace.name}
-        data-testid="workspace-switcher-button"
+        data-testid={testId ?? 'workspace-switcher-button'}
       >
         <span
           aria-hidden="true"

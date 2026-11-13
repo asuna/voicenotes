@@ -154,7 +154,7 @@ export function SessionReadingPane({
   }));
 
   return (
-    <section className="flex-1 min-h-0 min-w-0 w-full lg:h-full flex flex-col" data-testid="session-reading">
+    <section className="flex-1 min-h-0 min-w-0 w-full md:h-full flex flex-col" data-testid="session-reading">
       <AutoRefresh status={detail.session.status} />
       {detail.staleNote ? (
         <div className="error-banner" role="status" data-testid="stale-note" style={{ margin: '0.75rem 1.5rem 0' }}>
@@ -389,11 +389,11 @@ export function SessionReadingPane({
 /** Empty state when no session is selected. */
 export function ReadingPaneEmpty({ dict }: { dict: Dictionary }) {
   return (
-    <section className="flex-1 min-w-0 w-full max-lg:hidden lg:h-full flex flex-col items-center justify-center" data-testid="session-reading-empty">
+    <section className="flex-1 min-w-0 w-full max-md:hidden md:h-full flex flex-col items-center justify-center" data-testid="session-reading-empty">
       <span aria-hidden="true" className="mb-3 text-fg-muted">
         <Icon name="recording" size={40} />
       </span>
-      <p className="text-sm text-fg-muted m-0">{dict.sessions.empty}</p>
+      <p className="text-sm text-fg-muted m-0">{dict.sessions.selectHint}</p>
     </section>
   );
 }

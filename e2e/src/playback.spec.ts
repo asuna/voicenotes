@@ -192,7 +192,10 @@ test.describe('playback and transcript sync', () => {
     const dockedClock = page.getByTestId('player-clock');
     await expect(dockedClock).not.toContainText(/^0:00 /);
     // Mind-map time chips still seek from this tab (fixture segment at 0:02).
-    const timeChip = page.getByTestId('mindmap-node-time').filter({ hasText: '0:02' });
+    const timeChip = page
+      .locator('g[data-testid="mindmap-node"]')
+      .filter({ hasText: /begin the review/i })
+      .getByTestId('mindmap-node-time');
     await expect(timeChip).toBeVisible();
     await timeChip.click();
     await page.getByRole('button', { name: '暂停', exact: true }).click();

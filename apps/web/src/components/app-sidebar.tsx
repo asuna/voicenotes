@@ -92,7 +92,12 @@ export function AppSidebar({
         />
       ) : null}
       <aside
-        className={`ds-sb flex flex-col overflow-hidden border-border bg-surface px-3 py-3 md:static md:z-auto md:h-dvh md:w-[var(--sb-w)] md:translate-x-0 md:visible md:border-r md:px-2.5 ${
+        className={`ds-sb flex flex-col overflow-hidden border-border bg-surface px-3 py-3 md:static md:z-auto md:h-dvh md:w-[var(--sb-w)] md:translate-x-0 md:visible md:px-2.5 ${
+          // On the sessions workspace the page renders its own merged sidebar
+          // (nav + session list in one column); the standalone rail stays
+          // drawer-only there so the page never shows two sidebars.
+          pathname.startsWith('/sessions') ? 'md:hidden' : 'md:border-r'
+        } ${
           mobileOpen
             ? 'max-md:translate-x-0 max-md:visible max-md:shadow-2xl'
             : 'max-md:invisible max-md:-translate-x-full'
@@ -126,6 +131,7 @@ export function AppSidebar({
             }
             collapsed={railCollapsed}
             onWorkspaceChanged={() => setMobileOpen(false)}
+            testId={pathname.startsWith('/sessions') ? 'workspace-switcher-button-drawer' : undefined}
           />
         </div>
 
