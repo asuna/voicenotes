@@ -372,6 +372,28 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .export-timestamp-option { display: flex; align-items: center; gap: 0.6rem; font-size: 0.83rem; }
 .transcript-provider { margin-top: 0; font-size: 0.73rem; }
 .player { min-width: 0; }
+/* Persistent player: the full panel owns the remaining height on the
+   transcript tab; dock mode is a slim sticky bar on every other tab. */
+.player-full {
+  display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  padding: 1.25rem; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--panel-radius);
+}
+/* Flex sizing only where the reading pane has a fixed height (≥lg); below lg
+   the pane grows with content and the list keeps its own max-height clamp. */
+@media (min-width: 1024px) {
+  .player-full { flex: 1 1 0; }
+  .player-full .transcript-list { flex: 1 1 0; min-height: 0; max-height: none; }
+}
+.player-dock {
+  position: sticky; bottom: 0; z-index: 20; flex: none;
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.5rem 1rem; border-top: 1px solid var(--border); background: var(--surface);
+}
+.player-dock .player-controls { flex: 1; flex-wrap: nowrap; padding: 0; margin: 0; border: 0; }
+.player-dock .player-clock { white-space: nowrap; }
+.dock-progress { flex: 1 1 10rem; height: 4px; border-radius: 999px; background: var(--surface-muted); overflow: hidden; }
+.dock-progress > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s linear; }
 .waveform { display: flex; align-items: center; gap: 3px; height: 64px; padding: 0.75rem; margin-block: 1.1rem 0.75rem; border-radius: 9px; background: var(--bg); }
 .waveform span { flex: 1; min-width: 0; border-radius: 2px; }
 .player-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); }

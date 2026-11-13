@@ -1,27 +1,30 @@
 /**
- * One-shot seek requests between mind-map nodes and the recording player.
- * The player lives in the transcript tab while the mind map lives in its own
- * tab; a jump switches tabs (RSC navigation remounts the player), so the
- * request is stored module-side and consumed once on player mount.
+ * Seek requests between mind-map nodes and the recording player.
+ *
+ * The player is persistent (it keeps playing across session-detail tabs, only
+ * switching between its full panel and the docked bar), so a jump is a live
+ * pub/sub: the mind map publishes a seek for its session and the mounted
+ * player applies it immediately — playback position changes even while the
+ * user stays on the mind-map tab.
  */
-export interface PendingSeek {
-  ms: number;
-  /** Monotonic token so stale clicks never replay after consumption. */
-  nonce: number;
-}
+type SeekListener = (ms: number) => void;
 
-let pending: (PendingSeek & { sessionId: string }) | null = null;
-let nonce = 0;
+const listeners = new Map<string, Set<SeekListener>>();
 
 export function requestSeek(sessionId: string, ms: number): void {
-  nonce += 1;
-  pending = { sessionId, ms, nonce };
+  for (const listener of listeners.get(sessionId) ?? []) listener(ms);
 }
 
-/** Returns and clears the pending seek when it targets this session. */
-export function consumeSeek(sessionId: string): PendingSeek | null {
-  if (pending === null || pending.sessionId !== sessionId) return null;
-  const seek = { ms: pending.ms, nonce: pending.nonce };
-  pending = null;
-  return seek;
+/** Registers a seek listener; returns an unsubscribe function. */
+export function subscribeSeek(sessionId: string, listener: SeekListener): () => void {
+  let set = listeners.get(sessionId);
+  if (!set) {
+    set = new Set();
+    listeners.set(sessionId, set);
+  }
+  set.add(listener);
+  return () => {
+    set.delete(listener);
+    if (set.size === 0) listeners.delete(sessionId);
+  };
 }

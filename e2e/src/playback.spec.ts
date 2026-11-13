@@ -48,6 +48,18 @@ test.describe('playback and transcript sync', () => {
         credential: 'good-key',
       },
     });
+    // The summary provider powers the note + mind map the later assertions use.
+    await page.request.put('/api/settings/provider-configs', {
+      headers: { 'x-csrf-token': csrf },
+      data: {
+        scope: 'instance',
+        capability: 'summary',
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        baseUrl: `${mockBase}/openai/v1`,
+        credential: 'good-key',
+      },
+    });
 
     // Upload through the UI to reach the detail page.
     await page.goto('/home');
@@ -134,6 +146,27 @@ test.describe('playback and transcript sync', () => {
       const status = detail.stages.find((stage) => stage.stage === 'summary')?.status;
       return status === 'pending' || status === 'running' ? 'active' : 'idle';
     }, { timeout: 30_000 }).toBe('idle');
+
+    // The player is persistent: switching tabs must not reset the playhead.
+    // On other tabs it docks into a slim sticky bar, still fully controllable.
+    await page.getByRole('tab', { name: /思维导图|Mind Map/ }).click();
+    await expect(page.locator('.player-dock')).toBeVisible();
+    const dockedClock = page.getByTestId('player-clock');
+    await expect(dockedClock).not.toContainText(/^0:00 /);
+    // Mind-map time chips still seek from this tab (fixture segment at 0:02).
+    const timeChip = page.getByTestId('mindmap-node-time').filter({ hasText: '0:02' });
+    await expect(timeChip).toBeVisible();
+    await timeChip.click();
+    await page.getByRole('button', { name: '暂停', exact: true }).click();
+    await expect.poll(async () => {
+      const text = await dockedClock.textContent();
+      const [current] = (text ?? '').split('/');
+      const [m, s] = current!.trim().split(':').map(Number);
+      return m! * 60 + s!;
+    }).toBe(2);
+    // Returning to the transcript tab restores the full panel mid-track.
+    await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
+    await expect(page.getByTestId('player-clock')).toContainText(/^0:02 /);
     // A completed session can be retranscribed with new per-session settings.
     // Processing settings live in the 摘要 tab rail.
     await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();

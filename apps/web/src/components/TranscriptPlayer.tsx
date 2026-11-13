@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Dictionary } from '@/lib/i18n';
-import { consumeSeek } from '@/lib/player-seek';
+import { subscribeSeek } from '@/lib/player-seek';
 import { SegmentEditControls } from '@/components/TranscriptEdit';
 import { Icon } from '@/components/Icon';
 
@@ -44,6 +44,7 @@ export function TranscriptPlayer({
   durationMs,
   initialRevision,
   initialSegments,
+  mode,
 }: {
   dict: Dictionary;
   sessionId: string;
@@ -51,6 +52,8 @@ export function TranscriptPlayer({
   durationMs: number;
   initialRevision: number;
   initialSegments: PlayerSegment[];
+  /** 'full' renders the transcript panel; 'dock' renders the persistent mini bar. */
+  mode: 'full' | 'dock';
 }) {
   const router = useRouter();
   // Local revision state so edits re-render without a full reload.
@@ -106,32 +109,34 @@ export function TranscriptPlayer({
     }
   }, []);
 
-  // Mind-map jump: consume a pending seek once on mount, move the playhead to
-  // the nearest segment and start playing. Waiting for loadedmetadata when the
-  // media has not been probed yet — setting currentTime earlier is ignored.
-  useEffect(() => {
-    const seek = consumeSeek(sessionId);
-    if (seek === null) return;
-    const audio = audioRef.current;
-    if (!audio) return;
-    const target =
-      segments.find((segment) => seek.ms >= segment.startMs && seek.ms < segment.endMs) ??
-      [...segments].reverse().find((segment) => segment.startMs <= seek.ms) ??
-      segments[0];
-    if (!target) return;
-    const apply = () => {
-      seekTo(target.startMs, target.id);
-      void audio.play().catch(() => undefined);
-    };
-    if (audio.readyState >= 1) {
-      apply();
-      return;
-    }
-    audio.addEventListener('loadedmetadata', apply, { once: true });
-    return () => audio.removeEventListener('loadedmetadata', apply);
-    // Mount-only: the pending seek is consumed exactly once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Mind-map jumps apply immediately: the player is persistent, so this fires
+  // even while the user is on another tab (docked bar keeps playing). Target:
+  // the containing segment, else the last one starting before the position.
+  const seekToNearest = useCallback(
+    (ms: number) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      const target =
+        segments.find((segment) => ms >= segment.startMs && ms < segment.endMs) ??
+        [...segments].reverse().find((segment) => segment.startMs <= ms) ??
+        segments[0];
+      if (!target) return;
+      const apply = () => {
+        seekTo(target.startMs, target.id);
+        void audio.play().catch(() => undefined);
+      };
+      // Setting currentTime before metadata is loaded is ignored — wait for it.
+      if (audio.readyState >= 1) {
+        apply();
+        return;
+      }
+      audio.addEventListener('loadedmetadata', apply, { once: true });
+    },
+    [segments, seekTo],
+  );
+
+  useEffect(() => subscribeSeek(sessionId, seekToNearest), [sessionId, seekToNearest]);
+
 
   function onTimeUpdate() {
     const audio = audioRef.current;
@@ -165,7 +170,11 @@ export function TranscriptPlayer({
   const progress = durationMs > 0 ? Math.min(100, (currentMs / durationMs) * 100) : 0;
 
   return (
-    <section className="player" aria-label={dict.player.title} data-testid="player">
+    <section
+      className={mode === 'full' ? 'player player-full' : 'player player-dock'}
+      aria-label={dict.player.title}
+      data-testid="player"
+    >
       {/* eslint-disable-next-line jsx-a11y/media-has-caption -- spoken recordings have transcript text alongside */}
       <audio
         ref={audioRef}
@@ -176,6 +185,7 @@ export function TranscriptPlayer({
         onPause={() => setIsPlaying(false)}
         onEnded={() => setIsPlaying(false)}
       />
+      {mode === 'full' ? (
       <div className="waveform" aria-hidden="true">
         {bars.map((height, index) => {
           const barPosition = (index / bars.length) * 100;
@@ -190,6 +200,11 @@ export function TranscriptPlayer({
           );
         })}
       </div>
+      ) : (
+        <div className="dock-progress" aria-hidden="true">
+          <i style={{ width: `${progress}%` }} />
+        </div>
+      )}
       <div className="player-controls">
         <button type="button" className="btn player-toggle" onClick={togglePlay} aria-label={isPlaying ? dict.player.pause : dict.player.play}>
           <Icon name={isPlaying ? 'pause' : 'play'} size={18} />
@@ -207,7 +222,7 @@ export function TranscriptPlayer({
           {SPEEDS[speedIndex]}×
         </button>
       </div>
-      {speakerOptions.length > 0 ? (
+      {mode === 'full' && speakerOptions.length > 0 ? (
         <div className="speaker-filter" aria-label={dict.player.filterSpeakers} data-testid="speaker-filter">
           <span className="speaker-filter-label">{dict.player.filterSpeakers}</span>
           <div className="speaker-filter-options">
@@ -248,6 +263,7 @@ export function TranscriptPlayer({
           ) : null}
         </div>
       ) : null}
+      {mode === 'full' ? (
       <ol className="transcript-list transcript-sync" ref={listRef} tabIndex={0} data-testid="transcript">
         {visibleSegments.map(({ segment, index }) => {
           const isActive = segment.id === activeId;
@@ -292,6 +308,7 @@ export function TranscriptPlayer({
           );
         })}
       </ol>
+      ) : null}
     </section>
   );
 }

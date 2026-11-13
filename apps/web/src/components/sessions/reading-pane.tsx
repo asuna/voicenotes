@@ -177,7 +177,16 @@ export function SessionReadingPane({
 
       <TabLinks tabs={tabs} current={tab} buildHref={buildHref} ariaLabel={dict.sessions.title} />
 
-      <div key={tab} className="flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 ds-page-enter">
+      <div
+        key={tab}
+        className={
+          tab === 'transcript' && detail.transcript
+            ? // The persistent player below owns the vertical space on this tab:
+              // metadata card on top, scrolling transcript list below it.
+              'flex flex-none flex-col gap-3 px-4 pt-3 sm:px-6 sm:pt-4 ds-page-enter'
+            : 'flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 ds-page-enter'
+        }
+      >
         {tab === 'transcript' ? (
           <div className="ds-card p-5 min-w-0" data-testid="transcript-disclosure">
             {detail.transcript ? (
@@ -191,14 +200,6 @@ export function SessionReadingPane({
                   sessionId={detail.session.id}
                   revision={detail.transcript.revision}
                   segments={detail.transcript.segments}
-                />
-                <TranscriptPlayer
-                  dict={dict}
-                  sessionId={detail.session.id}
-                  mediaFormat={detail.recording.mediaFormat}
-                  durationMs={detail.recording.durationMs}
-                  initialRevision={detail.transcript.revision}
-                  initialSegments={detail.transcript.segments}
                 />
               </>
             ) : (
@@ -367,6 +368,20 @@ export function SessionReadingPane({
 
         {tab === 'share' ? <TranscriptSharePanel sessionId={detail.session.id} labels={dict.share} /> : null}
       </div>
+      {/* Persistent player: mounted once per session, survives tab switches so
+          playback continues. Full panel on the transcript tab; a docked mini
+          bar on every other tab (still seekable via mind-map time chips). */}
+      {detail.transcript ? (
+        <TranscriptPlayer
+          dict={dict}
+          sessionId={detail.session.id}
+          mediaFormat={detail.recording.mediaFormat}
+          durationMs={detail.recording.durationMs}
+          initialRevision={detail.transcript.revision}
+          initialSegments={detail.transcript.segments}
+          mode={tab === 'transcript' ? 'full' : 'dock'}
+        />
+      ) : null}
     </section>
   );
 }
