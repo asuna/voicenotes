@@ -155,4 +155,74 @@ describe('authenticated media with Range support (full-app seam)', () => {
     expect(body.error.code).toBe('recording_missing');
     expect(body.error.message).toMatch(/media:repair/);
   });
+
+  it('serves a team-workspace recording for header-less browser requests', async () => {
+    const client = await authedWithSession();
+
+    // Personal workspace is the default; create a team workspace and switch.
+    const created = await client.post('/api/workspaces', { name: 'Media Team' });
+    expect(created.status).toBe(201);
+    const teamId = ((await created.json()) as { id: string }).id;
+    const teamHeaders = { 'x-workspace-id': teamId };
+
+    // Upload inside the team workspace (client fetches do send the header).
+    const { execFile } = await import('node:child_process');
+    const { mkdtemp, readFile, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const dir = await mkdtemp(join(tmpdir(), 'vn-media-team-'));
+    const path = join(dir, 'team.wav');
+    await new Promise<void>((resolve, reject) =>
+      execFile('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:a', 'pcm_s16le', path], (error) =>
+        error ? reject(error) : resolve(),
+      ),
+    );
+    const buffer = await readFile(path);
+    await rm(dir, { recursive: true, force: true });
+
+    const uploadSession = await client.post(
+      '/api/uploads/sessions',
+      { filename: 'team.wav', sizeBytes: buffer.length },
+      teamHeaders,
+    );
+    expect(uploadSession.status).toBe(201);
+    const { id } = (await uploadSession.json()) as { id: string };
+    const part = await fetch(`${harness.baseUrl}/api/uploads/sessions/${id}/parts?offset=0`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/octet-stream',
+        cookie: `vn_session=${client.getCookie('vn_session')}; vn_csrf=${client.getCookie('vn_csrf')}`,
+        'x-csrf-token': client.getCookie('vn_csrf')!,
+        'x-workspace-id': teamId,
+      },
+      body: new Uint8Array(buffer),
+    });
+    expect(part.status).toBe(200);
+    const complete = await client.post(`/api/uploads/sessions/${id}/complete`, {}, teamHeaders);
+    expect(complete.status).toBe(201);
+    const voiceSessionId = ((await complete.json()) as { voiceSessionId: string }).voiceSessionId;
+
+    // <audio> and native downloads carry cookies only: the workspace cookie is
+    // what keeps them in the team workspace. Without that fallback this 404s.
+    const cookieOnly = await fetch(`${harness.baseUrl}/api/sessions/${voiceSessionId}/recording`, {
+      headers: {
+        cookie: `vn_session=${client.getCookie('vn_session')}; vn_ws=${teamId}`,
+      },
+    });
+    expect(cookieOnly.status).toBe(200);
+
+    // An explicit empty header opts out of the cookie: the default (personal)
+    // workspace wins, so the team recording stays hidden.
+    const optOut = await client.get(`/api/sessions/${voiceSessionId}/recording`, {
+      'x-workspace-id': '',
+    });
+    expect(optOut.status).toBe(404);
+
+    // A foreign workspace header still wins and must stay denied.
+    const foreign = await client.post('/api/workspaces', { name: 'Other Team' });
+    const foreignId = ((await foreign.json()) as { id: string }).id;
+    const denied = await client.get(`/api/sessions/${voiceSessionId}/recording`, {
+      'x-workspace-id': foreignId,
+    });
+    expect(denied.status).toBe(404);
+  });
 });

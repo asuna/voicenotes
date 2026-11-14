@@ -249,8 +249,10 @@ test('terms and hotwords stay per workspace across switches', async ({ page }) =
     await login(page, 'owner@example.com', 'correct-horse-battery');
   }
 
-  const workspaceId = async (): Promise<string> =>
-    page.evaluate(
+  // The active workspace: the browser cookie while a team is selected, the
+  // personal workspace (reported by /api/auth/me) before any switch.
+  const workspaceId = async (): Promise<string> => {
+    const cookie = await page.evaluate(
       () =>
         decodeURIComponent(
           document.cookie
@@ -259,6 +261,12 @@ test('terms and hotwords stay per workspace across switches', async ({ page }) =
             ?.split('=')[1] ?? '',
         ),
     );
+    if (cookie) return cookie;
+    const me = (await (await page.request.get('/api/auth/me')).json()) as {
+      workspace: { id: string };
+    };
+    return me.workspace.id;
+  };
   const hotwordsFor = async (id: string): Promise<string> => {
     const response = await page.request.get('/api/workspace/hotwords', {
       headers: { 'x-workspace-id': id },

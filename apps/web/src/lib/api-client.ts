@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 
+/** Mirrors WORKSPACE_COOKIE in @voicenotes/domain. */
 export const WORKSPACE_COOKIE = 'vn_ws';
 
 /** Active-workspace selector shared with the SSR fetch layer (see api-server). */

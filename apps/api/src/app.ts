@@ -7,6 +7,7 @@ import {
   ErrorCode,
   CSRF_COOKIE,
   SESSION_COOKIE,
+  WORKSPACE_COOKIE,
   csrfTokensMatch,
   isAppError,
   newCsrfToken,
@@ -99,12 +100,21 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (!identity) {
       throw new AppError(ErrorCode.Unauthorized, 'Sign in required.');
     }
-    const requestedWorkspaceId = request.headers['x-workspace-id'];
-    const workspace = await getUserWorkspaceContext(
-      db,
-      identity.user.id,
-      typeof requestedWorkspaceId === 'string' ? requestedWorkspaceId : undefined,
-    );
+    // The header is authoritative (client fetches set it). Media streams and
+    // native form downloads cannot send headers, so the workspace cookie is the
+    // fallback — without it those requests silently fell back to the Personal
+    // Workspace and every team-workspace recording answered 404.
+    // An explicit header wins; an empty one opts out of the cookie (callers that
+    // mean "my default workspace" rather than "whatever the browser last used").
+    const rawHeaderWorkspaceId = request.headers['x-workspace-id'];
+    const headerWorkspaceId = Array.isArray(rawHeaderWorkspaceId)
+      ? rawHeaderWorkspaceId[0]
+      : rawHeaderWorkspaceId;
+    const requestedWorkspaceId =
+      headerWorkspaceId === undefined
+        ? (request.cookies[WORKSPACE_COOKIE] ?? undefined)
+        : headerWorkspaceId || undefined;
+    const workspace = await getUserWorkspaceContext(db, identity.user.id, requestedWorkspaceId);
     if (!workspace) {
       throw new AppError(
         ErrorCode.Forbidden,

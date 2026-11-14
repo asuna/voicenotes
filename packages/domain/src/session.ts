@@ -6,6 +6,12 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
  */
 export const SESSION_COOKIE = 'vn_session';
 export const CSRF_COOKIE = 'vn_csrf';
+/**
+ * The browser records the active workspace here so requests that cannot carry
+ * the `x-workspace-id` header — <audio> streams, native form downloads — still
+ * resolve to the workspace the user is looking at.
+ */
+export const WORKSPACE_COOKIE = 'vn_ws';
 
 export const SESSION_IDLE_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days of inactivity
 export const SESSION_ABSOLUTE_TTL_MS = 180 * 24 * 60 * 60 * 1000; // hard ceiling
