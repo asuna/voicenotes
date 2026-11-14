@@ -24,11 +24,13 @@ const STORAGE_KEY = 'vn-sidebar-collapsed';
  */
 export function AppSidebar({
   dict,
+  locale,
   user,
   workspaces,
   activeWorkspaceId,
 }: {
   dict: Dictionary;
+  locale: 'zh' | 'en';
   user: { displayName: string; email: string; isSystemAdmin: boolean };
   workspaces: WorkspaceOption[];
   activeWorkspaceId: string;
@@ -180,7 +182,7 @@ export function AppSidebar({
             <UserMenu dict={dict} user={user} collapsed={railCollapsed} />
           </div>
           <div className={`flex items-center ${collapsed ? 'md:flex-col md:items-center md:gap-1' : 'justify-between'}`}>
-            <ReleaseInfo dict={dict} collapsed={collapsed} />
+            <ReleaseInfo dict={dict} locale={locale} collapsed={collapsed} />
             <button
               type="button"
               className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon ds-desktop-only"

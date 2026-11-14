@@ -41,6 +41,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="flex flex-col md:flex-row h-dvh overflow-hidden">
         <AppSidebar
           dict={dict}
+          locale={locale}
           user={{
             displayName: session.user.displayName,
             email: session.user.email,

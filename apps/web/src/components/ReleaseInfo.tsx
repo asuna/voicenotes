@@ -2,7 +2,7 @@
 
 import { Fragment, type ReactNode } from 'react';
 import { BUILD_VERSION } from '@/build-version.generated';
-import { PRODUCT_VERSION, RELEASE_ENTRIES } from '@/release.generated';
+import { PRODUCT_VERSION, RELEASE_ENTRIES, type ReleaseChange } from '@/release.generated';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { Dictionary } from '@/lib/i18n';
 
@@ -11,7 +11,15 @@ import type { Dictionary } from '@/lib/i18n';
  * the changelog generated from CHANGELOG.md (each entry carries the commit that
  * released it, plus the running build's hash for bug reports).
  */
-export function ReleaseInfo({ dict, collapsed = false }: { dict: Dictionary; collapsed?: boolean }) {
+export function ReleaseInfo({
+  dict,
+  locale,
+  collapsed = false,
+}: {
+  dict: Dictionary;
+  locale: 'zh' | 'en';
+  collapsed?: boolean;
+}) {
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -36,35 +44,52 @@ export function ReleaseInfo({ dict, collapsed = false }: { dict: Dictionary; col
           {RELEASE_ENTRIES.length === 0 ? (
             <p className="text-xs text-fg-muted m-0">{dict.shell.noChanges}</p>
           ) : (
-            RELEASE_ENTRIES.map((entry) => (
-              <section key={entry.version} className="ds-release-entry" data-testid="release-entry">
-                <h3 className="ds-release-version">
-                  <span>v{entry.version}</span>
-                  {entry.commit ? (
-                    <>
-                      <time className="ds-release-date" dateTime={entry.commit.date}>
-                        {entry.commit.date}
-                      </time>
-                      <code className="ds-release-commit" title={entry.commit.hash} data-testid="release-commit">
-                        {entry.commit.hash}
-                      </code>
-                    </>
-                  ) : null}
-                </h3>
-                <ul className="ds-release-changes">
-                  {entry.changes.map((change, index) => (
-                    <li key={`${entry.version}-${index}`}>
-                      <InlineCode text={change.text} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))
+            RELEASE_ENTRIES.map((entry) => {
+              const changes = localizedChanges(entry.changes, locale);
+              if (changes.length === 0) return null;
+              return (
+                <section key={entry.version} className="ds-release-entry" data-testid="release-entry">
+                  <h3 className="ds-release-version">
+                    <span>v{entry.version}</span>
+                    {entry.commit ? (
+                      <>
+                        <time className="ds-release-date" dateTime={entry.commit.date}>
+                          {entry.commit.date}
+                        </time>
+                        <code className="ds-release-commit" title={entry.commit.hash} data-testid="release-commit">
+                          {entry.commit.hash}
+                        </code>
+                      </>
+                    ) : null}
+                  </h3>
+                  <ul className="ds-release-changes">
+                    {changes.map((change, index) => (
+                      <li key={`${entry.version}-${index}`}>
+                        <InlineCode text={change.text} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })
           )}
         </div>
       </PopoverContent>
     </Popover>
   );
+}
+
+/**
+ * Changelog entries may be written per language (`zh:` / `en:` markers in the
+ * changeset). Show the UI language's variant; entries without markers — and
+ * entries that only exist in the other language — fall back to what's there.
+ */
+function localizedChanges(changes: ReleaseChange[], locale: 'zh' | 'en'): ReleaseChange[] {
+  const matching = changes.filter((change) => change.lang === locale);
+  if (matching.length > 0) return matching;
+  const unmarked = changes.filter((change) => change.lang === null);
+  if (unmarked.length > 0) return unmarked;
+  return changes;
 }
 
 /** Changelog prose uses `backticks`; render those as <code> without a parser. */

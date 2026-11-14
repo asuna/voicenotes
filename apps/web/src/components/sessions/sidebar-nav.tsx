@@ -89,9 +89,11 @@ export function SessionsSidebarNav({
  */
 export function SessionsSidebarFooter({
   dict,
+  locale,
   user,
 }: {
   dict: Dictionary;
+  locale: 'zh' | 'en';
   user: SidebarUser;
 }) {
   return (
@@ -114,7 +116,7 @@ export function SessionsSidebarFooter({
         <UserMenu dict={dict} user={user} collapsed={false} />
       </div>
       <div className="flex items-center px-3 pb-1">
-        <ReleaseInfo dict={dict} />
+        <ReleaseInfo dict={dict} locale={locale} />
       </div>
     </div>
   );

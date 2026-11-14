@@ -163,7 +163,7 @@ export async function SessionsWorkspace({
           monthDurationLabel={formatHours(monthDurationMs, dict.home.kpiHours)}
           transcriptionProvider={transcriptionProvider}
         />
-        <SessionsSidebarFooter dict={dict} user={shell.user} />
+        <SessionsSidebarFooter dict={dict} locale={locale} user={shell.user} />
       </div>
       {/* The global control bar lives in this column so the merged sidebar
           keeps the full height of the rail (brand at the top, user menu at the

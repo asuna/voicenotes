@@ -138,7 +138,7 @@ test.describe('initialization, login, and workspace shell', () => {
     await expect(nav.getByRole('link', { name: /首页|Home/ })).toBeHidden();
   });
 
-  test('the sidebar shows the product version and its changelog with commits', async ({ page }) => {
+  test('the sidebar shows the product version and its changelog with commits', async ({ page, baseURL }) => {
     // Runs standalone too: initialize the instance when this test is selected
     // without the earlier initialization case.
     await page.goto('/init');
@@ -168,6 +168,13 @@ test.describe('initialization, login, and workspace shell', () => {
     await expect(panel.getByTestId('release-entry').first()).toBeVisible();
     await expect(panel.getByTestId('release-commit').first()).toHaveText(/^[0-9a-f]{7,}$/);
     await expect(panel).toContainText(/Changelog|更新记录/);
+
+    // Changelog entries follow the UI language; untagged entries show in both.
+    await page.context().addCookies([{ name: 'vn_locale', value: 'en', url: baseURL! }]);
+    await page.reload();
+    await trigger.click();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId('release-entry').first()).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
