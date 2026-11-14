@@ -1,5 +1,27 @@
 # voicenotes
 
+## 0.2.0
+
+### Minor Changes
+
+- c332235: Keep a version history for the transcript, note and mind map. Every write of
+  one of those artifacts — transcription, generation, a manual edit, an accepted
+  preview, or a restore — leaves an immutable snapshot behind (newest 20 per
+  artifact), and each panel's **History** button lets you read an earlier version
+  and restore it. Restoring is itself recorded as a new version, so it can be
+  undone the same way.
+  
+  Migration: `artifact_versions` is a new table with no backfill — history starts
+  at the first write after upgrading. Existing transcripts, notes and mind maps
+  are untouched.
+
+### Patch Changes
+
+- 7df300f: Add an API reference at `/docs`, rendered by Scalar. The OpenAPI 3.1 document
+  is generated from the API's own route table and served to signed-in users at
+  `/api/openapi.json`, so it always matches what this instance can do; the API
+  tests fail when a route ships without a description. No new configuration.
+
 ## 0.1.3
 
 ### Patch Changes
