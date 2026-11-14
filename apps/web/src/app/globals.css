@@ -847,7 +847,7 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .share-list-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.65rem 0; border-top: 1px solid var(--border); }
 /* Public shares preserve the workspace tokens, with a narrower reading measure.
    Design dials: variance 3, motion 2, density 4. No media or decorative animation. */
-.public-share-page { width: min(960px, 100%); margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2rem) 2rem; }
+.public-share-page { width: min(1280px, 100%); margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2rem) 2rem; }
 .public-share-masthead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 88px; }
 .public-share-readonly { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-muted); font-size: 0.8rem; }
 .public-share-card { padding: 0; overflow-wrap: anywhere; }
