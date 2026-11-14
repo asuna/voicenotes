@@ -278,6 +278,20 @@ interface Dict {
     stored: string;
     notConfigured: string;
   };
+  versions: {
+    title: string;
+    open: string;
+    hint: string;
+    empty: string;
+    current: string;
+    preview: string;
+    restore: string;
+    restoring: string;
+    restored: string;
+    failed: string;
+    close: string;
+    sources: Record<'transcribed' | 'generated' | 'edited' | 'accepted' | 'restored', string>;
+  };
   docs: {
     title: string;
   };
@@ -766,6 +780,26 @@ const zh: Dict = {
     tagPlaceholder: '标签名 / tag name',
     tagAdd: '添加',
     moveFailed: '移动会话失败，请重试。',
+  },
+  versions: {
+    title: '历史版本',
+    open: '历史',
+    hint: '每次保存都会留一份快照，最多保留最近 20 份。',
+    empty: '还没有历史版本。',
+    current: '当前',
+    preview: '版本预览',
+    restore: '恢复为当前',
+    restoring: '正在恢复…',
+    restored: '已恢复为这个版本。',
+    failed: '恢复失败，请重试。',
+    close: '关闭',
+    sources: {
+      transcribed: '转写生成',
+      generated: '模型生成',
+      edited: '手动编辑',
+      accepted: '采纳预览',
+      restored: '恢复版本',
+    },
   },
   docs: {
     title: 'API 参考',
@@ -1352,6 +1386,26 @@ const en: Dict = {
     tagPlaceholder: 'Tag name',
     tagAdd: 'Add',
     moveFailed: 'Could not move the session. Please try again.',
+  },
+  versions: {
+    title: 'Version history',
+    open: 'History',
+    hint: 'Every save keeps a snapshot; the newest 20 stay available.',
+    empty: 'No earlier versions yet.',
+    current: 'Current',
+    preview: 'Version preview',
+    restore: 'Restore this version',
+    restoring: 'Restoring…',
+    restored: 'Restored this version.',
+    failed: 'Could not restore. Please try again.',
+    close: 'Close',
+    sources: {
+      transcribed: 'Transcribed',
+      generated: 'Generated',
+      edited: 'Edited',
+      accepted: 'Preview accepted',
+      restored: 'Restored',
+    },
   },
   docs: {
     title: 'API reference',

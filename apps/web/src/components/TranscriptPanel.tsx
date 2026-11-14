@@ -7,6 +7,7 @@ import { SegmentEditControls } from '@/components/TranscriptEdit';
 import { Icon } from '@/components/Icon';
 import { formatPlayerClock, useTranscriptPlayer } from '@/components/TranscriptPlayer';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { VersionHistory } from '@/components/VersionHistory';
 
 /**
  * Transcript tab content: speaker filter, in-transcript search and the segment
@@ -163,6 +164,7 @@ export function TranscriptPanel() {
         </p>
       ) : null}
       <div className="transcript-search-row">
+        <VersionHistory versions={dict.versions} sessionId={sessionId} kind="transcript" />
         <button
           type="button"
           className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon flex-none"

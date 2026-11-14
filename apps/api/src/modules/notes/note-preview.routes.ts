@@ -12,6 +12,7 @@ import {
 } from '@voicenotes/db';
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
+import { captureVersion } from '../versions/version.service.js';
 
 const CreatePreviewSchema = z.object({}).passthrough();
 
@@ -295,7 +296,15 @@ export function registerNotePreviewRoutes(app: FastifyInstance, deps: AppDeps): 
           });
         }
 
-
+        // Accepting the preview replaces the note; keep the write in the history.
+        await captureVersion(tx, {
+          workspaceId,
+          voiceSessionId: id,
+          kind: 'note',
+          source: 'accepted',
+          provider: preview.provider,
+          model: preview.model,
+        });
         // Model title suggestion: only applies when the user never edited it.
         if (preview.suggestedSessionTitle) {
           await tx

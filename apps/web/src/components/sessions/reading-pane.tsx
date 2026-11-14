@@ -232,7 +232,14 @@ export function SessionReadingPane({
           <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,320px)] items-start">
             <div className="ds-card p-5 min-w-0" data-testid="note-disclosure">
               {detail.note ? (
-                <NoteEditor dict={dict} sessionId={detail.session.id} initial={detail.note} />
+                // Keyed by version: a restore (or any outside write) bumps it, so the
+                // editor remounts with the new note instead of keeping its own state.
+                <NoteEditor
+                  key={detail.note.version}
+                  dict={dict}
+                  sessionId={detail.session.id}
+                  initial={detail.note}
+                />
               ) : (
                 <p className="empty-state" data-testid="note-empty">
                   {detail.session.status === 'generating_note' || detail.session.status === 'queued_note'
@@ -384,6 +391,7 @@ export function SessionReadingPane({
               sessionId={detail.session.id}
               sessionTitle={detail.session.title}
               root={(detail.mindmap?.root ?? null) as MindMapRoot | null}
+              versions={dict.versions}
               stale={
               detail.mindmap !== null &&
               detail.mindmap.generatedFromTranscriptRevision !== null &&

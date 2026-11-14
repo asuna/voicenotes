@@ -32,6 +32,7 @@ import { getTranscriptionAdapter } from './transcription-adapters.js';
 import { getSummaryAdapter } from './summary-adapters.js';
 import { reindexSession } from '../discovery/discovery.routes.js';
 import { createNotification } from '../notifications/notification.routes.js';
+import { captureVersion } from '../versions/version.service.js';
 import { attachMindMapTimestamps, projectNote, type NoteBlock } from '@voicenotes/domain';
 import type { ProcessingJobData } from '@voicenotes/queue';
 
@@ -342,7 +343,7 @@ async function runSummaryStage(
           });
         }
       } else {
-        await tx
+        const createdNote = await tx
           .insert(notes)
           .values({
             id: newId(),
@@ -356,7 +357,18 @@ async function runSummaryStage(
             provider: resolved.meta.provider,
             model: resolved.meta.model,
           })
-          .onConflictDoNothing();
+          .onConflictDoNothing()
+          .returning({ id: notes.id });
+        if (createdNote[0]) {
+          await captureVersion(tx, {
+            workspaceId: stage.workspaceId,
+            voiceSessionId: stage.voiceSessionId,
+            kind: 'note',
+            source: 'generated',
+            provider: resolved.meta.provider,
+            model: resolved.meta.model,
+          });
+        }
         // The mind map rides the summary call: outline of the same transcript,
         // revision bumped on every regeneration (one row per session).
         if (draft.mindMap) {
@@ -748,6 +760,17 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
       if (segmentRows.length > 0) {
         await tx.insert(transcriptSegments).values(segmentRows);
       }
+
+      // First transcription and every retranscription land here: snapshot the
+      // result so the previous wording stays readable/restorable.
+      await captureVersion(tx, {
+        workspaceId: stage.workspaceId,
+        voiceSessionId: stage.voiceSessionId,
+        kind: 'transcript',
+        source: 'transcribed',
+        provider: resolved.meta.provider,
+        model: resolved.meta.model,
+      });
 
       await tx
         .update(processingStages)
@@ -1175,6 +1198,16 @@ async function upsertMindMap(
         updatedAt: new Date(),
       },
     });
+  // Every mind map write — stage, preview refresh, manual regeneration — leaves
+  // a snapshot behind; the reading pane reads these as its version history.
+  await captureVersion(tx, {
+    workspaceId: input.workspaceId,
+    voiceSessionId: input.voiceSessionId,
+    kind: 'mindmap',
+    source: 'generated',
+    provider: input.provider,
+    model: input.model,
+  });
 }
 
 

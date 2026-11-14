@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/Icon';
+import { VersionHistory } from '@/components/VersionHistory';
 import { apiFetch } from '@/lib/api-client';
 import { requestSeek } from '@/lib/player-seek';
 import type { Dictionary } from '@/lib/i18n';
@@ -137,6 +138,7 @@ export function MindMap({
   sessionTitle,
   root,
   stale,
+  versions,
   jumpHref,
 }: {
   dict: MindMapDict;
@@ -144,6 +146,8 @@ export function MindMap({
   sessionTitle: string;
   root: MindMapRoot | null;
   stale: boolean;
+  /** Version history labels; the history button lives in the toolbar. */
+  versions: Dictionary['versions'];
   /** Transcript-tab URL: time chips seek the recording then land here. */
   jumpHref: string;
 }) {
@@ -625,6 +629,7 @@ export function MindMap({
       <div className="section-heading flex-wrap">
         <h2 className="section-title m-0 flex-none whitespace-nowrap">{dict.title}</h2>
         <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          <VersionHistory versions={versions} sessionId={sessionId} kind="mindmap" />
           {triggerButton('mindmap-regenerate')}
           <button
             type="button"

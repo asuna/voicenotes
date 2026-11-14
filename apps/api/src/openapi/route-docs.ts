@@ -45,6 +45,7 @@ export const API_TAGS: Array<{ name: string; description: string }> = [
   { name: 'Shares', description: 'Read-only share links with optional password and expiry.' },
   { name: 'Exports', description: 'Download the saved note and transcript as files.' },
   { name: 'Media', description: 'Streaming the recording and freeing its bytes.' },
+  { name: 'Versions', description: 'Snapshot history of the transcript, note and mind map.' },
   { name: 'Tags', description: 'Workspace vocabulary and the tags on a session.' },
   { name: 'Workspaces', description: 'Team workspaces, members, terms and retention.' },
   { name: 'Notifications', description: 'In-app notifications for failed or expiring work.' },
@@ -544,6 +545,73 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     params: sessionParams,
     response: { 200: ok, 404: notFound, 409: failure('A note is required first.') },
   },
+  // -------------------------------------------------------------- Versions
+  'GET /api/sessions/:id/versions': {
+    tag: 'Versions',
+    summary: 'List snapshots of one artifact',
+    description:
+      'Newest first, at most 20 per kind. Snapshots are written whenever the transcript, note or mind map is written (transcription, generation, edits, accepted previews, restores).',
+    params: sessionParams,
+    query: { type: 'object', required: ['kind'], properties: { kind: { type: 'string', enum: ['transcript', 'note', 'mindmap'] } } },
+    response: {
+      200: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string' },
+          versions: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', format: 'uuid' },
+                revision: { type: 'integer', description: 'Snapshot sequence for this artifact.' },
+                source: { type: 'string', enum: ['transcribed', 'generated', 'edited', 'accepted', 'restored'] },
+                provider: { type: 'string', nullable: true },
+                model: { type: 'string', nullable: true },
+                createdAt: { type: 'string', format: 'date-time' },
+              },
+            },
+          },
+        },
+      },
+      400: validation,
+      404: notFound,
+    },
+  },
+  'GET /api/sessions/:id/versions/:versionId': {
+    tag: 'Versions',
+    summary: 'Read one snapshot',
+    description: 'Payload shape by kind: transcript `{ language, segments }`, note `{ title, blocks }`, mind map `{ root }`.',
+    params: {
+      type: 'object',
+      required: ['id', 'versionId'],
+      properties: { id: { type: 'string', format: 'uuid' }, versionId: { type: 'string', format: 'uuid' } },
+    },
+    response: { 200: ok, 404: failure('Unknown session, or a snapshot from another workspace.') },
+  },
+  'POST /api/sessions/:id/versions/:versionId/restore': {
+    tag: 'Versions',
+    summary: 'Restore a snapshot',
+    description:
+      'Writes the snapshot back as the current artifact and records that write as a new `restored` version, so a restore is itself undoable. Transcript/speaker revisions are bumped.',
+    params: {
+      type: 'object',
+      required: ['id', 'versionId'],
+      properties: { id: { type: 'string', format: 'uuid' }, versionId: { type: 'string', format: 'uuid' } },
+    },
+    response: {
+      200: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: ['transcript', 'note', 'mindmap'] },
+          revision: { type: 'integer', description: 'The artifact revision/version after the restore.' },
+        },
+      },
+      404: notFound,
+      409: failure('The artifact no longer exists (e.g. the note was deleted).'),
+    },
+  },
+
 
   // ---------------------------------------------------------------- Shares
   'GET /api/shares': {

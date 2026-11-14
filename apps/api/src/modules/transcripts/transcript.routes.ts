@@ -12,6 +12,7 @@ import {
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
 import { recordAudit } from '../../lib/audit.js';
+import { captureVersion } from '../versions/version.service.js';
 
 const SegmentEditsSchema = z.object({
   expectedRevision: z.number().int().min(1),
@@ -89,6 +90,12 @@ export function registerTranscriptRoutes(app: FastifyInstance, deps: AppDeps): v
             .update(transcripts)
             .set({ revision, updatedAt: new Date() })
             .where(eq(transcripts.id, transcript.id));
+          await captureVersion(tx, {
+            workspaceId,
+            voiceSessionId: id,
+            kind: 'transcript',
+            source: 'edited',
+          });
           return { revision };
         });
         await recordAudit(deps.db, {
@@ -160,6 +167,12 @@ export function registerTranscriptRoutes(app: FastifyInstance, deps: AppDeps): v
             .update(transcripts)
             .set({ revision, updatedAt: new Date() })
             .where(eq(transcripts.id, transcript.id));
+          await captureVersion(tx, {
+            workspaceId,
+            voiceSessionId: id,
+            kind: 'transcript',
+            source: 'edited',
+          });
           return { revision };
         });
         await recordAudit(deps.db, {
@@ -253,6 +266,12 @@ export function registerTranscriptRoutes(app: FastifyInstance, deps: AppDeps): v
             .update(transcripts)
             .set({ revision, updatedAt: new Date() })
             .where(eq(transcripts.id, transcript.id));
+          await captureVersion(tx, {
+            workspaceId,
+            voiceSessionId: id,
+            kind: 'transcript',
+            source: 'edited',
+          });
           return { revision, mergedText };
         });
         await recordAudit(deps.db, {

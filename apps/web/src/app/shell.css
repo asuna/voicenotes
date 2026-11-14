@@ -291,6 +291,34 @@
 .ds-modal-head { display: flex; align-items: center; gap: 1rem; padding: 0.9rem 1rem 0.35rem 1.15rem; }
 .ds-modal-title { margin: 0; font-size: 1rem; font-weight: 650; }
 .ds-modal-body { padding: 0 1.15rem 1.15rem; overflow-y: auto; }
+
+/* Version history (transcript / note / mind map): list in a popover, the
+   selected snapshot read-only in the shared modal. */
+.ds-version-history { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.ds-version-title { margin: 0 0 0.5rem; font-size: 0.82rem; font-weight: 650; }
+.ds-version-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 18rem; overflow-y: auto; }
+.ds-version-item {
+  display: flex; align-items: baseline; gap: 0.55rem; width: 100%;
+  padding: 0.4rem 0.5rem; border: 0; border-radius: 7px; background: transparent;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.ds-version-item:hover { background: var(--surface-muted); }
+.ds-version-revision { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.78rem; color: var(--text-muted); }
+.ds-version-meta { display: flex; flex-direction: column; line-height: 1.25; font-size: 0.82rem; }
+.ds-version-when { color: var(--text-muted); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+.ds-version-current {
+  margin-left: auto; flex: none; font-size: 0.68rem; color: var(--accent);
+  background: var(--accent-muted); border-radius: 999px; padding: 0.05rem 0.45rem;
+}
+.ds-version-hint { margin: 0.5rem 0 0; color: var(--text-muted); font-size: 0.72rem; }
+.ds-version-segments { display: grid; gap: 0.55rem; margin: 0; padding: 0; list-style: none; max-height: 60vh; overflow-y: auto; }
+.ds-version-segments li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 0.5rem; align-items: baseline; font-size: 0.86rem; }
+.ds-version-time { font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: 0.75rem; }
+.ds-version-speaker { color: var(--accent); font-weight: 600; font-size: 0.78rem; }
+.ds-version-outline { margin: 0; padding-left: 1rem; max-height: 60vh; overflow-y: auto; }
+.ds-version-outline ul { margin: 0; padding-left: 1rem; }
+.ds-version-node { font-size: 0.86rem; }
+.ds-version-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }
 @media (max-width: 640px) {
   .ds-modal { max-width: none; margin: auto 0 0; }
   .ds-modal-panel { border-radius: 18px 18px 0 0; max-height: 90vh; }

@@ -34,6 +34,7 @@ import { registerLifecycleRoutes } from './modules/lifecycle/lifecycle.routes.js
 import { registerNotificationRoutes } from './modules/notifications/notification.routes.js';
 import { registerOpsRoutes } from './modules/ops/ops.routes.js';
 import { registerWorkspaceRoutes } from './modules/workspaces/workspace.routes.js';
+import { registerVersionRoutes } from './modules/versions/version.routes.js';
 import { registerOpenApi, registerOpenApiRoute } from './openapi/openapi.js';
 import { resolveSession } from './modules/instance/instance.service.js';
 import type { AppDeps } from './app-deps.js';
@@ -222,6 +223,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerNotificationRoutes(app, deps);
   registerOpsRoutes(app, deps);
   registerWorkspaceRoutes(app, deps);
+  registerVersionRoutes(app, deps);
   registerOpenApiRoute(app);
 
   return app;

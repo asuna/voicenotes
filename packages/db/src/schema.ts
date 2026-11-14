@@ -463,6 +463,45 @@ export const mindMaps = pgTable(
     index('mind_maps_workspace_idx').on(table.workspaceId),
   ],
 );
+
+export const artifactKindEnum = pgEnum('artifact_kind', ['transcript', 'note', 'mindmap']);
+
+/**
+ * Immutable snapshots of the three generated artifacts, one row per write of
+ * that artifact. `revision` is the snapshot sequence per (session, kind) — not
+ * the artifact's own version — so the list stays ordered however the artifact
+ * counts. Writes prune to the newest `MAX_VERSIONS_PER_ARTIFACT`; see
+ * `modules/versions/version.service.ts`.
+ *
+ * `payload` holds exactly what a restore needs:
+ *   transcript → { language, segments: [{ id, speakerId, speakerName, startMs, endMs, text }] }
+ *   note       → { title, blocks }
+ *   mindmap    → { root }
+ */
+export const artifactVersions = pgTable(
+  'artifact_versions',
+  {
+    id: uuid('id').primaryKey(),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    kind: artifactKindEnum('kind').notNull(),
+    revision: integer('revision').notNull(),
+    /** Why this snapshot exists: transcribed | edited | generated | accepted | restored | retried. */
+    source: text('source').notNull(),
+    payload: jsonb('payload').notNull(),
+    provider: text('provider'),
+    model: text('model'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('artifact_versions_revision_key').on(table.voiceSessionId, table.kind, table.revision),
+    index('artifact_versions_workspace_idx').on(table.workspaceId),
+  ],
+);
 export const tags = pgTable(
   'tags',
   {

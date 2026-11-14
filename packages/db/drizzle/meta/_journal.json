@@ -134,6 +134,13 @@
       "when": 1794480690999,
       "tag": "0018_add_workspace_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794656376667,
+      "tag": "0019_add_artifact_versions",
+      "breakpoints": true
     }
   ]
 }

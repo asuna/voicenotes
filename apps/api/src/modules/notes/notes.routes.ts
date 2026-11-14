@@ -14,6 +14,7 @@ import type { AppDeps } from '../../app-deps.js';
 import { recordAudit } from '../../lib/audit.js';
 import { enqueueSummaryStage } from '../processing/processing.service.js';
 import { reindexSession } from '../discovery/discovery.routes.js';
+import { captureVersion } from '../versions/version.service.js';
 
 const UpdateNoteSchema = z.object({
   title: z.string().trim().min(1).max(180).optional(),
@@ -116,6 +117,15 @@ export function registerNoteRoutes(app: FastifyInstance, deps: AppDeps): void {
       });
     }
 
+    // Snapshot the saved note so the edit is undoable from the version list.
+    await captureVersion(deps.db, {
+      workspaceId,
+      voiceSessionId: id,
+      kind: 'note',
+      source: 'edited',
+      provider: savedNote.provider,
+      model: savedNote.model,
+    });
     await recordAudit(deps.db, {
       workspaceId,
       actorUserId: request.currentUser!.id,

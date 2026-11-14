@@ -1,5 +1,6 @@
 import type { Db } from '@voicenotes/db';
 import {
+  artifactVersions,
   mindMaps,
   notes,
   notePreviews,
@@ -468,6 +469,8 @@ export async function moveVoiceSessionBetweenWorkspaces(
       .set(setWorkspace)
       .where(eq(notePreviews.voiceSessionId, session.id));
     await tx.update(mindMaps).set(setWorkspace).where(eq(mindMaps.voiceSessionId, session.id));
+    // Version history is workspace-scoped too: a moved session keeps its past.
+    await tx.update(artifactVersions).set(setWorkspace).where(eq(artifactVersions.voiceSessionId, session.id));
     await tx.update(shares).set(setWorkspace).where(eq(shares.voiceSessionId, session.id));
     await tx
       .update(voiceSessionSearch)

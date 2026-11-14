@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
+import { VersionHistory } from '@/components/VersionHistory';
 
 export interface NoteDto {
   id: string;
@@ -89,21 +90,24 @@ export function NoteEditor({
             {initial.provider} / {initial.model} · {dict.note.generatedFrom} #{initial.generatedFromTranscriptRevision}
           </p>
         </div>
-        {editing ? null : (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setTitle(savedTitle);
-              setText(savedText);
-              setState('idle');
-              setEditing(true);
-            }}
-            data-testid="note-edit"
-          >
-            {dict.note.edit}
-          </button>
-        )}
+        <div className="flex items-center gap-1.5">
+          <VersionHistory versions={dict.versions} sessionId={sessionId} kind="note" />
+          {editing ? null : (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setTitle(savedTitle);
+                setText(savedText);
+                setState('idle');
+                setEditing(true);
+              }}
+              data-testid="note-edit"
+            >
+              {dict.note.edit}
+            </button>
+          )}
+        </div>
       </header>
 
       {state === 'saved' && !editing ? <p className="field-hint" role="status" data-testid="note-saved">{dict.note.saved}</p> : null}

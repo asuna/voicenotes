@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 /**
+ * File order matters: Playwright runs specs in name order, and init-auth owns
+ * the "uninitialized instance" cases. This file sorts after it, so its
+ * ensureInitialized() call never steals that first run.
+ */
+
+/**
  * Initializes the instance through the API when the suite runs standalone.
  * Uses the context-scoped request so cookies stay shared with the browser.
  */

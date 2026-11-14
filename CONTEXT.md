@@ -80,6 +80,10 @@ _Avoid_: Summary, Minutes
 An uncommitted candidate generated from the current transcript for a user to accept or discard without overwriting the current note.
 _Avoid_: Draft, Note Version
 
+**Artifact Version（历史版本）**:
+An immutable snapshot of the transcript, note or mind map, taken whenever that artifact is written — transcription, generation, a manual edit, an accepted preview, or a restore. A voice session keeps its newest 20 snapshots per artifact; restoring writes an old snapshot back and records that write as a new version.
+_Avoid_: Revision (the transcript's own compare-and-swap counter), Draft
+
 **Action Item（待办事项）**:
 A structured commitment associated with a note, carrying text, completion state, optional due date, and either a workspace-member assignee or a free-text name.
 _Avoid_: Checklist Text, Task
