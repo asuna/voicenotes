@@ -1,0 +1,108 @@
+# Versioning
+
+Voice Notes ships **one product version**. It lives in the root `package.json`
+and is managed by [Changesets](https://github.com/changesets/changesets); the app
+and library packages are private, resolve through `workspace:*` and are listed
+under `ignore`, so they never carry a version of their own.
+
+```bash
+pnpm changeset            # describe a change + pick its release level
+pnpm changeset status     # what would the next release contain?
+pnpm changeset:version    # apply pending changesets: bump, CHANGELOG, cleanup
+pnpm changeset:tag        # tag the release commit (optional)
+```
+
+Agents must **never** edit `package.json` versions or `CHANGELOG.md` by hand —
+`pnpm changeset:version` writes both.
+
+## Version Impact Classification
+
+This project uses a pragmatic product versioning policy based on Semantic
+Versioning. The goal is to avoid unnecessary MINOR version increments for small
+enhancements.
+
+### MAJOR
+
+Use `major` only for breaking changes that require users to modify existing
+integrations, configurations or workflows.
+
+Examples:
+
+- Remove an existing public API.
+- Change an incompatible configuration format.
+- Change existing API contracts incompatibly.
+- Remove supported functionality.
+
+### MINOR
+
+Use `minor` only for significant product capabilities or major feature
+milestones.
+
+Examples:
+
+- Introduce a new major product module.
+- Add a significant new business capability.
+- Introduce a major CLI capability.
+- Introduce a major API capability.
+
+A minor release should represent meaningful product evolution, not every small
+feature addition.
+
+### PATCH
+
+Use `patch` for backward-compatible improvements and maintenance.
+
+Examples:
+
+- Bug fixes.
+- Performance improvements.
+- Security fixes without breaking changes.
+- Small feature enhancements.
+- Optional configuration additions.
+- Non-breaking API extensions.
+- UI/UX improvements.
+- CLI parameter additions.
+
+### NONE
+
+Do not create a changeset for:
+
+- Documentation-only changes.
+- Test-only changes.
+- Internal refactoring without behavior changes.
+- Code formatting.
+- CI configuration changes.
+- Development tooling changes.
+
+### Decision Rules
+
+1. Prefer PATCH for incremental improvements.
+2. Reserve MINOR for meaningful product capabilities.
+3. Use MAJOR only for actual breaking changes.
+4. Never increase the version based on code size, number of files or
+   development effort.
+5. When uncertain between PATCH and MINOR, prefer PATCH unless the change
+   represents a significant new product capability.
+6. When uncertain about compatibility, explicitly report the risk instead of
+   guessing.
+
+### Changeset Requirements
+
+Every user-visible change that requires a release must have a changeset.
+
+Each changeset must contain:
+
+- The correct release level.
+- A concise user-facing description.
+- Relevant compatibility or migration information.
+
+## Voice Notes specifics
+
+- The versioned package is the workspace root (`voicenotes`), so the changelog
+  lives at `CHANGELOG.md` in the repository root.
+- Changesets that only move code around (renames, test reorganisations, docs)
+  are skipped per NONE above; a bug fix that users notice is a `patch`.
+- Database migrations do not change the version by themselves — version the
+  user-visible capability they belong to.
+- Deployment notes that operators must act on (env vars, mounts, restore steps)
+  belong in the changeset description so they reach the changelog.

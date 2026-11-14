@@ -13,9 +13,15 @@
     "test:api": "pnpm --filter @voicenotes/api test",
     "test:web": "pnpm --filter @voicenotes/web test",
     "test:e2e": "pnpm --filter @voicenotes/e2e test",
-    "migrate": "pnpm --filter @voicenotes/db migrate"
+    "migrate": "pnpm --filter @voicenotes/db migrate",
+    "changeset": "changeset",
+    "changeset:status": "changeset status",
+    "changeset:version": "changeset version",
+    "changeset:tag": "changeset tag"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.0.3",
     "typescript": "^5.9.3"
-  }
+  },
+  "version": "0.1.1"
 }

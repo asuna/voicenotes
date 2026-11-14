@@ -1,4 +1,8 @@
 packages:
+  # The root is a workspace package so Changesets can own the single product
+  # version + root CHANGELOG; the app/library packages are `ignore`d in
+  # .changeset/config.json and follow the root.
+  - '.'
   - packages/*
   - apps/*
   - e2e
