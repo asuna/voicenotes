@@ -845,9 +845,10 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .share-created input { width: 100%; }
 .share-list { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 .share-list-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.65rem 0; border-top: 1px solid var(--border); }
-/* Public shares preserve the workspace tokens.
+/* Public shares preserve the workspace tokens, with a narrower reading measure.
    Design dials: variance 3, motion 2, density 4. No media or decorative animation. */
-.public-share-page { width: min(1360px, 100%); margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2rem) 2rem; }
+.public-share-page { width: min(960px, 100%); margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2rem) 2rem; }
+.public-share-masthead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 88px; }
 .public-share-readonly { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--text-muted); font-size: 0.8rem; }
 .public-share-card { padding: 0; overflow-wrap: anywhere; }
 .public-share-heading { padding: clamp(1.5rem, 4vw, 3rem); }
@@ -888,18 +889,6 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .public-transcript strong { display: block; margin-bottom: 0.3rem; color: var(--accent); font-size: 0.8rem; font-weight: 650; }
 .public-transcript p { margin: 0; white-space: pre-wrap; font-size: 1rem; line-height: 1.9; }
 .public-transcript-continuous li { grid-template-columns: minmax(0, 1fr); }
-.public-transcript { max-width: 72ch; }
-
-/* Wide screens use the full reading width: note and transcript sit side by side
-   (note left, transcript right) instead of one narrow column floating in space.
-   Only when both sections exist; a single section stays centered. */
-@media (min-width: 1280px) {
-  .public-share-card:has(#shared-note):has(#shared-transcript) { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
-  .public-share-card:has(#shared-note):has(#shared-transcript) > .public-share-heading,
-  .public-share-card:has(#shared-note):has(#shared-transcript) > .public-share-nav { grid-column: 1 / -1; }
-  .public-share-card:has(#shared-note):has(#shared-transcript) > .public-share-section + .public-share-section { border-top: none; border-left: 1px solid var(--border); }
-  .public-share-card:not(:has(#shared-note):has(#shared-transcript)) .public-share-section { max-width: 56rem; margin-inline: auto; width: 100%; }
-}
 .public-share-state { display: grid; justify-items: center; gap: 0.75rem; padding: 2rem clamp(1.5rem, 4vw, 3rem) 3rem; text-align: center; }
 .public-share-state h2, .public-share-unlock h2 { margin: 0; font-size: 1.15rem; }
 .public-share-state p { max-width: 44ch; margin: 0; color: var(--text-muted); }
