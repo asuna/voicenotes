@@ -149,7 +149,9 @@ export default async function HomePage() {
         <div className="min-w-0">
           {/* Capture row (prototype: capture sits inside the left column,
               with the live rail starting at the same height on xl) */}
-          <div className="grid gap-4 mb-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          {/* One shrinkable column until lg: an implicit auto track sizes to the
+              cards' max-content and overflows narrow viewports. */}
+          <div className="grid gap-4 mb-5 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div data-testid="home-upload">
               <UploadForm dict={dict} effectiveTranscription={effective.transcription} compact />
             </div>

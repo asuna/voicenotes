@@ -362,7 +362,10 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .session-page { display: grid; gap: 1.5rem; }
 .session-heading { padding-bottom: 1.25rem; border-bottom: 1px solid var(--border); }
 .session-heading .back-link { margin-bottom: 1.25rem; }
-.session-title-row { justify-content: flex-start; flex-wrap: wrap; margin-bottom: 1.1rem; }
+/* min-width: 0 lets the row shrink inside the header flex item; without it the
+   nowrap title pushes the row to its max-content width and the whole reading
+   header overflows on narrow screens. */
+.session-title-row { justify-content: flex-start; flex-wrap: wrap; min-width: 0; margin-bottom: 1.1rem; }
 .session-title-form { display: flex; align-items: center; flex-wrap: wrap; flex: 1; min-width: min(100%, 28rem); gap: 0.5rem; }
 .session-title-form input { flex: 1 1 14rem; width: 100%; }
 .session-title-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 0.85rem; }

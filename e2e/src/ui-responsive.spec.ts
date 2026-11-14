@@ -87,6 +87,36 @@ test('pages scroll at narrow viewports (settings and home)', async ({ page }) =>
   }
 });
 
+// Regression: phones must never scroll sideways. Tables become stacked cards and
+// long labels truncate, so no container should need horizontal scrolling and the
+// document must fit the viewport exactly.
+test('no page scrolls sideways on mobile', async ({ page }) => {
+  await login(page);
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const route of ['/home', '/sessions', '/settings', '/settings?tab=workspace', '/ops']) {
+      await page.goto(route);
+      const result = await page.evaluate(() => {
+        const clientWidth = document.documentElement.clientWidth;
+        const scrollers = [...document.querySelectorAll<HTMLElement>('main *')]
+          .filter((element) => {
+            if (element.getBoundingClientRect().width === 0) return false;
+            const style = getComputedStyle(element);
+            const scrollX = style.overflowX === 'auto' || style.overflowX === 'scroll';
+            return scrollX && element.scrollWidth > element.clientWidth + 1;
+          })
+          .map((element) => `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 32)}`)
+          .slice(0, 5);
+        return { clientWidth, docScrollWidth: document.documentElement.scrollWidth, scrollers };
+      });
+      expect(result.scrollers, `${width} ${route} scrolls sideways`).toEqual([]);
+      expect(result.docScrollWidth, `${width} ${route} is wider than the viewport`).toBeLessThanOrEqual(
+        result.clientWidth + 1,
+      );
+    }
+  }
+});
+
 const viewports = [
   { width: 1440, height: 1000, locale: 'zh', theme: 'light' },
   { width: 1024, height: 900, locale: 'en', theme: 'light' },

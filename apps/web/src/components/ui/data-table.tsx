@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   flexRender,
   getCoreRowModel,
@@ -56,6 +56,20 @@ export function DataTable<TData>({
   labels: { pageInfo: string; prev: string; next: string; pageSize: string };
   className?: string;
 }) {
+  // Below md the table needs sideways scrolling, so rows render as label/value
+  // cards instead. One branch at a time keeps cell testids unique.
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 767px)');
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
+  const headerLabel = (column: ColumnDef<TData, unknown>) =>
+    typeof column.header === 'string' ? column.header : column.id ?? '';
+
   const pageCount = Math.max(1, Math.ceil(rowCount / pageSize));
   const table = useReactTable({
     data,
@@ -77,58 +91,82 @@ export function DataTable<TData>({
   return (
     <div className={cn('flex flex-col gap-3', className)} data-testid="data-table">
       {toolbar}
-      <Table>
-        <TableHeader>
-          {table.getHeaderGroups().map((headerGroup) => (
-            <TableRow key={headerGroup.id}>
-              {headerGroup.headers.map((header) => {
-                const canSort = header.column.getCanSort();
-                const sorted = header.column.getIsSorted();
-                return (
-                  <TableHead
-                    key={header.id}
-                    aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
-                    style={header.getSize() ? { width: header.getSize() } : undefined}
-                  >
-                    {header.isPlaceholder ? null : canSort ? (
-                      <button
-                        type="button"
-                        className="ds-btn ds-btn-ghost ds-btn-sm -ml-2 gap-1 px-2"
-                        onClick={header.column.getToggleSortingHandler()}
-                        title={`${header.column.id}: ${sorted === 'asc' ? 'asc' : sorted === 'desc' ? 'desc' : 'unsorted'}`}
-                      >
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                        <span aria-hidden="true" className="opacity-60">
-                          {sorted === 'asc' ? '↑' : sorted === 'desc' ? '↓' : '↕'}
-                        </span>
-                      </button>
-                    ) : (
-                      flexRender(header.column.columnDef.header, header.getContext())
-                    )}
-                  </TableHead>
-                );
-              })}
-            </TableRow>
-          ))}
-        </TableHeader>
-        <TableBody>
+      {narrow ? (
+        <div className="flex flex-col gap-2" data-testid="data-table-cards">
           {table.getRowModel().rows.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={columns.length} className="py-10 text-center text-sm text-fg-muted">
-                {loading ? '…' : emptyLabel}
-              </TableCell>
-            </TableRow>
+            <p className="ds-card p-6 text-center text-sm text-fg-muted">{loading ? '…' : emptyLabel}</p>
           ) : (
             table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id} data-state={row.getIsSelected() ? 'selected' : undefined}>
+              <div key={row.id} className="ds-card p-3 flex flex-col gap-1.5" data-state={row.getIsSelected() ? 'selected' : undefined}>
                 {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
+                  <div key={cell.id} className="flex items-start gap-2 text-xs">
+                    <span className="flex-none font-medium text-fg-muted">
+                      {headerLabel(cell.column.columnDef)}
+                    </span>
+                    <span className="min-w-0 flex-1 text-right break-words">
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </span>
+                  </div>
                 ))}
-              </TableRow>
+              </div>
             ))
           )}
-        </TableBody>
-      </Table>
+        </div>
+      ) : (
+        <Table>
+          <TableHeader>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <TableRow key={headerGroup.id}>
+                {headerGroup.headers.map((header) => {
+                  const canSort = header.column.getCanSort();
+                  const sorted = header.column.getIsSorted();
+                  return (
+                    <TableHead
+                      key={header.id}
+                      aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
+                      style={header.getSize() ? { width: header.getSize() } : undefined}
+                    >
+                      {header.isPlaceholder ? null : canSort ? (
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-ghost ds-btn-sm -ml-2 gap-1 px-2"
+                          onClick={header.column.getToggleSortingHandler()}
+                          title={`${header.column.id}: ${sorted === 'asc' ? 'asc' : sorted === 'desc' ? 'desc' : 'unsorted'}`}
+                        >
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                          <span aria-hidden="true" className="opacity-60">
+                            {sorted === 'asc' ? '↑' : sorted === 'desc' ? '↓' : '↕'}
+                          </span>
+                        </button>
+                      ) : (
+                        flexRender(header.column.columnDef.header, header.getContext())
+                      )}
+                    </TableHead>
+                  );
+                })}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {table.getRowModel().rows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={columns.length} className="py-10 text-center text-sm text-fg-muted">
+                  {loading ? '…' : emptyLabel}
+                </TableCell>
+              </TableRow>
+            ) : (
+              table.getRowModel().rows.map((row) => (
+                <TableRow key={row.id} data-state={row.getIsSelected() ? 'selected' : undefined}>
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
+                  ))}
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      )}
+
       <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
         <span data-testid="data-table-page-info">
           {labels.pageInfo

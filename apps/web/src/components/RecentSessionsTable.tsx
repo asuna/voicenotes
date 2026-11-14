@@ -57,6 +57,10 @@ export function RecentSessionsTable({
   const [recentDesc, setRecentDesc] = useState(true);
   const [durationDesc, setDurationDesc] = useState(true);
   const [activeTag, setActiveTag] = useState<string | null>(null);
+  // Below lg the seven-column table would need sideways scrolling, so the same
+  // rows render as stacked cards instead (one branch, never both, so row
+  // testids and the portal menu stay unique).
+  const [narrow, setNarrow] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const dateFmt = useMemo(
@@ -92,6 +96,14 @@ export function RecentSessionsTable({
     return list.slice(0, 6);
   }, [sessions, removedIds, activeTag, sortKey, recentDesc, durationDesc]);
   const allSelected = rows.length > 0 && rows.every((row) => selected.has(row.id));
+
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 1023px)');
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
     if (!menuFor) return;
@@ -186,6 +198,40 @@ export function RecentSessionsTable({
     }
   }
 
+  const rowMenu = (sessionId: string) =>
+    createPortal(
+      <div
+        ref={menuRef}
+        role="menu"
+        className="ds-card fixed z-[60] w-44 p-1.5"
+        style={{ right: pos?.right, top: pos?.top }}
+        data-testid="session-row-menu"
+      >
+        <a
+          role="menuitem"
+          className="ds-sb-link w-full"
+          style={{ color: 'inherit' }}
+          href={`/sessions?selected=${sessionId}`}
+        >
+          <Icon name="forward" size={14} />
+          <span>{dict.sessions.open}</span>
+        </a>
+        <button
+          type="button"
+          role="menuitem"
+          className="ds-sb-link w-full hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+          style={{ color: 'inherit' }}
+          disabled={busy}
+          onClick={() => void deleteOne(sessionId)}
+          data-testid="menu-delete"
+        >
+          <Icon name="logout" size={14} />
+          <span>{dict.sessions.deleteSession}</span>
+        </button>
+      </div>,
+      document.body,
+    );
+
   return (
     <div className="relative">
       {selected.size > 0 ? (
@@ -231,6 +277,107 @@ export function RecentSessionsTable({
           ))}
         </div>
       ) : null}
+      {narrow ? (
+        <div className="flex flex-col gap-2" data-testid="recent-sessions-cards">
+          <div className="ds-seg w-full">
+            <button
+              type="button"
+              aria-pressed={sortKey === 'recent'}
+              onClick={() => {
+                setSortKey('recent');
+                setRecentDesc(sortKey === 'recent' ? !recentDesc : true);
+              }}
+              data-testid="sort-recent"
+            >
+              {dict.sessions.createdAt}
+              {sortKey === 'recent' ? (recentDesc ? ' ↓' : ' ↑') : ''}
+            </button>
+            <button
+              type="button"
+              aria-pressed={sortKey === 'duration'}
+              onClick={() => {
+                setSortKey('duration');
+                setDurationDesc(sortKey === 'duration' ? !durationDesc : true);
+              }}
+              data-testid="sort-duration"
+            >
+              {dict.sessions.duration}
+              {sortKey === 'duration' ? (durationDesc ? ' ↓' : ' ↑') : ''}
+            </button>
+          </div>
+          {rows.length === 0 ? (
+            <div className="ds-card p-6 text-center text-xs text-fg-muted" data-testid="recent-sessions-empty">
+              {dict.home.noMatchForFilter}
+            </div>
+          ) : null}
+          {rows.map((session) => {
+            const live = LIVE_STATUSES.includes(session.status);
+            return (
+              <div key={session.id} className="ds-card p-3 flex items-start gap-2.5" data-testid={`session-card-${session.id}`}>
+                <input
+                  type="checkbox"
+                  className="mt-1 flex-none"
+                  aria-label={dict.home.selectRow.replace('{title}', session.title)}
+                  checked={selected.has(session.id)}
+                  onChange={() => toggleRow(session.id)}
+                  data-testid={`session-check-${session.id}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-2">
+                    <a
+                      className="min-w-0 flex-1 truncate text-sm font-semibold hover:text-accent"
+                      href={`/sessions?selected=${session.id}`}
+                      title={session.title}
+                    >
+                      {session.title}
+                    </a>
+                    <span className="mono flex-none text-[11px] text-fg-muted">
+                      {formatClock(session.durationMs)}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
+                    <StatusBadge status={session.status} dict={dict} />
+                    <span>{dateFmt.format(Date.parse(session.createdAt))}</span>
+                  </div>
+                  {session.tags.length > 0 ? (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {session.tags.slice(0, 3).map((tag) => (
+                        <span key={tag} className="ds-badge ds-badge-muted !text-[0.62rem] !px-1.5">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                  {live ? <Progress className="mt-2" /> : null}
+                </div>
+                <div className="flex flex-none items-center gap-0.5">
+                  <a
+                    href={`/sessions?selected=${session.id}&tab=share`}
+                    className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+                    aria-label={dict.sessions.quickShare}
+                    title={dict.sessions.quickShare}
+                  >
+                    <Icon name="share" size={14} />
+                  </a>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+                    aria-label={dict.sessions.more}
+                    aria-haspopup="menu"
+                    aria-expanded={menuFor === session.id}
+                    onClick={(event) => openMenu(event, session.id)}
+                    data-row-menu={session.id}
+                    data-testid={`session-row-menu-${session.id}`}
+                  >
+                    ⋮
+                  </button>
+                </div>
+                {menuFor === session.id ? rowMenu(session.id) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
       <div className="ds-card overflow-x-auto" data-testid="recent-sessions">
         <table className="ds-table">
           <thead>
@@ -368,40 +515,7 @@ export function RecentSessionsTable({
                         ⋮
                       </button>
                     </div>
-                    {menuFor === session.id
-                      ? createPortal(
-                          <div
-                            ref={menuRef}
-                            role="menu"
-                            className="ds-card fixed z-[60] w-44 p-1.5"
-                            style={{ right: pos?.right, top: pos?.top }}
-                            data-testid="session-row-menu"
-                          >
-                            <a
-                              role="menuitem"
-                              className="ds-sb-link w-full"
-                              style={{ color: 'inherit' }}
-                              href={`/sessions?selected=${session.id}`}
-                            >
-                              <Icon name="forward" size={14} />
-                              <span>{dict.sessions.open}</span>
-                            </a>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="ds-sb-link w-full hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
-                              style={{ color: 'inherit' }}
-                              disabled={busy}
-                              onClick={() => void deleteOne(session.id)}
-                              data-testid="menu-delete"
-                            >
-                              <Icon name="logout" size={14} />
-                              <span>{dict.sessions.deleteSession}</span>
-                            </button>
-                          </div>,
-                          document.body,
-                        )
-                      : null}
+                    {menuFor === session.id ? rowMenu(session.id) : null}
                   </td>
                 </tr>
               );
@@ -409,6 +523,7 @@ export function RecentSessionsTable({
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }
