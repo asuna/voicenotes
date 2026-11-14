@@ -1,6 +1,6 @@
 import { createDb } from '@voicenotes/db';
 import { runMigrations } from '@voicenotes/db';
-import { loadEnv } from './env.js';
+import { legacyMediaRoots, loadEnv } from './env.js';
 import { createRedis, closeRedis } from './redis.js';
 import { createPasswordHasher } from './argon2.js';
 import { createCredentialCipher } from './lib/credential-crypto.js';
@@ -13,7 +13,7 @@ const db = createDb(env.DATABASE_URL);
 const redis = createRedis(env.REDIS_URL);
 const hasher = createPasswordHasher();
 const cipher = createCredentialCipher(env.VN_CREDENTIAL_MASTER_KEYS);
-const mediaStore = new LocalMediaStore(env.MEDIA_ROOT);
+const mediaStore = new LocalMediaStore(env.MEDIA_ROOT, legacyMediaRoots(env.VN_MEDIA_LEGACY_ROOTS));
 const processingQueue = createProcessingQueue(env.REDIS_URL);
 
 await runMigrations(db);

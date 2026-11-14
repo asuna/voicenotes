@@ -19,7 +19,8 @@
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "echo no lint"
+    "lint": "echo no lint",
+    "media:repair": "tsx src/media-repair.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",

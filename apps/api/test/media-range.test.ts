@@ -128,4 +128,31 @@ describe('authenticated media with Range support (full-app seam)', () => {
     const unknown = await client.get('/api/sessions/00000000-0000-7000-8000-000000000000/recording');
     expect(unknown.status).toBe(404);
   });
+
+  it('reports a distinct code when the media file is gone (moved volume)', async () => {
+    const client = await authedWithSession();
+    const voiceSessionId = await uploadBytes(client);
+
+    // Remove the stored object but keep its recording row, like a deployment
+    // whose media volume was replaced by an empty one.
+    const { readdir, rm } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    const shards = await readdir(harness.mediaRoot, { withFileTypes: true });
+    for (const shard of shards.filter((entry) => entry.isDirectory())) {
+      const nested = join(harness.mediaRoot, shard.name);
+      for (const inner of await readdir(nested, { withFileTypes: true })) {
+        if (inner.isDirectory()) {
+          for (const file of await readdir(join(nested, inner.name))) {
+            await rm(join(nested, inner.name, file), { force: true });
+          }
+        }
+      }
+    }
+
+    const response = await client.get(`/api/sessions/${voiceSessionId}/recording`);
+    expect(response.status).toBe(404);
+    const body = (await response.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe('recording_missing');
+    expect(body.error.message).toMatch(/media:repair/);
+  });
 });

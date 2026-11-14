@@ -6,6 +6,11 @@ export const envSchema = z.object({
   PORT: z.coerce.number().int().min(0).default(8080),
   HOST: z.string().default('0.0.0.0'),
   MEDIA_ROOT: z.string().default('/data/media'),
+  /**
+   * Comma-separated roots searched (read-only) when an object is not in
+   * MEDIA_ROOT — for deployments whose media volume moved between releases.
+   */
+  VN_MEDIA_LEGACY_ROOTS: z.string().optional(),
   /** Cookies are Secure unless explicitly disabled (tests / plain-HTTP deployments). */
   VN_COOKIE_SECURE: z
     .enum(['true', 'false'])
@@ -30,4 +35,19 @@ export type Env = z.infer<typeof envSchema>;
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   return envSchema.parse(source);
+}
+
+/** Offline media tooling only needs the database and the media roots. */
+export const mediaToolEnvSchema = envSchema.pick({
+  DATABASE_URL: true,
+  MEDIA_ROOT: true,
+  VN_MEDIA_LEGACY_ROOTS: true,
+});
+
+/** Splits VN_MEDIA_LEGACY_ROOTS into a clean list of directories. */
+export function legacyMediaRoots(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((root) => root.trim())
+    .filter(Boolean);
 }

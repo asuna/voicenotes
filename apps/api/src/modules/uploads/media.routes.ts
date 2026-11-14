@@ -52,7 +52,15 @@ export function registerMediaRoutes(app: FastifyInstance, deps: AppDeps): void {
     }
     const stat = await deps.mediaStore.stat(recording.storageKey);
     if (!stat) {
-      return reply.code(404).send({ error: { code: 'not_found', message: 'Recording not found.' } });
+      // The row exists but the object does not: usually a media volume that
+      // moved between releases. A distinct code lets the player explain it.
+      return reply.code(404).send({
+        error: {
+          code: 'recording_missing',
+          message:
+            'The recording file is missing from media storage. Restore the media volume or run media:repair.',
+        },
+      });
     }
 
     const range = parseRange(request.headers.range, stat.size);

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -86,5 +86,34 @@ describe('LocalMediaStore contract', () => {
     expect(path).not.toContain('..');
     const info = await stat(path);
     expect(info.isFile()).toBe(true);
+  });
+
+  it('falls back to legacy roots when a release moved the media volume', async () => {
+    const legacy = await mkdtemp(join(tmpdir(), 'vn-media-legacy-'));
+    try {
+      const movedKey = 'LlEeGgAa112233_-moved01';
+      // Same sharded layout, written by the previous deployment.
+      const legacyPath = join(legacy, movedKey.slice(0, 1), movedKey.slice(1, 2), movedKey);
+      await mkdir(join(legacy, movedKey.slice(0, 1), movedKey.slice(1, 2)), { recursive: true });
+      await writeFile(legacyPath, 'legacy bytes');
+      // Plus one object in the flat pre-sharding layout.
+      const flatKey = 'FfLlAaTt445566_-flat01';
+      await writeFile(join(legacy, flatKey), 'flat bytes');
+
+      const movedStore = new LocalMediaStore(root, [legacy]);
+      expect(await movedStore.stat(movedKey)).toMatchObject({ key: movedKey, size: 'legacy bytes'.length });
+      expect(await movedStore.stat(flatKey)).toMatchObject({ key: flatKey, size: 'flat bytes'.length });
+      expect(movedStore.localPath(movedKey)).toBe(legacyPath);
+
+      const chunks: Buffer[] = [];
+      for await (const chunk of await movedStore.read(movedKey)) chunks.push(chunk as Buffer);
+      expect(Buffer.concat(chunks).toString()).toBe('legacy bytes');
+
+      // New writes still land in the canonical root.
+      await movedStore.appendPart('NnEeWw001122_-new01', Buffer.from('new'), 0);
+      expect(await movedStore.stat('NnEeWw001122_-new01')).toMatchObject({ size: 3 });
+    } finally {
+      await rm(legacy, { recursive: true, force: true });
+    }
   });
 });

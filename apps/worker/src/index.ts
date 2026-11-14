@@ -24,7 +24,15 @@ if (!REDIS_URL || !DATABASE_URL) {
 
 const connection = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 const db = createDb(DATABASE_URL);
-const mediaStore = new LocalMediaStore(process.env.MEDIA_ROOT ?? '/data/media');
+// Same legacy fallback as the API: a recording may still live in the previous
+// release's media volume until an operator re-links it.
+const mediaStore = new LocalMediaStore(
+  process.env.MEDIA_ROOT ?? '/data/media',
+  (process.env.VN_MEDIA_LEGACY_ROOTS ?? '')
+    .split(',')
+    .map((root) => root.trim())
+    .filter(Boolean),
+);
 const cipher = createCredentialCipher(process.env.VN_CREDENTIAL_MASTER_KEYS);
 
 const processingQueue = createProcessingQueue(REDIS_URL);

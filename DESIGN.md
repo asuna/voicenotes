@@ -439,6 +439,12 @@ interface MediaStore {
 
 `voice_session_id` 唯一；保存 storage key、原文件名、媒体类型、字节数、时长、校验和、媒体探测结果、保留截止时间和永久删除时间。原始视频可以保留；FFmpeg 产生的规范化音频是同生命周期衍生物，不保存转码后视频副本。
 
+媒体文件按存储键分片存放：`<MEDIA_ROOT>/<key[0]>/<key[1]>/<key>`，写入永远落在 MEDIA_ROOT。发布若更换了媒体卷挂载点（例如 `/data/media` → `/repo/data/media`），旧文件仍在旧卷里，读取会 404 并返回 `recording_missing`：
+
+- 临时恢复：设置 `VN_MEDIA_LEGACY_ROOTS=/旧/媒体根`（逗号分隔可多个），读取会依次在旧根中按分片布局、再按扁平 `<root>/<key>` 查找；API 与 worker 都生效，重新转写也能读到文件。
+- 长期修复：`pnpm --filter @voicenotes/api media:repair` 只读扫描并报告每个录音的可达性；`--search /旧/媒体根 --fix` 会把找到的文件移回 MEDIA_ROOT 的标准位置（跨卷自动退化为复制 + 删除）。无法找回的对象只能从媒体卷备份恢复。
+- 播放器在 `recording_missing` 时显示「录音文件缺失，无法播放」而不是静默失败。
+
 ### 9.4 转录与摘要
 
 #### `transcripts`

@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { mkdir, rm, stat, truncate } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
@@ -9,9 +9,18 @@ import { AppError, ErrorCode, isValidMediaKey, type MediaStore, type MediaStat }
  * Local filesystem adapter. Objects live under
  * `<root>/<key[0]>/<key[1]>/<key>`; keys are validated opaque tokens so
  * user-controlled strings can never form path fragments.
+ *
+ * Writes always land in `root`. Reads additionally look in `legacyRoots`, for
+ * deployments whose media volume moved between releases (e.g. `/data/media` →
+ * `/repo/data/media`): the old objects stay readable in place instead of
+ * returning 404 until an operator re-links them with `media:repair`.
  */
 export class LocalMediaStore implements MediaStore {
-  constructor(private readonly root: string) {
+  constructor(
+    private readonly root: string,
+    /** Extra roots searched (canonical layout first, then flat `<root>/<key>`). */
+    private readonly legacyRoots: string[] = [],
+  ) {
     if (!resolve(root)) throw new Error('media root required');
   }
 
@@ -22,8 +31,40 @@ export class LocalMediaStore implements MediaStore {
     return join(this.root, key.slice(0, 1), key.slice(1, 2), key);
   }
 
+  /** Every place a stored object may live: canonical first, then legacy roots. */
+  private candidatePaths(key: string): string[] {
+    const canonical = this.pathOf(key);
+    const candidates = [canonical];
+    const shard = join(key.slice(0, 1), key.slice(1, 2), key);
+    for (const legacy of this.legacyRoots) {
+      candidates.push(join(legacy, shard), join(legacy, key));
+    }
+    return candidates;
+  }
+
+  /**
+   * First existing copy of `key`. Returns the canonical path when it wins, so
+   * callers that only need the path keep behaving as before.
+   */
+  async locate(key: string): Promise<string | null> {
+    for (const candidate of this.candidatePaths(key)) {
+      const info = await stat(candidate, { throwIfNoEntry: false });
+      if (info) return candidate;
+    }
+    return null;
+  }
+
+  /**
+   * Sync disk path for local tools (ffprobe). Prefers an existing copy so a
+   * recording that still lives in a legacy root stays transcribable; otherwise
+   * the canonical path (where new writes go).
+   */
   localPath(key: string): string {
-    return this.pathOf(key);
+    const candidates = this.candidatePaths(key);
+    for (const candidate of candidates) {
+      if (existsSync(candidate)) return candidate;
+    }
+    return candidates[0]!;
   }
 
   async appendPart(key: string, data: Buffer, expectedOffset: number): Promise<'appended' | 'duplicate'> {
@@ -48,7 +89,8 @@ export class LocalMediaStore implements MediaStore {
   }
 
   async finalize(key: string, expectedSize?: number): Promise<MediaStat> {
-    const path = this.pathOf(key);
+    const path = await this.locate(key);
+    if (!path) throw new AppError(ErrorCode.NotFound, 'Stored media is missing.');
     const info = await stat(path, { throwIfNoEntry: false });
     if (!info) throw new AppError(ErrorCode.NotFound, 'Stored media is missing.');
     if (expectedSize !== undefined && info.size !== expectedSize) {
@@ -58,22 +100,24 @@ export class LocalMediaStore implements MediaStore {
   }
 
   async stat(key: string): Promise<MediaStat | null> {
-    const info = await stat(this.pathOf(key), { throwIfNoEntry: false });
+    const located = await this.locate(key);
+    if (!located) return null;
+    const info = await stat(located, { throwIfNoEntry: false });
     return info ? { key, size: info.size } : null;
   }
 
   async read(key: string): Promise<Readable> {
-    const path = this.pathOf(key); // validation
-    const info = await stat(path, { throwIfNoEntry: false });
-    if (!info) throw new AppError(ErrorCode.NotFound, 'Stored media is missing.');
-    return createReadStream(path);
+    const located = await this.locate(key); // also validates the key
+    if (!located) throw new AppError(ErrorCode.NotFound, 'Stored media is missing.');
+    return createReadStream(located);
   }
 
   async readRange(key: string, start: number, endInclusive: number): Promise<Readable> {
     if (start < 0 || endInclusive < start) {
       throw new AppError(ErrorCode.ValidationError, 'Invalid range.');
     }
-    const path = this.pathOf(key);
+    const path = await this.locate(key);
+    if (!path) throw new AppError(ErrorCode.NotFound, 'Stored media is missing.');
     const info = await stat(path, { throwIfNoEntry: false });
     if (!info) throw new AppError(ErrorCode.NotFound, 'Stored media is missing.');
     const end = Math.min(endInclusive, info.size - 1);
