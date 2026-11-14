@@ -276,10 +276,15 @@ async function runSummaryStage(
       .where(eq(voiceSessions.id, stage.voiceSessionId))
       .limit(1);
 
+    // Terms are read now, not snapshotted: regenerating a note for a session
+    // transcribed earlier still sees hotwords added since.
+    const workspaceTerms = await loadWorkspaceTerms(db, stage.workspaceId);
+
     debugLog('calling_summary_adapter');
     const draft = await adapter.summarize({
       transcriptText,
       noteLanguage: sessionRows[0]?.noteLanguage ?? null,
+      ...(workspaceTerms ? { workspaceTerms } : {}),
       model: resolved.meta.model,
       baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
       credential: resolved.credential ?? '',
@@ -417,6 +422,16 @@ async function runSummaryStage(
       summary: `${errorCode}: ${summary}`,
     });
   }
+}
+
+/** The workspace's terminology list (newline-separated hotwords), if any. */
+async function loadWorkspaceTerms(db: Db, workspaceId: string): Promise<string | undefined> {
+  const rows = await db
+    .select({ hotwords: workspaceSettings.hotwords })
+    .from(workspaceSettings)
+    .where(eq(workspaceSettings.workspaceId, workspaceId))
+    .limit(1);
+  return rows[0]?.hotwords.trim() || undefined;
 }
 
 /**
@@ -615,12 +630,9 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
     debugLog('calling_adapter', { provider: resolved.meta.provider, model: resolved.meta.model });
     let result: TranscriptionResult;
     try {
-      const hotwordRows = await db
-        .select({ hotwords: workspaceSettings.hotwords })
-        .from(workspaceSettings)
-        .where(eq(workspaceSettings.workspaceId, stage.workspaceId))
-        .limit(1);
-      const hotwords = hotwordRows[0]?.hotwords.trim() || undefined;
+      // Read at execution time: a session retranscribed after the workspace
+      // added terms must be biased with the current list.
+      const hotwords = await loadWorkspaceTerms(db, stage.workspaceId);
       result = await adapter.transcribe({
         audioPath: mediaStore.localPath(storageKey),
         model: resolved.meta.model,
@@ -1233,9 +1245,11 @@ export async function generateMindMapManually(
     throw new AppError(ErrorCode.Conflict, 'Provider has no summary adapter.', { reason: 'no_adapter' });
   }
 
+  const workspaceTerms = await loadWorkspaceTerms(deps.db, workspaceId);
   const draft = await adapter.summarize({
     transcriptText,
     noteLanguage: sessionRows[0]?.noteLanguage ?? null,
+    ...(workspaceTerms ? { workspaceTerms } : {}),
     model: resolved.meta.model,
     baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
     credential: resolved.credential ?? '',

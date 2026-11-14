@@ -128,6 +128,8 @@ export interface MindMapDraft {
 export interface SummarizeInput {
   transcriptText: string;
   noteLanguage: string | null;
+  /** Workspace terminology (newline-separated hotwords) to spell consistently. */
+  workspaceTerms?: string;
   model: string;
   baseUrl: string;
   credential: string;

@@ -98,6 +98,10 @@ _Avoid_: Public Note, Shared Session
 An external service selected to turn a recording into a transcript.
 _Avoid_: Speech Engine, ASR Vendor
 
+**Workspace Terms（术语与热词）**:
+A per-workspace list of names, product words, and jargon. It is read at the moment a pipeline stage runs, so it biases later transcriptions and every note generation or regeneration — including sessions transcribed before the terms existed — but it never rewrites an existing transcript on its own.
+_Avoid_: Global Dictionary, User Vocabulary
+
 **Summary Provider（摘要供应商）**:
 An external model service selected to produce a note from a transcript.
 _Avoid_: LLM, AI Provider

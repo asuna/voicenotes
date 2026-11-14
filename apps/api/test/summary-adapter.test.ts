@@ -45,6 +45,22 @@ describe('OpenAI summary adapter contract', () => {
     ]);
   });
 
+  it('puts the workspace terms in front of the transcript', async () => {
+    const draft = await adapter.summarize({ ...input('echoterms'), workspaceTerms: 'VoiceNotes\n张伟' });
+    const prompt = draft.blocks.map((block) => block.text).join('\n');
+    expect(prompt).toContain('Workspace terms');
+    expect(prompt).toContain('VoiceNotes, 张伟');
+    expect(prompt).toContain('Transcript:');
+    expect(prompt.indexOf('Workspace terms')).toBeLessThan(prompt.indexOf('Transcript:'));
+  });
+
+  it('omits the terms line when the workspace has none', async () => {
+    const draft = await adapter.summarize(input('echoterms'));
+    const prompt = draft.blocks.map((block) => block.text).join('\n');
+    expect(prompt).not.toContain('Workspace terms');
+    expect(prompt).toContain('Transcript:');
+  });
+
   it('returns the speaker guesses with the draft', async () => {
     const draft = await adapter.summarize(input());
     expect(draft.speakerNames).toEqual([

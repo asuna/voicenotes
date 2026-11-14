@@ -77,6 +77,7 @@ const MICROSOFT_TRANSCRIPTION_OK = {
  *   /ratelimited/ 429; /malformed/ non-JSON 200; /wrongshape/ unexpected shape
  *   /messyspeakers/  summary JSON whose speaker guesses are partly unusable
  *   /echoprompt/     transcription echoes the `prompt` field (workspace hotwords)
+ *   /echoterms/      summary echoes the user prompt (transcript + workspace terms)
  *   /unreachable/  connection reset
  */
 export function startMockProviderServer(): Promise<MockProviderServer> {
@@ -188,6 +189,36 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
       }
       if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
       if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      // Echoes the user prompt back as note content, so a test can prove which
+      // workspace terms were handed to the summary model.
+      if (url.includes('/echoterms/')) {
+        const chunks: Buffer[] = [];
+        request.on('data', (chunk: Buffer) => chunks.push(chunk));
+        request.on('end', () => {
+          let prompt = '';
+          try {
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+              messages?: Array<{ role?: string; content?: string }>;
+            };
+            prompt = body.messages?.find((message) => message.role === 'user')?.content ?? '';
+          } catch {
+            prompt = '';
+          }
+          respond(200, {
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    title: 'Meeting Notes',
+                    sections: [{ heading: 'Prompt', items: [prompt] }],
+                  }),
+                },
+              },
+            ],
+          });
+        });
+        return;
+      }
       // Speaker guesses a real model actually produces: duplicated labels,
       // missing/blank names, junk entries, and the same person twice.
       if (url.includes('/messyspeakers/')) {

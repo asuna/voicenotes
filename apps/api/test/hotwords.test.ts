@@ -114,17 +114,83 @@ describe('workspace hotwords (transcription biasing)', () => {
     const teamHeaders = { 'x-workspace-id': teamId };
     await owner.client.put('/api/workspace/hotwords', { hotwords: 'TeamTerm' }, teamHeaders);
 
-    const personalText = await transcribeWith(
-      owner.client,
-      'personal-recording.wav',
-      {},
-    );
-    const teamText = await transcribeWith(owner.client, 'team-recording.wav', teamHeaders);
+    const personalText = (
+      await transcribeWith(owner.client, 'personal-recording.wav', {})
+    ).text;
+    const teamText = (await transcribeWith(owner.client, 'team-recording.wav', teamHeaders)).text;
 
     expect(personalText).toContain('Prompt: PersonalTerm');
     expect(personalText).not.toContain('TeamTerm');
     expect(teamText).toContain('Prompt: TeamTerm');
     expect(teamText).not.toContain('PersonalTerm');
+  });
+
+  it('applies hotwords added after the first transcription when the session is retranscribed', async () => {
+    const owner = await makeUser('hotword-retx@example.com', 'Retx');
+    const admin = await adminClient();
+    await admin.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/echoprompt/openai/v1`,
+      credential: 'good-key',
+    });
+
+    await owner.client.put('/api/workspace/hotwords', { hotwords: 'FirstTerm' });
+    const { voiceSessionId, firstText } = await transcribeWithPrompt(
+      owner.client,
+      'retx-recording.wav',
+      {},
+    );
+    expect(firstText).toContain('Prompt: FirstTerm');
+
+    // The workspace list changes after the transcript already exists.
+    await owner.client.put('/api/workspace/hotwords', { hotwords: 'SecondTerm' });
+    const retranscribed = await owner.client.post(
+      `/api/sessions/${voiceSessionId}/transcription/retranscribe`,
+      { transcriptLanguage: 'auto', speakerMode: 'auto', expectedSpeakers: null },
+    );
+    expect(retranscribed.status).toBe(200);
+
+    const revised = await waitForTranscript(owner.client, voiceSessionId, (text) =>
+      text.includes('SecondTerm'),
+    );
+    expect(revised).toContain('Prompt: SecondTerm');
+    expect(revised).not.toContain('FirstTerm');
+  });
+
+  it('hands the current workspace terms to note regeneration', async () => {
+    const owner = await makeUser('hotword-notes@example.com', 'Note Terms');
+    const admin = await adminClient();
+    for (const [capability, baseUrl] of [
+      ['transcription', `${harness.mockProviders.baseUrl}/openai/v1`],
+      ['summary', `${harness.mockProviders.baseUrl}/echoterms/openai/v1`],
+    ] as const) {
+      const saved = await admin.put('/api/settings/provider-configs', {
+        scope: 'instance',
+        capability,
+        provider: 'openai',
+        model: capability === 'transcription' ? 'whisper-1' : 'gpt-4o-mini',
+        baseUrl,
+        credential: 'good-key',
+      });
+      expect(saved.status).toBe(200);
+    }
+
+    await owner.client.put('/api/workspace/hotwords', { hotwords: 'AlphaTerm\n张伟' });
+    const { voiceSessionId } = await transcribeWith(owner.client, 'note-terms.wav', {});
+    const autoNote = await waitForNote(owner.client, voiceSessionId);
+    expect(autoNote).toContain('AlphaTerm');
+    expect(autoNote).toContain('张伟');
+
+    // Terms added after the first note still reach the regenerated one.
+    await owner.client.put('/api/workspace/hotwords', { hotwords: 'BetaTerm' });
+    const started = await owner.client.post(`/api/sessions/${voiceSessionId}/note-preview`, {});
+    expect(started.status).toBe(202);
+    const candidate = await waitForPreview(owner.client, voiceSessionId);
+    expect(candidate).toContain('BetaTerm');
+    expect(candidate).not.toContain('AlphaTerm');
   });
 
   it('is readable by members but writable only by admins/owners', async () => {
@@ -161,12 +227,76 @@ describe('workspace hotwords (transcription biasing)', () => {
   });
 });
 
-/** Uploads a 1s silent WAV through the API and returns the finished transcript text. */
+/** Waits for the auto-generated note and returns its markdown. */
+async function waitForNote(
+  client: ReturnType<ApiHarness['newClient']>,
+  voiceSessionId: string,
+): Promise<string> {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const response = await client.get(`/api/sessions/${voiceSessionId}`);
+    const body = (await response.json()) as { note: { markdown: string } | null };
+    if (body.note) return body.note.markdown;
+    if (Date.now() > deadline) throw new Error('note generation stalled');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+/** Waits for the regenerated note preview and returns its candidate markdown. */
+async function waitForPreview(
+  client: ReturnType<ApiHarness['newClient']>,
+  voiceSessionId: string,
+): Promise<string> {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const response = await client.get(`/api/sessions/${voiceSessionId}/note-preview/latest`);
+    const body = (await response.json()) as {
+      preview: { status: string; candidateMarkdown: string | null } | null;
+    };
+    if (body.preview?.status === 'ready' && body.preview.candidateMarkdown) {
+      return body.preview.candidateMarkdown;
+    }
+    if (Date.now() > deadline) throw new Error(`note preview stalled: ${body.preview?.status}`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+/** Polls until the transcript text satisfies `done` (retranscription rewrites it). */
+async function waitForTranscript(
+  client: ReturnType<ApiHarness['newClient']>,
+  voiceSessionId: string,
+  done: (text: string) => boolean,
+  headers: Record<string, string> = {},
+): Promise<string> {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const response = await client.get(`/api/sessions/${voiceSessionId}`, headers);
+    const body = (await response.json()) as {
+      transcript: { segments: Array<{ text: string }> } | null;
+    };
+    const text = body.transcript?.segments.map((segment) => segment.text).join('\n') ?? '';
+    if (text !== '' && done(text)) return text;
+    if (Date.now() > deadline) throw new Error(`transcript did not settle: ${text}`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+/** Uploads a 1s silent WAV, waits for the transcript, and returns its id and text. */
+async function transcribeWithPrompt(
+  client: ReturnType<ApiHarness['newClient']>,
+  filename: string,
+  headers: Record<string, string>,
+): Promise<{ voiceSessionId: string; firstText: string }> {
+  const { voiceSessionId, text } = await transcribeWith(client, filename, headers);
+  return { voiceSessionId, firstText: text };
+}
+
+/** Uploads a 1s silent WAV through the API and returns the session id + transcript text. */
 async function transcribeWith(
   client: ReturnType<ApiHarness['newClient']>,
   filename: string,
   headers: Record<string, string>,
-): Promise<string> {
+): Promise<{ voiceSessionId: string; text: string }> {
   const { execFile } = await import('node:child_process');
   const { mkdtemp, readFile, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
@@ -207,7 +337,12 @@ async function transcribeWith(
     const body = (await response.json()) as {
       transcript: { segments: Array<{ text: string }> } | null;
     };
-    if (body.transcript) return body.transcript.segments.map((segment) => segment.text).join('\n');
+    if (body.transcript) {
+      return {
+        voiceSessionId,
+        text: body.transcript.segments.map((segment) => segment.text).join('\n'),
+      };
+    }
     if (Date.now() > deadline) throw new Error('transcription stalled');
     await new Promise((resolve) => setTimeout(resolve, 250));
   }

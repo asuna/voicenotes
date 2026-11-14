@@ -142,6 +142,26 @@ function parseDraft(content: string): SummaryResult {
   return draft;
 }
 
+/**
+ * User message for the summary call: the workspace's terminology first (so the
+ * note spells products and people the same way the transcript should), then the
+ * transcript, then the requested note language.
+ */
+function summarizePrompt(input: SummarizeInput): string {
+  const terms = input.workspaceTerms
+    ?.split('\n')
+    .map((term) => term.trim())
+    .filter(Boolean)
+    .join(', ');
+  const parts: string[] = [];
+  if (terms) {
+    parts.push(`Workspace terms — use these spellings exactly when they appear: ${terms}.`);
+  }
+  parts.push(`Transcript:\n${input.transcriptText.slice(0, 100_000)}`);
+  if (input.noteLanguage) parts.push(`Write the notes in language code: ${input.noteLanguage}.`);
+  return parts.join('\n\n');
+}
+
 /** OpenAI chat adapter shared by openai and openai-compatible providers. */
 function chatCompletionAdapter(provider: string): SummaryAdapter {
   return {
@@ -163,12 +183,7 @@ function chatCompletionAdapter(provider: string): SummaryAdapter {
             response_format: { type: 'json_object' },
             messages: [
               { role: 'system', content: SYSTEM_PROMPT },
-              {
-                role: 'user',
-                content: `Transcript:\n${input.transcriptText.slice(0, 100_000)}${
-                  input.noteLanguage ? `\n\nWrite the notes in language code: ${input.noteLanguage}.` : ''
-                }`,
-              },
+              { role: 'user', content: summarizePrompt(input) },
             ],
           }),
           signal: input.signal ?? controller.signal,
