@@ -6,6 +6,7 @@ import { apiFetch, readWorkspaceCookie } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
 import { LanguageOptions } from '@/components/LanguageOptions';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 
 const ACCEPT = '.mp3,.m4a,.wav,.ogg,.flac,.mp4,.mov,.webm';
 const ACTIVE_SESSION_KEY = 'vn_active_upload';
@@ -71,6 +72,11 @@ export function UploadForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [resumable, setResumable] = useState<ActiveUpload | null>(null);
   const [busy, setBusy] = useState(false);
+  // Quick-capture flow: dropping a file opens a Popover with the options.
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [transcriptLanguage, setTranscriptLanguage] = useState('auto');
+  const [noteLanguage, setNoteLanguage] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
   const pauseRef = useRef(false);
   const configured = effectiveTranscription !== null;
 
@@ -215,7 +221,17 @@ export function UploadForm({
     event.preventDefault();
     const file = fileInput.current?.files?.[0];
     if (!file) return;
-    void startUpload(file, collectOptions(event.currentTarget));
+    // The compact form keeps its language selects in a portal (outside the form
+    // element), so FormData cannot see them: take them from state instead.
+    const options = compact
+      ? {
+          ...collectOptions(event.currentTarget),
+          transcriptLanguage,
+          noteLanguage: noteLanguage || null,
+        }
+      : collectOptions(event.currentTarget);
+    setOptionsOpen(false);
+    void startUpload(file, options);
   }
 
   async function onResumeBanner() {
@@ -276,11 +292,12 @@ export function UploadForm({
     dt.items.add(file);
     fileInput.current.files = dt.files;
     setFileMeta({ name: file.name, size: file.size });
+    setOptionsOpen(true);
   }
 
   if (compact) {
     return (
-      <form onSubmit={onSubmit} aria-label={dict.home.uploadCta} className="upload-form">
+      <form ref={formRef} onSubmit={onSubmit} aria-label={dict.home.uploadCta} className="upload-form">
         <div
           className={`upload-dropzone upload-dropzone-compact ${dragOver ? 'dragover' : ''}`}
           onDragOver={(event) => {
@@ -362,12 +379,6 @@ export function UploadForm({
           </div>
         ) : null}
 
-        {fileMeta ? (
-          <p className="field-hint" data-testid="file-meta">
-            {dict.home.selectedFile}: {fileMeta.name} ({Math.ceil(fileMeta.size / 1024)} KB)
-          </p>
-        ) : null}
-
         {progress ? (
           <div
             role="progressbar"
@@ -404,19 +415,67 @@ export function UploadForm({
           </p>
         ) : null}
 
-        <LanguageOptions
-          dict={dict}
-          idPrefix="upload-card"
-          layout="inline"
-          disabled={!configured || busy}
-        />
+        {/* Dropping or choosing a file opens these options in a popover; the
+            selects live in a portal, so the form reads their values from state. */}
+        <Popover open={optionsOpen && configured && !busy} onOpenChange={setOptionsOpen}>
+          {fileMeta ? (
+            <PopoverAnchor asChild>
+              <div className="upload-file-row">
+                <span className="min-w-0 flex-1 truncate" data-testid="file-meta">
+                  <Icon name="recording" size={14} />
+                  <span className="truncate">{fileMeta.name}</span>
+                  <span className="text-fg-muted">({Math.ceil(fileMeta.size / 1024)} KB)</span>
+                </span>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-ghost ds-btn-sm"
+                  onClick={() => setOptionsOpen(true)}
+                  data-testid="upload-options-button"
+                >
+                  {dict.home.optionsTitle}
+                  <Icon name="caretDown" size={12} />
+                </button>
+              </div>
+            </PopoverAnchor>
+          ) : null}
+          <PopoverContent align="center" width={360} data-testid="upload-options-popover">
+            <p className="page-description mt-0 mb-2">{dict.home.optionsTitle}</p>
+            <LanguageOptions
+              dict={dict}
+              idPrefix="upload-card"
+              disabled={!configured || busy}
+              transcriptValue={transcriptLanguage}
+              onTranscriptChange={setTranscriptLanguage}
+              noteValue={noteLanguage}
+              onNoteChange={setNoteLanguage}
+            />
+            <div className="upload-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-busy"
+                onClick={() => formRef.current?.requestSubmit()}
+                disabled={!configured || busy}
+                data-testid="upload-start"
+              >
+                <Icon name="upload" size={18} />
+                {dict.home.uploadStart}
+              </button>
+              <button type="button" className="btn" onClick={() => setOptionsOpen(false)}>
+                {dict.home.cancel}
+              </button>
+            </div>
+          </PopoverContent>
+        </Popover>
 
         <div className="upload-actions">
           {progress === null ? (
             <button
-              type="submit"
+              type="button"
               className="btn btn-primary btn-busy"
               disabled={!configured || busy}
+              onClick={() =>
+                fileMeta ? formRef.current?.requestSubmit() : fileInput.current?.click()
+              }
             >
               <Icon name="upload" size={18} />
               {busy ? dict.home.uploading : dict.home.uploadCta}

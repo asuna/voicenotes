@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/Icon';
 import { LanguageOptions } from '@/components/LanguageOptions';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   CaptureError,
   isLoopbackSupported,
@@ -82,8 +83,9 @@ export function Recorder({
   const pausedAccumRef = useRef(0);
   const stoppingRef = useRef(false);
   const lastPushRef = useRef<Promise<void>>(Promise.resolve());
-  const languageRef = useRef<HTMLSelectElement>(null);
-  const noteLanguageRef = useRef<HTMLSelectElement>(null);
+  // Controlled, so choices survive closing the options popover.
+  const [transcriptLanguage, setTranscriptLanguage] = useState('auto');
+  const [noteLanguage, setNoteLanguage] = useState('');
 
   // Feature detection only on the client to avoid a hydration mismatch.
   useEffect(() => {
@@ -217,10 +219,10 @@ export function Recorder({
           // Transcription and note language are chosen separately: the note
           // language may differ from the spoken language, and an empty value
           // means "follow the transcript".
-          transcriptLanguage: languageRef.current?.value ?? 'auto',
+          transcriptLanguage,
           speakerMode: 'auto',
           expectedSpeakers: null,
-          noteLanguage: noteLanguageRef.current?.value || null,
+          noteLanguage: noteLanguage || null,
           autoNote: true,
         },
       );
@@ -337,14 +339,40 @@ export function Recorder({
         <p className="field-hint recorder-unsupported" role="note">{dict.home.recorderUnsupported}</p>
       )}
 
-      <LanguageOptions
-        dict={dict}
-        idPrefix="recorder"
-        disabled={!configured || active}
-        transcriptRef={languageRef}
-        noteRef={noteLanguageRef}
-      />
-      <p className="field-hint">{dict.home.recorderAutoOptions}</p>
+      <div className="recorder-options">
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="ds-btn ds-btn-outline ds-btn-sm"
+              disabled={active}
+              data-testid="recorder-options-button"
+            >
+              <Icon name="settings" size={14} />
+              {dict.home.optionsTitle}
+              <Icon name="caretDown" size={12} />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" width={340} data-testid="recorder-options-popover">
+            <LanguageOptions
+              dict={dict}
+              idPrefix="recorder"
+              disabled={!configured || active}
+              transcriptValue={transcriptLanguage}
+              onTranscriptChange={setTranscriptLanguage}
+              noteValue={noteLanguage}
+              onNoteChange={setNoteLanguage}
+            />
+            <p className="field-hint mb-0">{dict.home.recorderAutoOptions}</p>
+          </PopoverContent>
+        </Popover>
+        {/* Compact summary of the current choices, visible without opening it. */}
+        <span className="text-xs text-fg-muted" data-testid="recorder-options-summary">
+          {transcriptLanguage === 'auto' ? dict.home.languageAuto : transcriptLanguage.toUpperCase()}
+          {' · '}
+          {noteLanguage ? noteLanguage.toUpperCase() : dict.home.noteLanguageNone}
+        </span>
+      </div>
 
       {phase === 'recording' || phase === 'paused' || phase === 'finishing' ? (
         <div className="recorder-live" role="status">

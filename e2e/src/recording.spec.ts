@@ -126,8 +126,13 @@ test.describe('recorder card (录音)', () => {
     await page.getByTestId('home-recorder-toggle').click();
     // Transcription and note language are set separately; the note follows the
     // transcript unless a language is picked.
+    await page.getByTestId('recorder-options-button').click();
+    await expect(page.getByTestId('recorder-options-popover')).toBeVisible();
     await expect(page.locator('#recorder-noteLanguage')).toHaveValue('');
     await page.locator('#recorder-noteLanguage').selectOption('en');
+    // The summary line reflects the choice without reopening the popover.
+    await expect(page.getByTestId('recorder-options-summary')).toContainText(/EN/);
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /录麦克风|Record microphone/ }).click();
 
     // Recording state appears with a running timer.
@@ -218,8 +223,13 @@ test.describe('recorder card (录音)', () => {
     await page.getByTestId('home-recorder-toggle').click();
     // Transcription and note language are set separately; the note follows the
     // transcript unless a language is picked.
+    await page.getByTestId('recorder-options-button').click();
+    await expect(page.getByTestId('recorder-options-popover')).toBeVisible();
     await expect(page.locator('#recorder-noteLanguage')).toHaveValue('');
     await page.locator('#recorder-noteLanguage').selectOption('en');
+    // The summary line reflects the choice without reopening the popover.
+    await expect(page.getByTestId('recorder-options-summary')).toContainText(/EN/);
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /录麦克风|Record microphone/ }).click();
     await expect(page.getByText(/麦克风权限被拒绝|Microphone access was denied/)).toBeVisible();
     // System recording is unaffected by the mic denial.

@@ -92,6 +92,43 @@
    Unlayered on purpose — Tailwind's w-auto loses to the rule above. */
 .ds-input-auto { width: auto; min-width: 8.5rem; }
 
+/* Dropped-file chip in the compact upload card: name, size, options trigger. */
+.upload-file-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.7rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 0.8rem;
+}
+.upload-file-row > span { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.upload-file-row .ds-btn { flex: none; }
+/* Recorder options trigger + the current choice, side by side. */
+.recorder-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; margin-block: 0.9rem 0.2rem; }
+
+/* shadcn Popover surface (Radix): options flyouts for quick capture. */
+.ds-popover { max-width: min(24rem, calc(100vw - 2rem)); }
+.ds-popover[data-state='open'] { animation: popover-in 0.14s ease-out; }
+@keyframes popover-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* shadcn Collapsible content: height animation without measuring in JS. */
+.ds-collapsible-content { overflow: hidden; }
+.ds-collapsible-content[data-state='open'] { animation: collapsible-open 0.18s ease-out; }
+.ds-collapsible-content[data-state='closed'] { animation: collapsible-close 0.16s ease-in; }
+@keyframes collapsible-open {
+  from { height: 0; opacity: 0; }
+  to { height: var(--radix-collapsible-content-height); opacity: 1; }
+}
+@keyframes collapsible-close {
+  from { height: var(--radix-collapsible-content-height); opacity: 1; }
+  to { height: 0; opacity: 0; }
+}
+
 /* Modal (native <dialog>): floating panel for quick capture flows. Centering
    comes from the UA's auto margins; below 640px it becomes a bottom sheet. */
 .ds-modal {

@@ -80,16 +80,19 @@ test.describe('upload and first recording', () => {
     await page.goto('/home');
     await expect(page.getByText(/将使用|Will use/)).toContainText(/openai/);
 
-    // Transcription and note language are separate choices on the upload card.
-    await expect(page.locator('#upload-card-transcriptLanguage')).toHaveValue('auto');
-    await expect(page.locator('#upload-card-noteLanguage')).toHaveValue('');
-    await page.locator('#upload-card-noteLanguage').selectOption('en');
-
     const wavPath = join(import.meta.dirname, '../fixtures/meeting-recording.wav');
     await page.getByLabel(/选择文件|Choose file/).setInputFiles(wavPath);
     await expect(page.getByTestId('file-meta')).toContainText('meeting-recording.wav');
 
-    await page.getByRole('button', { name: /上传录音|Upload recording/ }).click();
+    // Processing options live in a popover now: transcription and note language
+    // are separate choices there, and its button starts the upload.
+    await page.getByTestId('upload-options-button').click();
+    const options = page.getByTestId('upload-options-popover');
+    await expect(options).toBeVisible();
+    await expect(page.locator('#upload-card-transcriptLanguage')).toHaveValue('auto');
+    await expect(page.locator('#upload-card-noteLanguage')).toHaveValue('');
+    await page.locator('#upload-card-noteLanguage').selectOption('en');
+    await page.getByTestId('upload-start').click();
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
     const sessionUrl = page.url();
     // The title starts as the filename; the summary later renames it.
@@ -369,4 +372,64 @@ test.describe('upload and first recording', () => {
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 20_000 });
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/meeting-recording|Meeting Notes/);
   });
+});
+
+/**
+ * Dropping a file onto the home upload zone opens the processing options in a
+ * popover instead of the always-visible fields; picking a file with the dialog
+ * keeps the plain button + options trigger.
+ */
+test('dropping a file opens the processing options popover', async ({ page }, testInfo) => {
+  const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+  testInfo.skip(!mockBase, 'mock provider URL not provided');
+
+  await ensureInitialized(page);
+  if (!page.url().includes('/home')) {
+    await page.goto('/login');
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+  }
+  await expect(page).toHaveURL(/\/home$/);
+  await page.request.put('/api/settings/provider-configs', {
+    headers: { 'x-csrf-token': await currentCsrf(page) },
+    data: {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${mockBase}/openai/v1`,
+      credential: 'good-key',
+    },
+  });
+  await page.reload();
+
+  const wavPath = join(import.meta.dirname, '../fixtures/meeting-recording.wav');
+  const buffer = await readFile(wavPath);
+  await page.getByTestId('upload-dropzone').evaluate(
+    (element, payload) => {
+      const binary = atob(payload.base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+      const file = new File([bytes], payload.name, { type: 'audio/wav' });
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      element.dispatchEvent(new DragEvent('dragover', { bubbles: true, dataTransfer: transfer }));
+      element.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: transfer }));
+    },
+    { base64: buffer.toString('base64'), name: 'dropped-recording.wav' },
+  );
+
+  const options = page.getByTestId('upload-options-popover');
+  await expect(options).toBeVisible();
+  await expect(page.getByTestId('file-meta')).toContainText('dropped-recording.wav');
+  await expect(page.locator('#upload-card-transcriptLanguage')).toBeVisible();
+  await expect(page.getByTestId('upload-start')).toBeVisible();
+
+  // Dismissing keeps the chosen file; the chip row can reopen the options.
+  await options.getByRole('button', { name: /取消|Cancel/ }).click();
+  await expect(options).toBeHidden();
+  await expect(page.getByTestId('file-meta')).toContainText('dropped-recording.wav');
+  await page.getByTestId('upload-options-button').click();
+  await expect(options).toBeVisible();
 });

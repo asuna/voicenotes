@@ -18,6 +18,10 @@ export function LanguageOptions({
   layout = 'stacked',
   transcriptRef,
   noteRef,
+  transcriptValue,
+  onTranscriptChange,
+  noteValue,
+  onNoteChange,
 }: {
   dict: Dictionary;
   /** Keeps the label/select ids unique when both entry points share a page. */
@@ -27,7 +31,14 @@ export function LanguageOptions({
   layout?: 'stacked' | 'inline';
   transcriptRef?: Ref<HTMLSelectElement>;
   noteRef?: Ref<HTMLSelectElement>;
+  /** Controlled mode: keep the choice in React state so it survives a closed popover. */
+  transcriptValue?: string;
+  onTranscriptChange?: (value: string) => void;
+  noteValue?: string;
+  onNoteChange?: (value: string) => void;
 }) {
+  const transcriptControlled = transcriptValue !== undefined;
+  const noteControlled = noteValue !== undefined;
   return (
     <div className={`language-options language-options-${layout}`}>
       <div className="field">
@@ -36,7 +47,9 @@ export function LanguageOptions({
           id={`${idPrefix}-transcriptLanguage`}
           name="transcriptLanguage"
           ref={transcriptRef}
-          defaultValue="auto"
+          {...(transcriptControlled
+            ? { value: transcriptValue, onChange: (event) => onTranscriptChange?.(event.target.value) }
+            : { defaultValue: 'auto' })}
           disabled={disabled}
         >
           <option value="auto">{dict.home.languageAuto}</option>
@@ -50,7 +63,9 @@ export function LanguageOptions({
           id={`${idPrefix}-noteLanguage`}
           name="noteLanguage"
           ref={noteRef}
-          defaultValue=""
+          {...(noteControlled
+            ? { value: noteValue, onChange: (event) => onNoteChange?.(event.target.value) }
+            : { defaultValue: '' })}
           disabled={disabled}
         >
           <option value="">{dict.home.noteLanguageNone}</option>

@@ -130,6 +130,8 @@ interface Dict {
     pause: string;
     resume: string;
     cancelUpload: string;
+    uploadStart: string;
+    cancel: string;
     cancelled: string;
     resumableFound: string;
     resumeUpload: string;
@@ -639,6 +641,8 @@ const zh: Dict = {
     pause: '暂停',
     resume: '继续',
     cancelUpload: '取消上传',
+    uploadStart: '开始上传',
+    cancel: '取消',
     cancelled: '已取消。',
     resumableFound: '检测到未完成的上传，可以继续。',
     resumeUpload: '继续上传',
@@ -1197,6 +1201,8 @@ const en: Dict = {
     pause: 'Pause',
     resume: 'Resume',
     cancelUpload: 'Cancel upload',
+    uploadStart: 'Start upload',
+    cancel: 'Cancel',
     cancelled: 'Cancelled.',
     resumableFound: 'An unfinished upload can be resumed.',
     resumeUpload: 'Resume upload',

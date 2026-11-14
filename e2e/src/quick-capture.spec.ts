@@ -90,7 +90,14 @@ test('the sessions page uploads and records in floating dialogs', async ({ page 
     .getByLabel(/选择文件|Choose file/)
     .setInputFiles(join(import.meta.dirname, '../fixtures/meeting-recording.wav'));
   await expect(uploadDialog.getByTestId('file-meta')).toContainText('meeting-recording.wav');
-  await uploadDialog.getByRole('button', { name: /上传录音|Upload recording/ }).click();
+
+  // The options popover inside the modal must stay interactive (it is portaled
+  // into the <dialog>, not the inert page behind it).
+  await uploadDialog.getByTestId('upload-options-button').click();
+  const options = page.getByTestId('upload-options-popover');
+  await expect(options).toBeVisible();
+  await page.locator('#upload-card-noteLanguage').selectOption('en');
+  await page.getByTestId('upload-start').click();
   await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   await expect(uploadDialog).toBeHidden();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
