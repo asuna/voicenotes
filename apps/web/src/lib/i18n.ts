@@ -223,6 +223,10 @@ interface Dict {
     exportPng: string;
     exportFailed: string;
     collapseAll: string;
+    widen: string;
+    widenExit: string;
+    fullscreen: string;
+    fullscreenExit: string;
     expandAll: string;
     zoomIn: string;
     zoomOut: string;
@@ -863,6 +867,10 @@ const zh: Dict = {
     exportPng: '导出图片',
     exportFailed: '导出失败，请重试。',
     collapseAll: '全部折叠',
+    widen: '放大到整页',
+    widenExit: '退出整页',
+    fullscreen: '全屏',
+    fullscreenExit: '退出全屏',
     expandAll: '全部展开',
     zoomIn: '放大',
     zoomOut: '缩小',
@@ -1426,6 +1434,10 @@ const en: Dict = {
     exportPng: 'Export image',
     exportFailed: 'Export failed. Please try again.',
     collapseAll: 'Collapse all',
+    widen: 'Expand to full page',
+    widenExit: 'Exit full page',
+    fullscreen: 'Fullscreen',
+    fullscreenExit: 'Exit fullscreen',
     expandAll: 'Expand all',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',

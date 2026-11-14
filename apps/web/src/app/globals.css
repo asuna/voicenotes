@@ -358,6 +358,32 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .filter-fields .btn { min-height: 44px; }
 .library-panel .session-list .session-link { padding-block: 1.25rem; }
 
+/* Mind map: "expand to full page" covers everything right of the app sidebar
+   (the layer is portalled into #main-content, which is the content column), and
+   the canvas can take the whole screen through the Fullscreen API. */
+.mindmap-fullbleed {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem 1.25rem 1.25rem;
+  background: var(--surface);
+}
+.mindmap-fullbleed > .relative { flex: 1; min-height: 0; }
+.mindmap-fullbleed .mindmap-canvas { height: 100%; }
+.mindmap-canvas:fullscreen {
+  height: 100dvh;
+  width: 100vw;
+  border: 0;
+  border-radius: 0;
+}
+/* Phones only get fullscreen (see MindMap): the wide layer is desktop-only. */
+@media (max-width: 767px) {
+  .mindmap-fullbleed { padding: 0.75rem 0.9rem 1rem; }
+}
+
 /* Detail, documents, player and editing states */
 .session-page { display: grid; gap: 1.5rem; }
 .session-heading { padding-bottom: 1.25rem; border-bottom: 1px solid var(--border); }

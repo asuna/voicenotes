@@ -170,9 +170,12 @@ export async function SessionsWorkspace({
           bottom) instead of being pushed down by a full-width header. On
           narrow viewports the column is ordered above the list. */}
       <div
-        className={`flex min-w-0 min-h-0 flex-col max-md:order-first ${
+        // Positioning root for surfaces that take the whole content column
+        // (the mind map's full-page layer) without covering the sidebar.
+        className={`relative flex min-w-0 min-h-0 flex-col max-md:order-first ${
           detail ? 'flex-1' : 'max-md:flex-none md:flex-1'
         }`}
+        data-testid="sessions-content"
       >
         <ShellTopBar dict={dict} locale={locale} theme={theme} />
         {detail ? (

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/Icon';
 import { apiFetch } from '@/lib/api-client';
@@ -152,6 +153,11 @@ export function MindMap({
   const [generating, setGenerating] = useState(false);
   const [generateFailed, setGenerateFailed] = useState(false);
   const [view, setView] = useState<ViewState>({ x: 12, y: 12, k: 1 });
+  // Expanded over the whole content area (right of the app sidebar) and native
+  // fullscreen: phones only get fullscreen, where the map owns the screen.
+  const [wide, setWide] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef(view);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -187,7 +193,44 @@ export function MindMap({
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
+    // Re-attach when the canvas moves between the card and the full-page layer.
+  }, [wide]);
+
+  useEffect(() => {
+    // The sessions content column sits right of the sidebar; #main-content is
+    // the fallback for surfaces without the merged sidebar.
+    setPortalHost(
+      document.querySelector<HTMLElement>('[data-testid="sessions-content"]') ??
+        document.getElementById('main-content'),
+    );
   }, []);
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === canvasRef.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  async function toggleFullscreen() {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    try {
+      if (document.fullscreenElement === canvas) {
+        await document.exitFullscreen();
+        return;
+      }
+      await canvas.requestFullscreen();
+      if (window.matchMedia('(max-width: 767px)').matches) {
+        // Best effort: phones read a mind map sideways. Browsers may refuse.
+        const orientation = screen.orientation as (ScreenOrientation & {
+          lock?: (mode: string) => Promise<void>;
+        }) | undefined;
+        await orientation?.lock?.('landscape').catch(() => undefined);
+      }
+    } catch {
+      // No Fullscreen API (or the request was refused): stay inline.
+    }
+  }
 
   const layout = useMemo(() => {
     if (!root) return null;
@@ -302,6 +345,39 @@ export function MindMap({
       return { k, x: cx - (cx - v.x) * applied, y: cy - (cy - v.y) * applied };
     });
   }
+
+  /** Centre the whole map in the current canvas, never zooming past 100%. */
+  function fitToCanvas() {
+    const canvas = canvasRef.current;
+    if (!canvas || !layout) return;
+    const pad = 24;
+    const k = clampK(
+      Math.min(
+        1,
+        (canvas.clientWidth - pad * 2) / Math.max(1, layout.width),
+        (canvas.clientHeight - pad * 2) / Math.max(1, layout.height),
+      ),
+    );
+    setView({
+      x: (canvas.clientWidth - layout.width * k) / 2,
+      y: (canvas.clientHeight - layout.height * k) / 2,
+      k,
+    });
+  }
+
+  // Entering the full-page layer or fullscreen changes the canvas size, so the
+  // map is refitted (and on rotation/resize while it owns the screen).
+  useEffect(() => {
+    if (!wide && !fullscreen) return;
+    const frame = requestAnimationFrame(() => fitToCanvas());
+    const onResize = () => fitToCanvas();
+    window.addEventListener('resize', onResize);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', onResize);
+    };
+    // fitToCanvas reads layout and refs; re-run when the canvas appears/moves.
+  }, [wide, fullscreen, layout]);
 
   function zoomFromCenter(factor: number) {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -544,12 +620,32 @@ export function MindMap({
     );
   }
 
-  return (
-    <div>
+  const panel = (
+    <>
       <div className="section-heading flex-wrap">
         <h2 className="section-title m-0 flex-none whitespace-nowrap">{dict.title}</h2>
         <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
           {triggerButton('mindmap-regenerate')}
+          <button
+            type="button"
+            className="ds-btn ds-btn-ghost ds-btn-sm ds-desktop-only"
+            aria-pressed={wide}
+            onClick={() => setWide((prev) => !prev)}
+            data-testid="mindmap-widen"
+          >
+            <Icon name={wide ? 'close' : 'expand'} size={13} />
+            <span>{wide ? dict.widenExit : dict.widen}</span>
+          </button>
+          <button
+            type="button"
+            className="ds-btn ds-btn-ghost ds-btn-sm"
+            aria-pressed={fullscreen}
+            onClick={() => void toggleFullscreen()}
+            data-testid="mindmap-fullscreen"
+          >
+            <Icon name={fullscreen ? 'close' : 'expand'} size={13} />
+            <span>{fullscreen ? dict.fullscreenExit : dict.fullscreen}</span>
+          </button>
           <button
             type="button"
             className="ds-btn ds-btn-ghost ds-btn-sm"
@@ -623,11 +719,11 @@ export function MindMap({
         </p>
       ) : null}
       {layout ? (
-        <div className="relative">
+        <div className={wide ? 'relative flex-1 min-h-0' : 'relative'}>
           <div
             ref={canvasRef}
-            className="relative select-none touch-none overflow-hidden rounded-[var(--radius)] border border-border bg-surface-muted cursor-grab active:cursor-grabbing"
-            style={{ height: 440 }}
+            className="mindmap-canvas relative select-none touch-none overflow-hidden rounded-[var(--radius)] border border-border bg-surface-muted cursor-grab active:cursor-grabbing"
+            style={{ height: wide ? '100%' : 440 }}
             onPointerDown={onPointerDown}
             onDoubleClick={() => setView({ x: 12, y: 12, k: 1 })}
             data-testid="mindmap-canvas"
@@ -815,12 +911,38 @@ export function MindMap({
               >
                 <Icon name="merge" size={13} />
               </button>
+              {/* The header buttons sit outside the fullscreen element, so the
+                  canvas carries its own way out (Escape works too). */}
+              {fullscreen ? (
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+                  aria-label={dict.fullscreenExit}
+                  title={dict.fullscreenExit}
+                  onClick={() => void toggleFullscreen()}
+                  data-testid="mindmap-exit-fullscreen"
+                >
+                  <Icon name="close" size={13} />
+                </button>
+              ) : null}
             </div>
           </div>
         </div>
       ) : null}
-    </div>
+    </>
   );
+
+  if (wide && portalHost) {
+    // Portalled into #main-content (position: relative) so the layer covers
+    // everything right of the sidebar without touching the sidebar itself.
+    return createPortal(
+      <div className="mindmap-fullbleed" data-testid="mindmap-fullbleed">
+        {panel}
+      </div>,
+      portalHost,
+    );
+  }
+  return <div>{panel}</div>;
 }
 
 function countDescendants(node: MindMapNodeDto): number {

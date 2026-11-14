@@ -30,6 +30,7 @@ import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/ssr/ArrowSquareOu
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown';
 import { WaveformIcon } from '@phosphor-icons/react/dist/ssr/Waveform';
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X';
+import { CornersOutIcon } from '@phosphor-icons/react/dist/ssr/CornersOut';
 const icons = {
   back: ArrowLeftIcon,
   forward: ArrowRightIcon,
@@ -63,6 +64,7 @@ const icons = {
   stop: StopIcon,
   upload: UploadSimpleIcon,
   close: XIcon,
+  expand: CornersOutIcon,
 } as const;
 
 /** Decorative icons only: the enclosing control owns its accessible label. */

@@ -14,11 +14,11 @@ export function MainPane({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const legacy = pathname.startsWith('/settings') || pathname.startsWith('/ops');
   return legacy ? (
-    <main id="main-content" className="flex-1 min-h-0 overflow-y-auto outline-none" tabIndex={-1}>
+    <main id="main-content" className="relative flex-1 min-h-0 overflow-y-auto outline-none" tabIndex={-1}>
       <div className="app-main">{children}</div>
     </main>
   ) : (
-    <main id="main-content" className="flex-1 min-h-0 flex flex-col overflow-hidden outline-none" tabIndex={-1}>
+    <main id="main-content" className="relative flex-1 min-h-0 flex flex-col overflow-hidden outline-none" tabIndex={-1}>
       {children}
     </main>
   );

@@ -8,9 +8,13 @@ export const metadata = { title: 'Voice Session' };
  */
 export default async function LegacySessionDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
   const { id } = await params;
-  return <SessionsWorkspace selectedId={id} tab="transcript" requireExist />;
+  // Deep links carry the tab too, so /sessions/<id>?tab=mindmap opens the map.
+  const { tab } = await searchParams;
+  return <SessionsWorkspace selectedId={id} tab={tab ?? 'transcript'} requireExist />;
 }
