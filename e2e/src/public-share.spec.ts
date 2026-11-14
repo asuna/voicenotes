@@ -15,7 +15,10 @@ const transcript = {
   ],
 };
 
-async function mockContent(page: Page, content = { note, transcript }) {
+async function mockContent(
+  page: Page,
+  content: { note: typeof note | null; transcript: typeof transcript } = { note, transcript },
+) {
   await page.route(apiPattern, (route) => route.fulfill({ json: content }));
 }
 
@@ -191,4 +194,34 @@ test('fits desktop and narrow mobile in both locales and themes', async ({ page,
     expect(formatBounds!.width).toBeGreaterThan(120);
     await page.screenshot({ path: testInfo.outputPath(`share-${view.width}-${view.theme}.png`), fullPage: true });
   }
+});
+
+test('uses the wide viewport side by side and keeps a single section centered', async ({
+  page,
+}, testInfo) => {
+  await mockContent(page);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(sharePath);
+  await expect(page.locator('#shared-note')).toBeVisible();
+
+  // The card lays note and transcript out as two grid columns on the same row
+  // instead of stacking them inside a narrow reading column.
+  const card = page.locator('.public-share-card');
+  await expect(card).toHaveCSS('display', 'grid');
+  const noteBox = await page.locator('#shared-note').boundingBox();
+  const transcriptBox = await page.locator('#shared-transcript').boundingBox();
+  expect(noteBox!.x).toBeLessThan(transcriptBox!.x);
+  expect(noteBox!.y).toBe(transcriptBox!.y);
+  // The reading container itself fills the wide viewport.
+  const pageBox = await page.locator('.public-share-page').boundingBox();
+  expect(pageBox!.width).toBeGreaterThan(1200);
+  await expectNoOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('share-wide-1600.png'), fullPage: true });
+
+  // Without a note, the transcript stays a single centered column.
+  await mockContent(page, { note: null, transcript });
+  await page.goto(sharePath);
+  await expect(page.locator('#shared-transcript')).toBeVisible();
+  await expect(page.locator('.public-share-card')).toHaveCSS('display', 'block');
+  await expectNoOverflow(page);
 });
