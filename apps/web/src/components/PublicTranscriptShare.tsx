@@ -9,6 +9,7 @@ import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 import { SelectCombobox } from '@/components/ui/select-combobox';
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 type ShareLabels = Dictionary['share'];
 type ExportFormat = 'md' | 'txt' | 'pdf' | 'docx' | 'srt';
 interface SharedContent {
@@ -152,17 +153,19 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
         ) : null}
 
         {!loading && view === 'ready' ? (
-          <>
+          <Tabs defaultValue={note ? 'note' : 'transcript'}>
             {hasContent ? (
-              <nav className="public-share-nav" aria-label={labels.contents}>
-                {note ? <a href="#shared-note"><Icon name="note" size={18} />{labels.noteTitle}</a> : null}
-                {transcript ? <a href="#shared-transcript"><Icon name="recording" size={18} />{labels.transcriptTitle}<span className="item-count">{transcript.segments.length}</span></a> : null}
-              </nav>
+              <div className="public-share-nav">
+                <TabsList aria-label={labels.contents}>
+                  {note ? <TabsTrigger value="note"><Icon name="note" size={18} />{labels.noteTitle}</TabsTrigger> : null}
+                  {transcript ? <TabsTrigger value="transcript"><Icon name="recording" size={18} />{labels.transcriptTitle}<span className="item-count">{transcript.segments.length}</span></TabsTrigger> : null}
+                </TabsList>
+              </div>
             ) : <div className="public-share-state"><Icon name="note" size={28} /><h2>{labels.emptyTitle}</h2><p>{labels.emptyContent}</p></div>}
 
             {note ? (
-              <section id="shared-note" className="public-share-section" aria-labelledby="shared-note-title" tabIndex={-1}>
-                <div className="public-section-heading"><h2 id="shared-note-title"><Icon name="note" />{labels.noteTitle}</h2></div>
+              <TabsContent value="note" id="shared-note" className="public-share-section">
+                <div className="public-section-heading"><h2><Icon name="note" />{labels.noteTitle}</h2></div>
                 {note.markdown.trim() ? (
                   <div className="markdown-body public-share-note">
                     <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{
@@ -176,13 +179,13 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
                     }}>{note.markdown}</ReactMarkdown>
                   </div>
                 ) : <p className="empty-state">{labels.emptyNote}</p>}
-              </section>
+              </TabsContent>
             ) : null}
 
             {transcript ? (
-              <section id="shared-transcript" className="public-share-section" aria-labelledby="shared-transcript-title" tabIndex={-1}>
+              <TabsContent value="transcript" id="shared-transcript" className="public-share-section">
                 <div className="public-section-heading">
-                  <h2 id="shared-transcript-title"><Icon name="recording" />{labels.transcriptTitle}</h2>
+                  <h2><Icon name="recording" />{labels.transcriptTitle}</h2>
                   {transcript.language ? <span className="field-hint">{labels.language}: {transcript.language}</span> : null}
                 </div>
                 {transcript.segments.length ? (
@@ -221,9 +224,9 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
                     </ol>
                   </>
                 ) : <p className="empty-state">{labels.emptyTranscript}</p>}
-              </section>
+              </TabsContent>
             ) : null}
-          </>
+          </Tabs>
         ) : null}
       </article>
       <footer className="public-share-footer">{labels.privacyHint}</footer>

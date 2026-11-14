@@ -36,7 +36,7 @@ async function expectNoOverflow(page: Page) {
   expect(overflow).toEqual({ page: false, controls: [] });
 }
 
-test('renders note before transcript, with safe Markdown and keyboard navigation', async ({ page }) => {
+test('renders the note tab first, with safe Markdown and keyboard navigation', async ({ page }) => {
   const externalRequests: string[] = [];
   page.on('request', (request) => { if (request.url().startsWith('https://example.com')) externalRequests.push(request.url()); });
   await mockContent(page);
@@ -53,13 +53,16 @@ test('renders note before transcript, with safe Markdown and keyboard navigation
   await expect(page.getByRole('link', { name: '参考资料' })).toHaveAttribute('rel', 'noopener noreferrer');
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   await expect(page.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer');
-  expect(await page.locator('#shared-note').evaluate((element) => Boolean(element.nextElementSibling?.matches('#shared-transcript')))).toBe(true);
+  // Tabs render only the active panel's content: the transcript tab starts hidden.
+  await expect(page.locator('#shared-transcript')).toBeHidden();
   await page.keyboard.press('Tab');
   await expect(page.locator('.skip-link')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#main-content')).toBeFocused();
-  await page.getByRole('navigation').getByRole('link', { name: /转录稿/ }).click();
-  await expect(page.locator('#shared-transcript')).toBeFocused();
+  // Switching tabs swaps the panel in place — no anchor scrolling.
+  await page.getByRole('tab', { name: /转录稿/ }).click();
+  await expect(page.locator('#shared-note')).toBeHidden();
+  await expect(page.locator('#shared-transcript')).toBeVisible();
   await expect(page.locator('.public-transcript time').last()).toHaveText('1:01:01');
   await page.getByLabel('显示时间戳').uncheck();
   await expect(page.locator('.public-transcript time')).toHaveCount(0);
@@ -75,11 +78,23 @@ for (const kind of ['note-only', 'transcript-only', 'empty', 'empty-bodies'] as 
     await page.goto(sharePath);
     await expect(page.locator('article')).toHaveAttribute('aria-busy', 'false');
     await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
-    await expect(page.locator('#shared-note')).toHaveCount(kind === 'note-only' || kind === 'empty-bodies' ? 1 : 0);
-    await expect(page.locator('#shared-transcript')).toHaveCount(kind === 'transcript-only' || kind === 'empty-bodies' ? 1 : 0);
+    // Only the active tab's content mounts; the note tab is the default.
+    if (kind === 'note-only' || kind === 'empty-bodies') {
+      await expect(page.locator('#shared-note')).toBeVisible();
+    } else {
+      await expect(page.locator('#shared-note')).toBeHidden();
+    }
+    if (kind === 'transcript-only') {
+      await expect(page.locator('#shared-transcript')).toBeVisible();
+    } else {
+      await expect(page.locator('#shared-transcript')).toBeHidden();
+    }
     if (kind === 'empty') await expect(page.getByRole('heading', { name: '暂无分享内容' })).toBeVisible();
     if (kind === 'empty-bodies') {
       await expect(page.getByText('摘要暂无正文。')).toBeVisible();
+      // Switching to the transcript tab swaps the empty-body panel in place.
+      await page.getByRole('tab', { name: /转录稿/ }).click();
+      await expect(page.locator('#shared-transcript')).toHaveCount(1);
       await expect(page.getByText('转录稿暂无片段。')).toBeVisible();
     }
     if (kind !== 'transcript-only') await expect(page.getByRole('button', { name: '下载转录稿' })).toHaveCount(0);
@@ -110,6 +125,8 @@ test('keeps password form visible while unlocking, reports errors and unlocks bo
   await expect.poll(() => Boolean(finishUnlock)).toBe(true);
   finishUnlock!();
   await expect(page.locator('#shared-note')).toBeVisible();
+  // The transcript arrives under its own tab, swapped in in place.
+  await page.getByRole('tab', { name: /转录稿/ }).click();
   await expect(page.locator('#shared-transcript')).toBeVisible();
 });
 
@@ -151,6 +168,8 @@ test('downloads all five transcript formats with password, pending and failure f
   await page.goto(sharePath);
   await page.getByLabel('访问密码', { exact: true }).fill('correct-password');
   await page.getByRole('button', { name: '查看内容' }).click();
+  // Export controls live in the transcript tab; switch to it first.
+  await page.getByRole('tab', { name: /转录稿/ }).click();
   await page.getByRole('button', { name: '下载转录稿' }).click();
   await expect(page.locator('main').getByRole('alert')).toContainText('导出失败');
   fail = false;
@@ -186,6 +205,9 @@ test('fits desktop and narrow mobile in both locales and themes', async ({ page,
     await page.goto(sharePath);
     await expect(page.locator('#shared-note')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', view.theme);
+    // Export controls live in the transcript tab; switch before measuring them.
+    await page.getByRole('tab', { name: /转录稿|Transcript/ }).click();
+    await expect(page.locator('#shared-transcript')).toBeVisible();
     await expectNoOverflow(page);
     const formatBounds = await page.locator('#share-export-format').boundingBox();
     expect(formatBounds!.width).toBeGreaterThan(120);

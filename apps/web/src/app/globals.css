@@ -854,15 +854,13 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .public-share-heading { padding: clamp(1.5rem, 4vw, 3rem); }
 .public-share-heading h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.25rem); line-height: 1.35; letter-spacing: -0.035em; }
 .public-share-heading > p { margin: 0.75rem 0 0; color: var(--text-muted); }
-.public-share-nav { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.6rem clamp(1rem, 4vw, 3rem); border-block: 1px solid var(--border); background: var(--surface); }
-.public-share-nav a { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0.5rem 0.85rem; border-radius: var(--radius); color: var(--text); font-weight: 600; }
-.public-share-nav a:hover { background: var(--accent-muted); color: var(--accent); text-decoration: none; }
-.public-share-section { padding: clamp(1.5rem, 4vw, 3rem); scroll-margin-top: 5rem; }
-.public-share-section + .public-share-section { border-top: 1px solid var(--border); }
+.public-share-nav { position: sticky; top: 0; z-index: 10; display: flex; padding: 0.6rem clamp(1rem, 4vw, 3rem); border-block: 1px solid var(--border); background: var(--surface); }
+.public-share-nav .ds-tabs-trigger { display: inline-flex; align-items: center; gap: 0.4rem; }
+.public-share-section { padding: clamp(1.5rem, 4vw, 3rem); }
 .public-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem; margin-bottom: 1.5rem; }
 .public-section-heading h2 { display: flex; align-items: center; gap: 0.6rem; margin: 0; font-size: 1.1rem; }
 .public-section-heading h2 .icon { color: var(--accent); }
-.public-share-note { max-width: 72ch; font-size: 1rem; line-height: 1.9; }
+.public-share-note { font-size: 1rem; line-height: 1.9; }
 .public-share-note > :first-child { margin-top: 0; }
 .public-share-note > :last-child { margin-bottom: 0; }
 .public-share-note h3 { margin: 1.8rem 0 0.6rem; font-size: 1.1rem; line-height: 1.5; }

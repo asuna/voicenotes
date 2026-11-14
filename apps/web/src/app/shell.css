@@ -384,6 +384,8 @@
 }
 .ds-tabs-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ds-tabs-content { display: grid; gap: 1.5rem; outline: none; }
+/* Radix sets `hidden` on inactive panels; author `display` would beat the UA rule. */
+.ds-tabs-content[hidden] { display: none; }
 
 /* API reference (/docs): Scalar owns the whole pane and scrolls inside itself. */
 .docs-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
