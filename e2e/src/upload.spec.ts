@@ -433,3 +433,63 @@ test('dropping a file opens the processing options popover', async ({ page }, te
   await page.getByTestId('upload-options-button').click();
   await expect(options).toBeVisible();
 });
+
+/**
+ * Regression: the merged sidebar selects sessions through client-side links on
+ * the same /sessions route, so the reading pane is re-rendered in place rather
+ * than remounted. The header (title, status, tags) must follow the newly
+ * selected session instead of keeping the first selection's state.
+ */
+test('switching sessions in the sidebar updates the reading pane header', async ({ page }, testInfo) => {
+  const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+  testInfo.skip(!mockBase, 'mock provider URL not provided');
+
+  await ensureInitialized(page);
+  if (!page.url().includes('/home')) {
+    await page.goto('/login');
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+  }
+  await expect(page).toHaveURL(/\/home$/);
+
+  await page.request.put('/api/settings/provider-configs', {
+    headers: { 'x-csrf-token': await currentCsrf(page) },
+    data: {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${mockBase}/openai/v1`,
+      credential: 'good-key',
+    },
+  });
+
+  // Two sessions with titles we control. The rename is explicit (PATCH) rather
+  // than uploaded-file-derived: the mock summary pipeline renames untouched
+  // sessions, which would otherwise race this assertion.
+  const buffer = await readFile(join(import.meta.dirname, '../fixtures/meeting-recording.wav'));
+  for (const title of ['switch-alpha', 'switch-beta']) {
+    const created = await page.request.post('/api/uploads', {
+      headers: { 'x-csrf-token': await currentCsrf(page) },
+      multipart: {
+        file: { name: `${title}.wav`, mimeType: 'audio/wav', buffer },
+      },
+    });
+    expect(created.status()).toBe(201);
+    const { voiceSessionId } = (await created.json()) as { voiceSessionId: string };
+    const renamed = await page.request.patch(`/api/sessions/${voiceSessionId}`, {
+      headers: { 'x-csrf-token': await currentCsrf(page) },
+      data: { title },
+    });
+    expect(renamed.ok()).toBe(true);
+  }
+
+  await page.goto('/sessions');
+  // The beta click is the regression: with a stale in-place re-render the
+  // header still shows alpha's title there. Back to alpha proves it follows.
+  for (const title of ['switch-alpha', 'switch-beta', 'switch-alpha']) {
+    await page.getByRole('link', { name: title }).first().click();
+    await expect(page.getByTestId('session-title')).toHaveText(title);
+  }
+});

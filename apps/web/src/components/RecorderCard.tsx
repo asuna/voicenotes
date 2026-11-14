@@ -21,7 +21,7 @@ export function RecorderCard({
   const [expanded, setExpanded] = useState(false);
   return (
     <Collapsible open={expanded} onOpenChange={setExpanded} asChild>
-      <section className="ds-card ds-lift px-6 py-5" data-testid="home-recorder">
+      <section className="ds-card ds-lift home-strip-card home-capture-card px-6 py-4" data-testid="home-recorder">
         <CollapsibleTrigger asChild>
           <button
             type="button"
@@ -46,8 +46,10 @@ export function RecorderCard({
             />
           </button>
         </CollapsibleTrigger>
-        <CollapsibleContent className="ds-collapsible-content">
-          <div className="mt-3">{children}</div>
+        {/* Floats over the content below (see .home-capture-pop) so expanding
+            the recorder never pushes the list down. */}
+        <CollapsibleContent className="ds-collapsible-content home-capture-pop" data-testid="home-recorder-panel">
+          <div>{children}</div>
         </CollapsibleContent>
       </section>
     </Collapsible>

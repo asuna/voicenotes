@@ -252,12 +252,63 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .upload-file-field input[type='file'] { display: block; border: 0; border-radius: 0; padding: 0; min-height: 40px; background: transparent; font-size: 0.78rem; }
 input[type='file']::file-selector-button { min-height: 38px; margin-right: 0.75rem; padding: 0.5rem 0.8rem; border: 1px solid var(--input-border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity: 0.65; }
-/* Compact home dropzone: prototype-style hero row (icon tile + title + hint). */
-.upload-dropzone-compact { display: flex; align-items: center; gap: 1rem; padding: 1.5rem 2rem; cursor: pointer; }
+/* Compact home dropzone: a single strip row (icon tile + title + hint) that is
+   exactly as tall as the live rail card next to it. The form is the positioning
+   root for the floating panel and outranks the recent-sessions table. */
+.upload-form-compact { position: relative; z-index: 30; }
+.upload-dropzone-compact { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.5rem; min-height: 5.5rem; cursor: pointer; }
 .upload-dropzone-compact:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .upload-dropzone-compact .section-icon { width: 46px; height: 46px; border-radius: 14px; flex: none; }
 .upload-dropzone-compact .upload-hero-title { display: block; font-size: 0.875rem; font-weight: 600; }
 .upload-dropzone-compact .upload-hero-hint { display: block; margin: 0.15rem 0 0; font-size: 0.72rem; }
+.upload-hero-provider { flex: none; font-size: 0.72rem; white-space: nowrap; }
+.upload-hero-warning { color: var(--danger); }
+/* Everything that only exists once a file is picked (chip row, progress,
+   banners, the primary action) floats over the list below instead of growing
+   the row and pushing the dashboard content down. */
+.upload-float-panel {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 30;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  box-shadow: var(--popover-shadow);
+}
+.upload-float-panel .upload-file-row { margin-top: 0; }
+.upload-float-panel .upload-actions { padding-top: 0.85rem; }
+/* The quick-capture modal hosts the same compact form: there is no dashboard
+   list below it to protect, and the dialog body already scrolls, so the panel
+   flows as a plain block there. */
+.ds-modal-body .upload-float-panel {
+  position: static;
+  margin-top: 0.6rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+/* Dashboard top strip: the two capture cards and the live rail card share one
+   collapsed height, so the top of the page reads as a single band. */
+.home-strip-card { min-height: 5.5rem; }
+/* Expanding the recorder floats its controls over the content below, exactly
+   like the upload card's panel. The card needs its own z-index: ds-lift's hover
+   transform makes it a stacking context, so a z-index on the panel alone would
+   not lift it above the recent-sessions table. */
+.home-capture-card { position: relative; z-index: 30; }
+.home-capture-pop {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 30;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  box-shadow: var(--popover-shadow);
+}
 .upload-dropzone { position: relative; border: 1.5px dashed var(--border); border-radius: var(--panel-radius); padding: 1rem 1.1rem; }
 .upload-dropzone.dragover { border-color: var(--accent); background: var(--accent-muted); }
 .upload-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; padding: 1rem 0 0; border: 0; border-top: 1px solid var(--border); }

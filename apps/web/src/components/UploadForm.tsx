@@ -297,7 +297,7 @@ export function UploadForm({
 
   if (compact) {
     return (
-      <form ref={formRef} onSubmit={onSubmit} aria-label={dict.home.uploadCta} className="upload-form">
+      <form ref={formRef} onSubmit={onSubmit} aria-label={dict.home.uploadCta} className="upload-form upload-form-compact">
         <div
           className={`upload-dropzone upload-dropzone-compact ${dragOver ? 'dragover' : ''}`}
           onDragOver={(event) => {
@@ -323,10 +323,23 @@ export function UploadForm({
           <span className="section-icon" aria-hidden="true">
             <Icon name="upload" size={20} />
           </span>
-          <span className="min-w-0">
+          <span className="min-w-0 flex-1">
             <span className="upload-hero-title">{dict.home.dropTitle}</span>
-            <span className="field-hint upload-hero-hint">{dict.home.uploadHint}</span>
+            {configured ? (
+              <span className="field-hint upload-hero-hint">{dict.home.uploadHint}</span>
+            ) : (
+              <span className="field-hint upload-hero-hint upload-hero-warning" role="alert">
+                <strong>{dict.home.providerMissing}</strong> · {dict.home.providerMissingDetail}
+              </span>
+            )}
           </span>
+          {/* Provider in use rides at the end of the row (the live rail keeps a
+              badge there too) so the collapsed card stays two lines tall. */}
+          {configured ? (
+            <span className="field-hint upload-hero-provider max-sm:hidden">
+              {dict.home.providerUsing} {effectiveTranscription!.provider} / {effectiveTranscription!.model}
+            </span>
+          ) : null}
           <input
             id="upload-file"
             ref={fileInput}
@@ -355,142 +368,138 @@ export function UploadForm({
           />
         </div>
 
-        {configured ? (
-          <p className="field-hint upload-provider">
-            {dict.home.providerUsing}: {effectiveTranscription!.provider} / {effectiveTranscription!.model}
-          </p>
-        ) : (
-          <div className="error-banner" role="alert">
-            <strong>{dict.home.providerMissing}</strong>
-            <br />
-            {dict.home.providerMissingDetail}
-          </div>
-        )}
+        {/* Picking a file (or resuming, progressing, failing) opens this panel.
+            It floats over the list below instead of growing the row, so the
+            dashboard top strip keeps the height of the live rail card. */}
+        {resumable || progress || error || notice || fileMeta ? (
+          <div className="upload-float-panel" data-testid="upload-panel">
 
-        {resumable ? (
-          <div className="resumable-banner" role="status">
-            <span>{dict.home.resumableFound}</span>
-            <button type="button" className="btn" onClick={() => void onResumeBanner()}>
-              {dict.home.resumeUpload}
-            </button>
-            <button type="button" className="btn" onClick={() => void onDiscard()}>
-              {dict.home.discardUpload}
-            </button>
-          </div>
-        ) : null}
-
-        {progress ? (
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            data-testid="upload-progress"
-            style={{ margin: '0.75rem 0' }}
-          >
-            <div
-              style={{
-                height: '0.5rem',
-                borderRadius: 999,
-                background: 'var(--surface-muted)',
-                overflow: 'hidden',
-              }}
-            >
-              <div style={{ width: `${percent}%`, height: '100%', background: 'var(--accent)' }} />
+          {resumable ? (
+            <div className="resumable-banner" role="status">
+              <span>{dict.home.resumableFound}</span>
+              <button type="button" className="btn" onClick={() => void onResumeBanner()}>
+                {dict.home.resumeUpload}
+              </button>
+              <button type="button" className="btn" onClick={() => void onDiscard()}>
+                {dict.home.discardUpload}
+              </button>
             </div>
-            <p className="field-hint">
-              {dict.home.progress} {percent}%
+          ) : null}
+
+          {progress ? (
+            <div
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percent}
+              data-testid="upload-progress"
+              style={{ margin: '0.75rem 0' }}
+            >
+              <div
+                style={{
+                  height: '0.5rem',
+                  borderRadius: 999,
+                  background: 'var(--surface-muted)',
+                  overflow: 'hidden',
+                }}
+              >
+                <div style={{ width: `${percent}%`, height: '100%', background: 'var(--accent)' }} />
+              </div>
+              <p className="field-hint">
+                {dict.home.progress} {percent}%
+              </p>
+            </div>
+          ) : null}
+
+          {error ? (
+            <p className="error-banner" role="alert" style={{ marginTop: '1rem' }}>
+              {error}
             </p>
-          </div>
-        ) : null}
+          ) : null}
+          {notice ? (
+            <p className="field-hint" role="status" style={{ marginTop: '0.5rem' }}>
+              {notice}
+            </p>
+          ) : null}
 
-        {error ? (
-          <p className="error-banner" role="alert" style={{ marginTop: '1rem' }}>
-            {error}
-          </p>
-        ) : null}
-        {notice ? (
-          <p className="field-hint" role="status" style={{ marginTop: '0.5rem' }}>
-            {notice}
-          </p>
-        ) : null}
-
-        {/* Dropping or choosing a file opens these options in a popover; the
-            selects live in a portal, so the form reads their values from state. */}
-        <Popover open={optionsOpen && configured && !busy} onOpenChange={setOptionsOpen}>
-          {fileMeta ? (
-            <PopoverAnchor asChild>
-              <div className="upload-file-row">
-                <span className="min-w-0 flex-1 truncate" data-testid="file-meta">
-                  <Icon name="recording" size={14} />
-                  <span className="truncate">{fileMeta.name}</span>
-                  <span className="text-fg-muted">({Math.ceil(fileMeta.size / 1024)} KB)</span>
-                </span>
+          {/* Dropping or choosing a file opens these options in a popover; the
+              selects live in a portal, so the form reads their values from state. */}
+          <Popover open={optionsOpen && configured && !busy} onOpenChange={setOptionsOpen}>
+            {fileMeta ? (
+              <PopoverAnchor asChild>
+                <div className="upload-file-row">
+                  <span className="min-w-0 flex-1 truncate" data-testid="file-meta">
+                    <Icon name="recording" size={14} />
+                    <span className="truncate">{fileMeta.name}</span>
+                    <span className="text-fg-muted">({Math.ceil(fileMeta.size / 1024)} KB)</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-ghost ds-btn-sm"
+                    onClick={() => setOptionsOpen(true)}
+                    data-testid="upload-options-button"
+                  >
+                    {dict.home.optionsTitle}
+                    <Icon name="caretDown" size={12} />
+                  </button>
+                </div>
+              </PopoverAnchor>
+            ) : null}
+            <PopoverContent align="center" width={360} data-testid="upload-options-popover">
+              <p className="page-description mt-0 mb-2">{dict.home.optionsTitle}</p>
+              <LanguageOptions
+                dict={dict}
+                idPrefix="upload-card"
+                disabled={!configured || busy}
+                transcriptValue={transcriptLanguage}
+                onTranscriptChange={setTranscriptLanguage}
+                noteValue={noteLanguage}
+                onNoteChange={setNoteLanguage}
+              />
+              <div className="upload-actions">
                 <button
                   type="button"
-                  className="ds-btn ds-btn-ghost ds-btn-sm"
-                  onClick={() => setOptionsOpen(true)}
-                  data-testid="upload-options-button"
+                  className="btn btn-primary btn-busy"
+                  onClick={() => formRef.current?.requestSubmit()}
+                  disabled={!configured || busy}
+                  data-testid="upload-start"
                 >
-                  {dict.home.optionsTitle}
-                  <Icon name="caretDown" size={12} />
+                  <Icon name="upload" size={18} />
+                  {dict.home.uploadStart}
+                </button>
+                <button type="button" className="btn" onClick={() => setOptionsOpen(false)}>
+                  {dict.home.cancel}
                 </button>
               </div>
-            </PopoverAnchor>
-          ) : null}
-          <PopoverContent align="center" width={360} data-testid="upload-options-popover">
-            <p className="page-description mt-0 mb-2">{dict.home.optionsTitle}</p>
-            <LanguageOptions
-              dict={dict}
-              idPrefix="upload-card"
-              disabled={!configured || busy}
-              transcriptValue={transcriptLanguage}
-              onTranscriptChange={setTranscriptLanguage}
-              noteValue={noteLanguage}
-              onNoteChange={setNoteLanguage}
-            />
-            <div className="upload-actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-busy"
-                onClick={() => formRef.current?.requestSubmit()}
-                disabled={!configured || busy}
-                data-testid="upload-start"
-              >
-                <Icon name="upload" size={18} />
-                {dict.home.uploadStart}
-              </button>
-              <button type="button" className="btn" onClick={() => setOptionsOpen(false)}>
-                {dict.home.cancel}
-              </button>
-            </div>
-          </PopoverContent>
-        </Popover>
+            </PopoverContent>
+          </Popover>
 
-        <div className="upload-actions">
-          {progress === null ? (
-            <button
-              type="button"
-              className="btn btn-primary btn-busy"
-              disabled={!configured || busy}
-              onClick={() =>
-                fileMeta ? formRef.current?.requestSubmit() : fileInput.current?.click()
-              }
-            >
-              <Icon name="upload" size={18} />
-              {busy ? dict.home.uploading : dict.home.uploadCta}
-            </button>
-          ) : (
-            <>
-              <button type="button" className="btn" onClick={onPauseToggle}>
-                {paused ? dict.home.resume : dict.home.pause}
-              </button>
-              <button type="button" className="btn" onClick={onCancel}>
-                {dict.home.cancelUpload}
-              </button>
-            </>
-          )}
-        </div>
+          {fileMeta || progress ? (
+            <div className="upload-actions">
+              {progress === null ? (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-busy"
+                  disabled={!configured || busy}
+                  onClick={() => formRef.current?.requestSubmit()}
+                >
+                  <Icon name="upload" size={18} />
+                  {busy ? dict.home.uploading : dict.home.uploadCta}
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="btn" onClick={onPauseToggle}>
+                    {paused ? dict.home.resume : dict.home.pause}
+                  </button>
+                  <button type="button" className="btn" onClick={onCancel}>
+                    {dict.home.cancelUpload}
+                  </button>
+                </>
+              )}
+            </div>
+          ) : null}
+          </div>
+        ) : null}
       </form>
     );
   }

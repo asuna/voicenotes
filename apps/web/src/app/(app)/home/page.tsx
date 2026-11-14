@@ -179,7 +179,7 @@ export default async function HomePage() {
           </div>
         {/* Live rail */}
         <div className="space-y-4 min-w-0">
-          <div className="ds-card p-4" data-testid="rail-live">
+          <div className="ds-card home-strip-card p-4" data-testid="rail-live">
             <div className="flex items-center gap-2 mb-3">
               <Icon name="waveform" size={15} />
               <span className="font-semibold text-sm">{dict.home.railLive}</span>
