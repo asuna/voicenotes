@@ -523,6 +523,8 @@ interface MediaStore {
 
 API 使用 `/api/v1` 前缀，但首版仅供官方 Web 使用，不承诺第三方兼容性。
 
+（实现现状：路径不带版本前缀，即 `/api/...`。文档以路由表为唯一事实来源——`GET /api/openapi.json` 从 Fastify 已注册路由生成 OpenAPI 3.1 文档，需要登录会话；`apps/api/src/openapi/route-docs.ts` 提供分组、摘要与主要接口的请求/响应 schema，`test/openapi.test.ts` 保证没有未登记的路由。Web 端 `/docs` 用 Scalar 渲染这份文档，配色跟随应用主题，并关闭 CDN 字体、遥测与 Scalar 的 AI/MCP 在线功能。）
+
 ### 10.1 初始化与认证
 
 - `GET /setup/status`

@@ -99,6 +99,10 @@ export function SessionsSidebarFooter({
       className="max-md:hidden flex-none flex flex-col gap-1 px-2.5 pb-3"
       data-testid="sessions-sidebar-footer"
     >
+      <Link href="/docs" className="ds-sb-link" title={dict.docs.title}>
+        <Icon name="note" size={17} />
+        <span className="ds-sb-label">{dict.docs.title}</span>
+      </Link>
       {user.isSystemAdmin ? (
         <Link href="/ops" className="ds-sb-link" title={dict.settings.admin}>
           <Icon name="admin" size={17} />

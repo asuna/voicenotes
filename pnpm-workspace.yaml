@@ -17,3 +17,5 @@ allowBuilds:
   msgpackr-extract: true
   protobufjs: true
   ssh2: true
+  # vue-demi picks its Vue 2 / Vue 3 entry in a postinstall; Scalar renders Vue 3.
+  vue-demi: true

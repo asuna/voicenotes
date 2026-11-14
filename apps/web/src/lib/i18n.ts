@@ -278,6 +278,9 @@ interface Dict {
     stored: string;
     notConfigured: string;
   };
+  docs: {
+    title: string;
+  };
   ops: {
     health: string;
     usage: string;
@@ -763,6 +766,9 @@ const zh: Dict = {
     tagPlaceholder: '标签名 / tag name',
     tagAdd: '添加',
     moveFailed: '移动会话失败，请重试。',
+  },
+  docs: {
+    title: 'API 参考',
   },
   ops: {
     health: '服务健康',
@@ -1346,6 +1352,9 @@ const en: Dict = {
     tagPlaceholder: 'Tag name',
     tagAdd: 'Add',
     moveFailed: 'Could not move the session. Please try again.',
+  },
+  docs: {
+    title: 'API reference',
   },
   ops: {
     health: 'Service health',
