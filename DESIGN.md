@@ -445,6 +445,16 @@ interface MediaStore {
 - 长期修复：`pnpm --filter @voicenotes/api media:repair` 只读扫描并报告每个录音的可达性；`--search /旧/媒体根 --fix` 会把找到的文件移回 MEDIA_ROOT 的标准位置（跨卷自动退化为复制 + 删除）。无法找回的对象只能从媒体卷备份恢复。
 - 播放器在 `recording_missing` 时显示「录音文件缺失，无法播放」而不是静默失败。
 
+为什么会发生：媒体字节只存在于媒体卷里，数据库只保存不透明的 storage key。只要「卷的身份」或「容器内的挂载路径」发生变化——compose 项目名/`-p`/`COMPOSE_PROJECT_NAME` 改变导致挂上了新的空卷、`docker compose down -v` 或 `docker system prune --volumes`、Dockerfile 或环境变量改了 `MEDIA_ROOT`、在容器外直接跑 API 指到别的目录、只恢复数据库没恢复媒体卷——应用依旧健康启动，但每个会话的音频都 404。
+
+防治：
+
+1. 卷名固定（compose 里显式 `name: voicenotes_mediadata` 等），项目名漂移不会生成新卷。
+2. 备份/恢复把数据库和媒体卷当作**一对**：`scripts/backup.sh` 同时产出 SQL 与 media 归档；恢复后跑 `scripts/integrity-check.mts`（它复用同一套 legacy 根查找规则）。
+3. 启动自检：API 启动时抽样 5 个 recording，若在 `MEDIA_ROOT` 与 legacy 根里都找不到，打印 `{"event":"media_root_mismatch", ...}` 警告并给出 `media:repair` 与 `VN_MEDIA_LEGACY_ROOTS` 指引（只告警，不阻塞启动）。
+4. 发布检查项：升级/迁移机器后跑一次 `pnpm --filter @voicenotes/api media:repair`（只读报告）确认 `ok == total`，再对外宣布完成。
+5. 长期：把媒体放到对象存储（`MediaStore` 已经是接口，多写一个适配器即可），或用宿主 bind mount 到固定路径，让媒体不再随容器生命周期漂移。
+
 ### 9.4 转录与摘要
 
 #### `transcripts`

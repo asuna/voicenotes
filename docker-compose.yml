@@ -142,10 +142,18 @@ services:
     restart: unless-stopped
 
 volumes:
+  # Explicit names: the media volume holds every recording, so its identity must
+  # not drift with the compose project name (`-p`, COMPOSE_PROJECT_NAME, a renamed
+  # checkout). A new empty volume would leave the database pointing at files that
+  # are no longer mounted — every playback then 404s.
   caddydata:
+    name: voicenotes_caddydata
   pgdata:
+    name: voicenotes_pgdata
   redisdata:
+    name: voicenotes_redisdata
   mediadata:
+    name: voicenotes_mediadata
 
 networks:
   default:

@@ -3,7 +3,12 @@
 import { createDb, runMigrations, LocalMediaStore } from "@voicenotes/db";
 
 const db = createDb(process.env.DATABASE_URL ?? "postgres://localhost/voicenotes");
-const store = new LocalMediaStore(process.env.MEDIA_ROOT ?? "/var/lib/voicenotes/media");
+const legacyRoots = (process.env.VN_MEDIA_LEGACY_ROOTS ?? "")
+  .split(",")
+  .map((root) => root.trim())
+  .filter(Boolean);
+// Same lookup rules as the API: canonical root first, then legacy roots.
+const store = new LocalMediaStore(process.env.MEDIA_ROOT ?? "/var/lib/voicenotes/media", legacyRoots);
 
 // 1. Migrations at head?
 await runMigrations(db);
@@ -22,6 +27,10 @@ for (const row of recordings) {
 }
 if (missing > 0) {
   console.error(`${missing} recordings missing media`);
+  console.error(
+    "If the media volume moved, set VN_MEDIA_LEGACY_ROOTS to the old path, or re-link the files with " +
+      "`pnpm --filter @voicenotes/api media:repair --search /old/path --fix`.",
+  );
   process.exit(1);
 }
 console.log(`all ${recordings.length} recordings have media`);

@@ -7,6 +7,8 @@ import { createCredentialCipher } from './lib/credential-crypto.js';
 import { LocalMediaStore } from './lib/media/local-media-store.js';
 import { createProcessingQueue } from '@voicenotes/queue';
 import { buildApp } from './app.js';
+import { mediaRootWarning } from './lib/media-root-check.js';
+import { recordings } from '@voicenotes/db';
 
 const env = loadEnv();
 const db = createDb(env.DATABASE_URL);
@@ -17,6 +19,16 @@ const mediaStore = new LocalMediaStore(env.MEDIA_ROOT, legacyMediaRoots(env.VN_M
 const processingQueue = createProcessingQueue(env.REDIS_URL);
 
 await runMigrations(db);
+
+// A media volume that is mounted but empty (or mounted somewhere else) makes
+// every existing recording 404 while the app looks healthy — say so in the log.
+try {
+  const sample = await db.select({ key: recordings.storageKey }).from(recordings).limit(5);
+  const warning = await mediaRootWarning(env.MEDIA_ROOT, legacyMediaRoots(env.VN_MEDIA_LEGACY_ROOTS), sample);
+  if (warning) console.warn(JSON.stringify({ event: 'media_root_mismatch', message: warning }));
+} catch {
+  // A diagnostic must never block startup.
+}
 
 const app = await buildApp({ env, db, redis, hasher, cipher, mediaStore, processingQueue });
 
