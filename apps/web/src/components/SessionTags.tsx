@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import { showToast } from '@/lib/toast';
+import { ConfirmPopover } from '@/components/ui/confirm-popover';
 import type { Dictionary } from '@/lib/i18n';
 
 export function SessionTags({
@@ -20,6 +21,9 @@ export function SessionTags({
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>(currentTagIds);
   const [newName, setNewName] = useState('');
+  // The create field stays out of the way until asked for: the tag row is a
+  // row of chips, not a form.
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function save(tagIds: string[], previousIds: string[]) {
@@ -46,7 +50,6 @@ export function SessionTags({
   }
 
   async function deleteTag(tag: { id: string; name: string }) {
-    if (!window.confirm(dict.sessions.deleteTagConfirm.replace('{tag}', tag.name))) return;
     setBusy(true);
     try {
       const response = await apiFetch(`/api/tags/${tag.id}`, { method: 'DELETE' });
@@ -79,6 +82,7 @@ export function SessionTags({
         setSelected(next);
         await save(next, selected);
         setNewName('');
+        setAdding(false);
       }
     } finally {
       setBusy(false);
@@ -107,35 +111,85 @@ export function SessionTags({
                   {active ? '✓ ' : ''}
                   {tag.name}
                 </button>
-                {/* Deleting a tag is workspace-wide; the confirm spells that out. */}
-                <button
-                  type="button"
-                  className="tag-chip-delete"
-                  disabled={busy}
-                  aria-label={dict.sessions.deleteTag.replace('{tag}', tag.name)}
+                {/* Deleting a tag is workspace-wide, so the × asks through a
+                    popover instead of window.confirm. */}
+                <ConfirmPopover
+                  testId={`tag-delete-${tag.id}`}
                   title={dict.sessions.deleteTag.replace('{tag}', tag.name)}
-                  onClick={() => void deleteTag(tag)}
-                  data-testid={`tag-delete-${tag.id}`}
-                >
-                  ×
-                </button>
+                  description={dict.sessions.deleteTagConfirm}
+                  confirmLabel={dict.sessions.deleteConfirmAction}
+                  cancelLabel={dict.transcriptEdit.cancel}
+                  onConfirm={() => deleteTag(tag)}
+                  trigger={
+                    <button
+                      type="button"
+                      className="tag-chip-delete"
+                      disabled={busy}
+                      aria-label={dict.sessions.deleteTag.replace('{tag}', tag.name)}
+                      title={dict.sessions.deleteTag.replace('{tag}', tag.name)}
+                      data-testid={`tag-delete-${tag.id}`}
+                    >
+                      ×
+                    </button>
+                  }
+                />
               </span>
             );
           })}
         </div>
       ) : null}
       <div className="tag-create">
-        <input
-          type="text"
-          value={newName}
-          onChange={(event) => setNewName(event.target.value)}
-          placeholder={dict.transcriptEdit.renameSpeaker === '' ? '' : '标签名 / tag name'}
-          aria-label="tag name"
-          maxLength={60}
-        />
-        <button type="button" className="btn" disabled={busy || !newName.trim()} onClick={() => void createTag()}>
-          + tag
-        </button>
+        {adding ? (
+          <>
+            <input
+              autoFocus
+              type="text"
+              value={newName}
+              onChange={(event) => setNewName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void createTag();
+                if (event.key === 'Escape') {
+                  setNewName('');
+                  setAdding(false);
+                }
+              }}
+              placeholder="标签名 / tag name"
+              aria-label="tag name"
+              maxLength={60}
+              data-testid="tag-create-input"
+            />
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || !newName.trim()}
+              onClick={() => void createTag()}
+              data-testid="tag-create-save"
+            >
+              {dict.transcriptEdit.save}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setNewName('');
+                setAdding(false);
+              }}
+              data-testid="tag-create-cancel"
+            >
+              {dict.transcriptEdit.cancel}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => setAdding(true)}
+            data-testid="tag-create-toggle"
+          >
+            {dict.sessions.tagAdd}
+          </button>
+        )}
       </div>
     </div>
   );

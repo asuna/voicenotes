@@ -192,6 +192,7 @@ interface Dict {
     tagsUpdateFailed: string;
     deleteTag: string;
     deleteTagConfirm: string;
+    deleteConfirmAction: string;
     tagDeleted: string;
     tagDeleteFailed: string;
     sessionDeleted: string;
@@ -734,7 +735,8 @@ const zh: Dict = {
     tagsUpdated: '标签已更新',
     tagsUpdateFailed: '标签保存失败，请重试。',
     deleteTag: '删除标签 #{tag}',
-    deleteTagConfirm: '删除标签「{tag}」？所有会话都会失去这个标签。',
+    deleteTagConfirm: '所有会话都会失去这个标签。',
+    deleteConfirmAction: '删除',
     tagDeleted: '标签已删除',
     tagDeleteFailed: '标签删除失败，请重试。',
     sessionDeleted: '会话已删除',
@@ -1308,7 +1310,8 @@ const en: Dict = {
     tagsUpdated: 'Tags updated',
     tagsUpdateFailed: 'Could not save tags. Please try again.',
     deleteTag: 'Delete tag #{tag}',
-    deleteTagConfirm: 'Delete the tag "{tag}"? Sessions using it lose the tag.',
+    deleteTagConfirm: 'Every session using it loses the tag.',
+    deleteConfirmAction: 'Delete',
     tagDeleted: 'Tag deleted',
     tagDeleteFailed: 'Could not delete the tag. Please try again.',
     sessionDeleted: 'Session deleted',

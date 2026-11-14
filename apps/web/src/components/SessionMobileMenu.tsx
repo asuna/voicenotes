@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
+import { ConfirmPopover } from '@/components/ui/confirm-popover';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
 
@@ -41,6 +42,8 @@ export function SessionMobileMenu({
   const [targets, setTargets] = useState<Array<{ id: string; name: string }>>([]);
   const [tagIds, setTagIds] = useState<string[]>(sessionTagIds);
   const [newTag, setNewTag] = useState('');
+  // The create field appears only after the "+ add" step, like the desktop bar.
+  const [addingTag, setAddingTag] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -71,8 +74,16 @@ export function SessionMobileMenu({
   useEffect(() => {
     if (!open) return;
     function onPointerDown(event: MouseEvent) {
-      const target = event.target as Node;
-      if (menuRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
+      const target = event.target as Element;
+      // Confirm popovers are portalled outside this menu; keep it open while
+      // the user answers them.
+      if (
+        menuRef.current?.contains(target) ||
+        buttonRef.current?.contains(target) ||
+        target.closest('[data-radix-popper-content-wrapper]')
+      ) {
+        return;
+      }
       setOpen(false);
     }
     function onKey(event: KeyboardEvent) {
@@ -121,7 +132,6 @@ export function SessionMobileMenu({
   }
 
   async function deleteSession() {
-    if (!window.confirm(dict.sessions.deleteConfirm)) return;
     if (
       await call(() => apiFetch(`/api/sessions/${sessionId}/delete`, { method: 'POST' }))
     ) {
@@ -187,7 +197,6 @@ export function SessionMobileMenu({
 
   /** Deleting a tag is workspace-wide, so it asks first. */
   async function deleteTag(tag: { id: string; name: string }) {
-    if (!window.confirm(dict.sessions.deleteTagConfirm.replace('{tag}', tag.name))) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -262,17 +271,26 @@ export function SessionMobileMenu({
                 <Icon name="forward" size={12} className="flex-none opacity-50" />
               </button>
               <div className="my-1 border-t border-border" />
-              <button
-                type="button"
-                role="menuitem"
-                className="ds-sb-link w-full hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
-                style={{ color: 'inherit' }}
-                onClick={() => void deleteSession()}
-                data-testid="menu-delete"
-              >
-                <Icon name="logout" size={14} />
-                <span>{dict.sessions.deleteSession}</span>
-              </button>
+              <ConfirmPopover
+                testId="menu-delete"
+                title={dict.sessions.deleteSession}
+                description={dict.sessions.deleteConfirm}
+                confirmLabel={dict.sessions.deleteConfirmAction}
+                cancelLabel={dict.transcriptEdit.cancel}
+                onConfirm={() => deleteSession()}
+                trigger={
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ds-sb-link w-full hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                    style={{ color: 'inherit' }}
+                    data-testid="menu-delete"
+                  >
+                    <Icon name="logout" size={14} />
+                    <span>{dict.sessions.deleteSession}</span>
+                  </button>
+                }
+              />
             </>
           ) : null}
 
@@ -305,41 +323,81 @@ export function SessionMobileMenu({
                       <span className="w-4 flex-none text-center">{active ? '✓' : ''}</span>
                       <span className="min-w-0 flex-1 truncate">{tag.name}</span>
                     </button>
-                    <button
-                      type="button"
-                      className="ds-sb-link flex-none ds-btn-icon"
-                      aria-label={dict.sessions.deleteTag.replace('{tag}', tag.name)}
+                    <ConfirmPopover
+                      testId={`menu-tag-delete-${tag.id}`}
                       title={dict.sessions.deleteTag.replace('{tag}', tag.name)}
-                      disabled={busy}
-                      onClick={() => void deleteTag(tag)}
-                      data-testid={`menu-tag-delete-${tag.id}`}
-                    >
-                      <Icon name="close" size={13} />
-                    </button>
+                      description={dict.sessions.deleteTagConfirm}
+                      confirmLabel={dict.sessions.deleteConfirmAction}
+                      cancelLabel={dict.transcriptEdit.cancel}
+                      onConfirm={() => deleteTag(tag)}
+                      trigger={
+                        <button
+                          type="button"
+                          className="ds-sb-link flex-none ds-btn-icon"
+                          aria-label={dict.sessions.deleteTag.replace('{tag}', tag.name)}
+                          title={dict.sessions.deleteTag.replace('{tag}', tag.name)}
+                          disabled={busy}
+                          data-testid={`menu-tag-delete-${tag.id}`}
+                        >
+                          <Icon name="close" size={13} />
+                        </button>
+                      }
+                    />
                   </span>
                 );
               })}
-              <form className="mt-1 flex items-center gap-1 px-1" onSubmit={(e) => void createTag(e)}>
-                <input
-                  type="text"
-                  className="ds-input text-xs"
-                  style={{ minHeight: 28 }}
-                  value={newTag}
-                  maxLength={60}
-                  placeholder={dict.sessions.tagPlaceholder}
-                  aria-label={dict.sessions.tagPlaceholder}
-                  onChange={(event) => setNewTag(event.target.value)}
-                  data-testid="menu-tag-new"
-                />
+              {addingTag ? (
+                <form className="mt-1 flex items-center gap-1 px-1" onSubmit={(e) => void createTag(e)}>
+                  <input
+                    autoFocus
+                    type="text"
+                    className="ds-input text-xs"
+                    style={{ minHeight: 28 }}
+                    value={newTag}
+                    maxLength={60}
+                    placeholder={dict.sessions.tagPlaceholder}
+                    aria-label={dict.sessions.tagPlaceholder}
+                    onChange={(event) => setNewTag(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        setNewTag('');
+                        setAddingTag(false);
+                      }
+                    }}
+                    data-testid="menu-tag-new"
+                  />
+                  <button
+                    type="submit"
+                    className="ds-btn ds-btn-ghost ds-btn-sm"
+                    disabled={busy || !newTag.trim()}
+                    data-testid="menu-tag-add"
+                  >
+                    {dict.transcriptEdit.save}
+                  </button>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-ghost ds-btn-sm"
+                    onClick={() => {
+                      setNewTag('');
+                      setAddingTag(false);
+                    }}
+                    data-testid="menu-tag-cancel"
+                  >
+                    {dict.transcriptEdit.cancel}
+                  </button>
+                </form>
+              ) : (
                 <button
-                  type="submit"
-                  className="ds-btn ds-btn-ghost ds-btn-sm"
-                  disabled={busy || !newTag.trim()}
-                  data-testid="menu-tag-add"
+                  type="button"
+                  className="ds-sb-link mt-1 w-full"
+                  style={{ color: 'inherit' }}
+                  onClick={() => setAddingTag(true)}
+                  data-testid="menu-tag-new-toggle"
                 >
-                  {dict.sessions.tagAdd}
+                  <Icon name="plus" size={13} />
+                  <span>{dict.sessions.tagAdd}</span>
                 </button>
-              </form>
+              )}
             </>
           ) : null}
 

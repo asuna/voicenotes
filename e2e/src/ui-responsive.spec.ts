@@ -295,6 +295,7 @@ test('session detail preserves title, note, transcript, preview and export inter
   await page.getByTestId('session-more').click();
   menu = page.getByTestId('session-mobile-menu');
   await menu.getByTestId('menu-edit-tags').click();
+  await menu.getByTestId('menu-tag-new-toggle').click();
   await menu.getByTestId('menu-tag-new').fill(longTag);
   await menu.getByTestId('menu-tag-add').click();
   await expect(menu.locator('[role="menuitemcheckbox"]', { hasText: 'ResponsiveTag' }).first()).toBeVisible();

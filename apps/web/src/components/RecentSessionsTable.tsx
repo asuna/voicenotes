@@ -9,6 +9,7 @@ import { AvatarStack } from '@/components/ui/avatar-stack';
 import { Progress } from '@/components/ui/progress';
 import { StatusBadge } from '@/components/ui/badge';
 import { Icon } from '@/components/Icon';
+import { ConfirmPopover } from '@/components/ui/confirm-popover';
 import { useNarrowViewport } from '@/lib/use-narrow-viewport';
 import type { Dictionary } from '@/lib/i18n';
 
@@ -102,7 +103,15 @@ export function RecentSessionsTable({
     if (!menuFor) return;
     function onPointerDown(event: MouseEvent) {
       const target = event.target as Element;
-      if (menuRef.current?.contains(target) || target.closest(`[data-row-menu="${menuFor}"]`)) return;
+      // The confirm popover is portalled outside this menu: interacting with it
+      // must not dismiss the menu that owns the trigger.
+      if (
+        menuRef.current?.contains(target) ||
+        target.closest(`[data-row-menu="${menuFor}"]`) ||
+        target.closest('[data-radix-popper-content-wrapper]')
+      ) {
+        return;
+      }
       setMenuFor(null);
     }
     window.addEventListener('mousedown', onPointerDown);
@@ -130,7 +139,6 @@ export function RecentSessionsTable({
 
   async function deleteOne(id: string) {
     setMenuFor(null);
-    if (!window.confirm(dict.sessions.deleteConfirm)) return;
     // Optimistic: hide the row immediately, roll back if the API refuses.
     setRemovedIds((prev) => new Set(prev).add(id));
     setBusy(true);
@@ -209,18 +217,27 @@ export function RecentSessionsTable({
           <Icon name="forward" size={14} />
           <span>{dict.sessions.open}</span>
         </a>
-        <button
-          type="button"
-          role="menuitem"
-          className="ds-sb-link w-full hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
-          style={{ color: 'inherit' }}
-          disabled={busy}
-          onClick={() => void deleteOne(sessionId)}
-          data-testid="menu-delete"
-        >
-          <Icon name="logout" size={14} />
-          <span>{dict.sessions.deleteSession}</span>
-        </button>
+        <ConfirmPopover
+          testId="menu-delete"
+          title={dict.sessions.deleteSession}
+          description={dict.sessions.deleteConfirm}
+          confirmLabel={dict.sessions.deleteConfirmAction}
+          cancelLabel={dict.transcriptEdit.cancel}
+          onConfirm={() => deleteOne(sessionId)}
+          trigger={
+            <button
+              type="button"
+              role="menuitem"
+              className="ds-sb-link w-full hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+              style={{ color: 'inherit' }}
+              disabled={busy}
+              data-testid="menu-delete"
+            >
+              <Icon name="logout" size={14} />
+              <span>{dict.sessions.deleteSession}</span>
+            </button>
+          }
+        />
       </div>,
       document.body,
     );
