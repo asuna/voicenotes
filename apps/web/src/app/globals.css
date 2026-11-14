@@ -134,7 +134,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .brand { display: inline-flex; align-items: center; gap: 0.7rem; color: var(--text); font-size: 1.12rem; font-weight: 750; letter-spacing: -0.035em; }
 .brand:hover { text-decoration: none; }
 .app-sidebar > .brand { padding-inline: 0.5rem; }
-.brand-mark { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; background: var(--accent); color: var(--accent-text); font-size: 0.82rem; letter-spacing: -0.05em; font-weight: 750; }
+.brand-mark { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; background: var(--accent); color: var(--accent-text); }
+.brand-mark svg { width: 100%; height: 100%; }
 .workspace-card { display: flex; align-items: center; gap: 0.65rem; padding: 0.8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
 .workspace-card > div { min-width: 0; }
 .workspace-card strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; font-weight: 600; }
@@ -728,7 +729,7 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   input, select, textarea { font-size: 16px; }
   .app-sidebar { padding: 0.9rem 1rem 0.5rem; gap: 0.75rem 0.5rem; }
   .brand { font-size: 1rem; gap: 0.5rem; }
-  .brand-mark { width: 32px; height: 32px; border-radius: 9px; font-size: 0.72rem; }
+  .brand-mark { width: 32px; height: 32px; border-radius: 9px; }
   .sidebar-footer { gap: 0.25rem; }
   .user-avatar { display: none; }
   .user-chip { max-width: 70px; font-size: 0.75rem; }

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
+import { BrandMark } from '@/components/BrandMark';
 import { ReleaseInfo } from '@/components/ReleaseInfo';
 import { UserMenu, type SidebarUser } from '@/components/ui/user-menu';
 import { WorkspaceSwitcher, type WorkspaceOption } from '@/components/workspace-switcher';
@@ -37,10 +38,10 @@ export function SessionsSidebarNav({
       <Link href="/home" className="flex items-center gap-2.5 px-1.5 pb-2 no-underline text-fg">
         <span
           aria-hidden="true"
-          className="flex-none flex items-center justify-center rounded-lg font-bold text-xs bg-accent text-accent-fg"
+          className="flex-none flex items-center justify-center rounded-lg bg-accent text-accent-fg"
           style={{ width: 32, height: 32 }}
         >
-          VN
+          <BrandMark className="h-full w-full" />
         </span>
         <span className="ds-sb-label font-semibold">{dict.appName}</span>
       </Link>

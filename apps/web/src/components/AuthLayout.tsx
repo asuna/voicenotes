@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
+import { BrandMark } from '@/components/BrandMark';
 
 /** Shared presentation only; initialization and login keep their own forms. */
 export function AuthLayout({ dict, children }: { dict: Dictionary; children: ReactNode }) {
@@ -8,7 +9,7 @@ export function AuthLayout({ dict, children }: { dict: Dictionary; children: Rea
     <main id="main-content" className="auth-layout" tabIndex={-1}>
       <aside className="auth-intro">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">VN</span>
+          <span className="brand-mark" aria-hidden="true"><BrandMark /></span>
           <span>{dict.appName}</span>
         </div>
         <div>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Icon } from '@/components/Icon';
+import { BrandMark } from '@/components/BrandMark';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 import { SelectCombobox } from '@/components/ui/select-combobox';
@@ -104,7 +105,7 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
   return (
     <main id="main-content" className="public-share-page" tabIndex={-1}>
       <header className="public-share-masthead">
-        <span className="brand"><span className="brand-mark" aria-hidden="true">vn</span>Voice Notes</span>
+        <span className="brand"><span className="brand-mark" aria-hidden="true"><BrandMark /></span>Voice Notes</span>
         <span className="public-share-readonly"><Icon name="admin" size={16} />{labels.readOnly}</span>
       </header>
       <article className="content-panel public-share-card" aria-busy={loading}>
