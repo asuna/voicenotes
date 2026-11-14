@@ -1,5 +1,16 @@
 # voicenotes
 
+## 0.1.3
+
+### Patch Changes
+
+- c850457: Group the system administration page into shadcn tabs — users, audit log and
+  system status — so the page no longer stacks every admin panel at once. The
+  active tab lives in `?tab=` and only that tab's data is read and rendered.
+- bdb354c: Replace the placeholder "VN" lettering with a real product mark — a waveform
+  resolving into note lines — as the sidebar, sign-in and public-share badge and
+  as the favicon. The master artwork is `apps/web/public/logo.svg`.
+
 ## 0.1.2
 
 ### Patch Changes
