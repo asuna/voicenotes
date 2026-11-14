@@ -8,9 +8,18 @@ under `ignore`, so they never carry a version of their own.
 ```bash
 pnpm changeset            # describe a change + pick its release level
 pnpm changeset status     # what would the next release contain?
-pnpm changeset:version    # apply pending changesets: bump, CHANGELOG, cleanup
+pnpm release              # changesets -> "chore(release): vX" -> follow-up commit that
+                          # records that commit's hash in the changelog data
+pnpm changeset:version    # manual variant: bump + CHANGELOG + release.generated.ts
 pnpm changeset:tag        # tag the release commit (optional)
+pnpm release:info         # regenerate apps/web/src/release.generated.ts on demand
 ```
+
+`release.generated.ts` is committed: the sidebar reads it for the version chip and
+the changelog panel, and it carries each release's commit hash plus the running
+build. A release is two commits (the bump, then the annotation that records its
+hash), because a commit cannot contain its own hash. Run `pnpm release` from a
+clean tree; it refuses to start otherwise.
 
 Agents must **never** edit `package.json` versions or `CHANGELOG.md` by hand —
 `pnpm changeset:version` writes both.

@@ -16,12 +16,14 @@
     "migrate": "pnpm --filter @voicenotes/db migrate",
     "changeset": "changeset",
     "changeset:status": "changeset status",
-    "changeset:version": "changeset version",
-    "changeset:tag": "changeset tag"
+    "changeset:version": "changeset version && node scripts/write-release-info.mjs",
+    "changeset:tag": "changeset tag",
+    "release:info": "node scripts/write-release-info.mjs",
+    "release": "node scripts/release.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "^3.0.3",
     "typescript": "^5.9.3"
   },
-  "version": "0.1.1"
+  "version": "0.1.2"
 }

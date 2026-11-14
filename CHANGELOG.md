@@ -1,5 +1,14 @@
 # voicenotes
 
+## 0.1.2
+
+### Patch Changes
+
+- The sidebar footer now shows the product version; clicking it opens the changelog,
+  and every release entry names the commit that shipped it (the running build's hash
+  is shown too). Regenerate the data with `pnpm release:info` — it runs automatically
+  after `pnpm changeset:version`.
+
 ## 0.1.1
 
 ### Patch Changes
