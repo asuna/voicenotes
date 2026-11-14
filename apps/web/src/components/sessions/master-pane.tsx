@@ -1,11 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
 import { StatusBadge } from '@/components/ui/badge';
+import { Modal } from '@/components/ui/modal';
+import { UploadForm } from '@/components/UploadForm';
+import { Recorder } from '@/components/Recorder';
 
 export interface SessionListItem {
   id: string;
@@ -50,6 +53,7 @@ export function SessionsMasterPane({
   selectedId,
   query,
   monthDurationLabel,
+  transcriptionProvider,
 }: {
   dict: Dictionary;
   locale: string;
@@ -58,8 +62,16 @@ export function SessionsMasterPane({
   query: string;
   monthDurationLabel: string;
   hideOnMobile?: boolean;
+  /** Effective transcription provider, so quick capture can refuse early. */
+  transcriptionProvider: { provider: string; model: string } | null;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const [capture, setCapture] = useState<'upload' | 'record' | null>(null);
+  // A finished upload/recording navigates to the new session; drop the dialog.
+  useEffect(() => {
+    setCapture(null);
+  }, [pathname, selectedId]);
   const formRef = useRef<HTMLFormElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
@@ -130,24 +142,28 @@ export function SessionsMasterPane({
         <div className="flex items-center gap-2 mb-3">
           <h2 className="text-base font-bold m-0 min-w-0 truncate">{dict.sessions.title}</h2>
           <div className="ml-auto flex flex-none gap-2">
-            <Link
-              href="/home"
+            <button
+              type="button"
               className="ds-btn ds-btn-primary ds-btn-sm ds-btn-compact"
+              onClick={() => setCapture('upload')}
               title={dict.sessions.upload}
               aria-label={dict.sessions.upload}
+              data-testid="sessions-upload-button"
             >
               <Icon name="upload" size={13} />
               <span className="ds-btn-label">{dict.sessions.upload}</span>
-            </Link>
-            <Link
-              href="/home#record"
+            </button>
+            <button
+              type="button"
               className="ds-btn ds-btn-outline ds-btn-sm ds-btn-compact"
+              onClick={() => setCapture('record')}
               title={dict.sessions.record}
               aria-label={dict.sessions.record}
+              data-testid="sessions-record-button"
             >
               <Icon name="microphone" size={13} />
               <span className="ds-btn-label">{dict.sessions.record}</span>
-            </Link>
+            </button>
           </div>
         </div>
         <form
@@ -242,6 +258,29 @@ export function SessionsMasterPane({
           ))
         )}
       </div>
+
+      {/* Quick capture: the same upload/recorder surfaces as the dashboard,
+          floating over the workspace so the session list and playback survive. */}
+      <Modal
+        open={capture === 'upload'}
+        onDismiss={() => setCapture(null)}
+        title={dict.quickCreate.uploadTitle}
+        closeLabel={dict.quickCreate.close}
+        testId="quick-upload-dialog"
+      >
+        <p className="page-description mt-0">{dict.quickCreate.uploadHint}</p>
+        <UploadForm dict={dict} effectiveTranscription={transcriptionProvider} compact />
+      </Modal>
+      <Modal
+        open={capture === 'record'}
+        onDismiss={() => setCapture(null)}
+        title={dict.quickCreate.recordTitle}
+        closeLabel={dict.quickCreate.close}
+        testId="quick-record-dialog"
+      >
+        <p className="page-description mt-0">{dict.quickCreate.recordHint}</p>
+        <Recorder dict={dict} effectiveTranscription={transcriptionProvider} compact />
+      </Modal>
     </section>
   );
 }

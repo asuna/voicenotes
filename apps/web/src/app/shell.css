@@ -91,6 +91,34 @@
 /* Inline controls (table toolbars, page-size pickers): shrink to content.
    Unlayered on purpose — Tailwind's w-auto loses to the rule above. */
 .ds-input-auto { width: auto; min-width: 8.5rem; }
+
+/* Modal (native <dialog>): floating panel for quick capture flows. Centering
+   comes from the UA's auto margins; below 640px it becomes a bottom sheet. */
+.ds-modal {
+  width: 100%;
+  max-width: min(620px, calc(100vw - 2rem));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+.ds-modal::backdrop { background: rgb(15 23 42 / 45%); backdrop-filter: blur(2px); }
+.ds-modal-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: min(86vh, 60rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  box-shadow: 0 24px 60px rgb(15 23 42 / 28%);
+}
+.ds-modal-head { display: flex; align-items: center; gap: 1rem; padding: 0.9rem 1rem 0.35rem 1.15rem; }
+.ds-modal-title { margin: 0; font-size: 1rem; font-weight: 650; }
+.ds-modal-body { padding: 0 1.15rem 1.15rem; overflow-y: auto; }
+@media (max-width: 640px) {
+  .ds-modal { max-width: none; margin: auto 0 0; }
+  .ds-modal-panel { border-radius: 18px 18px 0 0; max-height: 90vh; }
+}
 .ds-input::placeholder { color: var(--text-muted); }
 .ds-input:focus { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 18%, transparent); }
 

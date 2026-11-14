@@ -315,6 +315,13 @@ interface Dict {
     next: string;
     actions: Record<string, string>;
   };
+  quickCreate: {
+    uploadTitle: string;
+    uploadHint: string;
+    recordTitle: string;
+    recordHint: string;
+    close: string;
+  };
   notifications: {
     title: string;
     empty: string;
@@ -808,6 +815,13 @@ const zh: Dict = {
       'user.register': '注册用户',
       'instance.registration_policy': '更新注册策略',
     },
+  },
+  quickCreate: {
+    uploadTitle: '上传录音',
+    uploadHint: '选择文件或拖拽到此处，上传后自动开始转写。',
+    recordTitle: '浏览器录音',
+    recordHint: '录麦克风或系统声音，边说边上传；结束后自动转写。',
+    close: '关闭',
   },
   notifications: {
     title: '通知',
@@ -1359,6 +1373,13 @@ const en: Dict = {
       'user.register': 'User registered',
       'instance.registration_policy': 'Registration policy updated',
     },
+  },
+  quickCreate: {
+    uploadTitle: 'Upload a recording',
+    uploadHint: 'Pick a file or drop it here — transcription starts automatically.',
+    recordTitle: 'Browser recording',
+    recordHint: 'Record the microphone or system audio; chunks upload live and transcription starts when you stop.',
+    close: 'Close',
   },
   notifications: {
     title: 'Notifications',

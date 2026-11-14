@@ -70,10 +70,20 @@ export async function SessionsWorkspace({
     minute: '2-digit',
   });
 
-  const listResponse = await apiFetch(`/api/sessions${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  const [listResponse, effectiveResponse] = await Promise.all([
+    apiFetch(`/api/sessions${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+    apiFetch('/api/settings/effective'),
+  ]);
   const sessions: SessionListItem[] = listResponse?.ok
     ? ((await listResponse.json()) as { sessions: SessionListItem[] }).sessions
     : [];
+  // Quick capture in the master pane needs the provider up front (it disables
+  // upload/recording when nothing can transcribe).
+  const transcriptionProvider = effectiveResponse?.ok
+    ? ((await effectiveResponse.json()) as {
+        transcription: { provider: string; model: string } | null;
+      }).transcription
+    : null;
 
   const now = Date.now();
   const monthDurationMs = sessions
@@ -100,10 +110,9 @@ export async function SessionsWorkspace({
       }
     } else {
       detail = (await detailResponse.json()) as SessionDetail;
-      const [tagsResponse, allTagsResponse, effectiveResponse] = await Promise.all([
+      const [tagsResponse, allTagsResponse] = await Promise.all([
         apiFetch(`/api/sessions/${selectedId}/tags`),
         apiFetch('/api/tags'),
-        apiFetch('/api/settings/effective'),
       ]);
       sessionTagIds = tagsResponse?.ok
         ? ((await tagsResponse.json()) as { tags: Array<{ id: string }> }).tags.map((tag) => tag.id)
@@ -111,11 +120,7 @@ export async function SessionsWorkspace({
       allTags = allTagsResponse?.ok
         ? ((await allTagsResponse.json()) as { tags: Array<{ id: string; name: string }> }).tags
         : [];
-      effective = effectiveResponse?.ok
-        ? ((await effectiveResponse.json()) as {
-            transcription: { provider: string; model: string } | null;
-          })
-        : { transcription: null };
+      effective = { transcription: transcriptionProvider };
     }
   }
 
@@ -156,6 +161,7 @@ export async function SessionsWorkspace({
           selectedId={detail ? selectedId : null}
           query={q}
           monthDurationLabel={formatHours(monthDurationMs, dict.home.kpiHours)}
+          transcriptionProvider={transcriptionProvider}
         />
         <SessionsSidebarFooter dict={dict} user={shell.user} />
       </div>

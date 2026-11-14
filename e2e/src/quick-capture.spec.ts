@@ -1,0 +1,97 @@
+import { expect, test, type Page } from '@playwright/test';
+import { join } from 'node:path';
+
+/**
+ * Quick capture from the sessions workspace: the sidebar/panel upload and
+ * record buttons open the same floating surfaces as the dashboard instead of
+ * navigating to /home, and a completed upload lands on the new session.
+ */
+
+async function ensureInitialized(page: Page): Promise<void> {
+  await page.goto('/init');
+  if (!page.url().endsWith('/init')) return;
+  await page.getByLabel(/显示名|Display name/).fill('Owner');
+  await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+  await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+  await page.getByRole('button', { name: /初始化实例|Initialize instance/ }).click();
+  await page.waitForURL(/\/home$/, { timeout: 15_000 }).catch(() => undefined);
+}
+
+async function login(page: Page): Promise<void> {
+  await page.goto('/login');
+  await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+  await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+  await page.getByRole('button', { name: /登录|Sign in/ }).click();
+  await expect(page).toHaveURL(/\/home$/);
+}
+
+async function currentCsrf(page: Page): Promise<string> {
+  return page.evaluate(() =>
+    decodeURIComponent(
+      document.cookie
+        .split('; ')
+        .find((row) => row.startsWith('vn_csrf='))
+        ?.split('=')[1] ?? '',
+    ),
+  );
+}
+
+test('the sessions page uploads and records in floating dialogs', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+  testInfo.skip(!mockBase, 'mock provider URL not provided');
+
+  await ensureInitialized(page);
+  if (!page.url().includes('/home')) await login(page);
+
+  for (const capability of ['transcription', 'summary'] as const) {
+    const saved = await page.request.put('/api/settings/provider-configs', {
+      headers: { 'x-csrf-token': await currentCsrf(page) },
+      data: {
+        scope: 'instance',
+        capability,
+        provider: 'openai',
+        model: capability === 'transcription' ? 'whisper-1' : 'gpt-4o-mini',
+        baseUrl: `${mockBase}/openai/v1`,
+        credential: 'good-key',
+      },
+    });
+    expect(saved.status()).toBe(200);
+  }
+
+  await page.goto('/sessions');
+  const uploadButton = page.getByTestId('sessions-upload-button');
+  const recordButton = page.getByTestId('sessions-record-button');
+  await expect(uploadButton).toBeVisible();
+  await expect(recordButton).toBeVisible();
+
+  // Recording dialog: opens over the workspace, closes on Escape, and never
+  // leaves /sessions.
+  await recordButton.click();
+  const recordDialog = page.getByTestId('quick-record-dialog');
+  await expect(recordDialog).toBeVisible();
+  await expect(page).toHaveURL(/\/sessions(\?.*)?$/);
+  await expect(recordDialog.getByRole('button', { name: /录麦克风|Record microphone/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(recordDialog).toBeHidden();
+  await expect(page).toHaveURL(/\/sessions(\?.*)?$/);
+
+  // Upload dialog: the close button dismisses it, and a real upload from the
+  // dialog completes into the new session.
+  await uploadButton.click();
+  const uploadDialog = page.getByTestId('quick-upload-dialog');
+  await expect(uploadDialog).toBeVisible();
+  await uploadDialog.getByTestId('quick-upload-dialog-close').click();
+  await expect(uploadDialog).toBeHidden();
+
+  await uploadButton.click();
+  await expect(uploadDialog).toBeVisible();
+  await uploadDialog
+    .getByLabel(/选择文件|Choose file/)
+    .setInputFiles(join(import.meta.dirname, '../fixtures/meeting-recording.wav'));
+  await expect(uploadDialog.getByTestId('file-meta')).toContainText('meeting-recording.wav');
+  await uploadDialog.getByRole('button', { name: /上传录音|Upload recording/ }).click();
+  await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  await expect(uploadDialog).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
