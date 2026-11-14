@@ -177,6 +177,12 @@ export async function SessionsWorkspace({
         <ShellTopBar dict={dict} locale={locale} theme={theme} />
         {detail ? (
           <SessionReadingPane
+            // Selecting another session re-renders this pane in place: React
+            // would keep every client component's state (title editor, tags,
+            // note drafts, playhead) from the previous session. Keying by
+            // session remounts the pane so the header always shows the
+            // selected session.
+            key={detail.session.id}
             dict={dict}
             detail={detail}
             allTags={allTags}
