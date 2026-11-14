@@ -53,6 +53,9 @@ test('audit log lists user actions in a server-paged data table', async ({ page 
   }
 
   await page.goto('/ops');
+  // The audit log lives behind the second tab of the admin page.
+  await page.getByTestId('ops-tab-audit').click();
+  await expect(page).toHaveURL(/\/ops\?tab=audit$/);
   const panel = page.getByTestId('audit-panel');
   await expect(panel).toBeVisible();
 

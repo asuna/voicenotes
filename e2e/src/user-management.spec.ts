@@ -85,6 +85,23 @@ async function expectNoOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
+test('administration tabs deep-link and render one panel at a time', async ({ page }) => {
+  await signInOwner(page);
+
+  // Deep link straight to the observability panel.
+  await page.goto('/ops?tab=system');
+  await expect(page.getByTestId('ops-tab-system')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: /服务健康|Service health/ })).toBeVisible();
+  await expect(page.locator('.user-administration')).toHaveCount(0);
+
+  // Switching tabs rewrites the URL, and an unknown tab falls back to users.
+  await page.getByTestId('ops-tab-users').click();
+  await expect(page).toHaveURL(/\/ops\?tab=users$/);
+  await expect(page.locator('.user-administration')).toBeVisible();
+  await page.goto('/ops?tab=nonsense');
+  await expect(page.getByTestId('ops-tab-users')).toHaveAttribute('aria-selected', 'true');
+});
+
 test('User administration supports mobile filtering, recoverable errors and confirmed disable', async ({ page }, testInfo) => {
   await page.context().addCookies([
     { name: 'vn_locale', value: 'en', url: testInfo.project.use.baseURL! },

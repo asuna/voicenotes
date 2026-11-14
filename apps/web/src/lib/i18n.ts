@@ -321,6 +321,7 @@ interface Dict {
     cancel: string;
     userDisabled: string;
     userEnabled: string;
+    system: string;
   };
   audit: {
     title: string;
@@ -806,6 +807,7 @@ const zh: Dict = {
     cancel: '取消',
     userDisabled: '用户已停用，登录会话已结束。',
     userEnabled: '用户已启用，可以重新登录。',
+    system: '系统状态',
   },
   audit: {
     title: '操作审计',
@@ -1388,6 +1390,7 @@ const en: Dict = {
     cancel: 'Cancel',
     userDisabled: 'User disabled and sign-in sessions ended.',
     userEnabled: 'User enabled. They can sign in again.',
+    system: 'System status',
   },
   audit: {
     title: 'Audit log',
