@@ -1,0 +1,1 @@
+ALTER TABLE "shares" ADD COLUMN "include_audio" boolean DEFAULT false NOT NULL;

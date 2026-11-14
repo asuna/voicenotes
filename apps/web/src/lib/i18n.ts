@@ -432,6 +432,7 @@ interface Dict {
     title: string;
     hint: string;
     includeTranscript: string;
+    includeAudio: string;
     password: string;
     passwordHint: string;
     expiresAt: string;
@@ -488,6 +489,8 @@ interface Dict {
     downloading: string;
     downloadTranscript: string;
     privacyHint: string;
+    privacyHintAudio: string;
+    audioTitle: string;
   };
   player: {
     title: string;
@@ -1057,6 +1060,7 @@ const zh: Dict = {
     title: '分享摘要与转录稿',
     hint: '通过只读链接分享摘要（如有）和转录稿，可设置密码和有效期。链接仅在创建时显示，请妥善保存。',
     includeTranscript: '包含转写内容',
+    includeAudio: '允许访问原始录音',
     password: '访问密码（可选）',
     passwordHint: '至少 6 个字符',
     expiresAt: '有效期（可选）',
@@ -1113,6 +1117,8 @@ const zh: Dict = {
     downloading: '正在准备…',
     downloadTranscript: '下载转录稿',
     privacyHint: '此页面仅供阅读，不提供原始录音。',
+    privacyHintAudio: '此页面仅供阅读；按分享者的设置，此页可播放原始录音。',
+    audioTitle: '原始录音',
   },
   processing: {
     stageFailed: '处理失败',
@@ -1664,6 +1670,7 @@ const en: Dict = {
     title: 'Share note and transcript',
     hint: 'Share the note (when available) and transcript with a read-only link. Set an optional password and expiry. The link is shown only once; save it somewhere safe.',
     includeTranscript: 'Include transcript',
+    includeAudio: 'Allow access to the original audio',
     password: 'Access password (optional)',
     passwordHint: 'At least 6 characters',
     expiresAt: 'Expires at (optional)',
@@ -1720,6 +1727,8 @@ const en: Dict = {
     downloading: 'Preparing…',
     downloadTranscript: 'Download transcript',
     privacyHint: 'This page is read-only. Original recordings are not shared.',
+    privacyHintAudio: 'This page is read-only; the original recording can be played as allowed by the sender.',
+    audioTitle: 'Original recording',
   },
   processing: {
     stageFailed: 'Processing failed',

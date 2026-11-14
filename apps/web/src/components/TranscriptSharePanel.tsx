@@ -8,6 +8,7 @@ type ShareLabels = Dictionary['share'];
 interface ShareItem {
   id: string;
   includeTranscript: boolean;
+  includeAudio: boolean;
   hasPassword: boolean;
   expired: boolean;
   revoked: boolean;
@@ -19,6 +20,7 @@ export function TranscriptSharePanel({ sessionId, labels }: { sessionId: string;
   const [shares, setShares] = useState<ShareItem[]>([]);
   const [password, setPassword] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
+  const [includeAudio, setIncludeAudio] = useState(false);
 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -43,6 +45,7 @@ export function TranscriptSharePanel({ sessionId, labels }: { sessionId: string;
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           includeTranscript: true,
+          includeAudio,
           ...(password ? { password } : {}),
           ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}),
         }),
@@ -84,6 +87,11 @@ export function TranscriptSharePanel({ sessionId, labels }: { sessionId: string;
         <label className="field">
           <span>{labels.expiresAt}</span>
           <input type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
+          <input type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
+        </label>
+        <label className="field" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <input type="checkbox" checked={includeAudio} onChange={(event) => setIncludeAudio(event.target.checked)} />
+          <span>{labels.includeAudio}</span>
         </label>
         <button className="btn btn-primary" type="submit" disabled={pending}>{pending ? labels.creating : labels.create}</button>
       </form>
@@ -100,7 +108,7 @@ export function TranscriptSharePanel({ sessionId, labels }: { sessionId: string;
           const status = share.revoked ? labels.revoked : share.expired ? labels.expired : labels.active;
           return (
             <li key={share.id} className="share-list-item">
-              <span>{status} · {labels.accessCount}: {share.accessCount}{share.hasPassword ? ' · 🔒' : ''}</span>
+              <span>{status} · {labels.accessCount}: {share.accessCount}{share.hasPassword ? ' · 🔒' : ''}{share.includeAudio ? ' · 🔊' : ''}</span>
               {!share.revoked && !share.expired ? <button className="btn btn-danger" type="button" onClick={() => void revoke(share.id)}>{labels.revoke}</button> : null}
             </li>
           );

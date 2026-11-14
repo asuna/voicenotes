@@ -635,6 +635,7 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
       required: ['includeTranscript'],
       properties: {
         includeTranscript: { type: 'boolean' },
+        includeAudio: { type: 'boolean', description: 'Allow the share to stream the original recording. Defaults to false.' },
         password: { type: 'string', minLength: 4, nullable: true },
         expiresAt: { type: 'string', format: 'date-time', nullable: true },
       },
@@ -657,6 +658,28 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     description: 'Public: the token in the URL is the credential. A password-protected share answers `401` until unlocked.',
     params: sessionId,
     response: { 200: ok, 401: failure('Password required.'), 404: failure('Unknown, revoked or expired share.') },
+  },
+  'GET /api/public/shares/:id/audio': {
+    tag: 'Shares',
+    summary: 'Stream the shared recording (no session)',
+    description:
+      'Public: only when the share was created with `includeAudio`. Supports Range requests; a password-protected share answers `401` until unlocked.',
+    params: sessionId,
+    query: {
+      type: 'object',
+      required: ['token'],
+      properties: {
+        token: { type: 'string' },
+        password: { type: 'string', nullable: true },
+      },
+    },
+    produces: ['audio/*', 'video/*'],
+    response: {
+      200: { type: 'string', format: 'binary', description: 'The recording stream.' },
+      206: { type: 'string', format: 'binary', description: 'Partial content.' },
+      401: failure('Password required.'),
+      404: failure('Unknown, revoked, expired share or audio not included.'),
+    },
   },
 
   // --------------------------------------------------------------- Exports

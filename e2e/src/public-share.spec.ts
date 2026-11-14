@@ -15,7 +15,10 @@ const transcript = {
   ],
 };
 
-async function mockContent(page: Page, content = { note, transcript }) {
+async function mockContent(
+  page: Page,
+  content: { note: typeof note | null; transcript: typeof transcript; includeAudio?: boolean } = { note, transcript },
+) {
   await page.route(apiPattern, (route) => route.fulfill({ json: content }));
 }
 
@@ -213,4 +216,24 @@ test('fits desktop and narrow mobile in both locales and themes', async ({ page,
     expect(formatBounds!.width).toBeGreaterThan(120);
     await page.screenshot({ path: testInfo.outputPath(`share-${view.width}-${view.theme}.png`), fullPage: true });
   }
+});
+
+test('shows the audio player only when the share includes audio', async ({ page }) => {
+  // Default payload: no audio element anywhere on the page.
+  await mockContent(page);
+  await page.goto(sharePath);
+  await page.getByRole('tab', { name: /转录稿|Transcript/ }).click();
+  await expect(page.locator('.public-share-audio')).toHaveCount(0);
+  await expect(page.locator('.public-share-footer')).not.toContainText(/可播放原始录音|can be played/);
+
+  // With includeAudio the transcript tab hosts an authenticated player and the
+  // footer hint reflects the granted access.
+  await mockContent(page, { note, transcript, includeAudio: true });
+  await page.goto(sharePath);
+  await page.getByRole('tab', { name: /转录稿|Transcript/ }).click();
+  const audio = page.locator('.public-share-audio audio');
+  await expect(audio).toBeVisible();
+  await expect(audio).toHaveAttribute('src', /\/api\/public\/shares\/ui-check\/audio\?token=ui-test-token/);
+  await expect(audio).toHaveAttribute('aria-label', /原始录音|Original recording/);
+  await expect(page.locator('.public-share-footer')).toContainText(/可播放原始录音|can be played/);
 });

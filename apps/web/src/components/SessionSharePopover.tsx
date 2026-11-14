@@ -9,6 +9,7 @@ import type { Dictionary } from '@/lib/i18n';
 interface ShareItem {
   id: string;
   includeTranscript: boolean;
+  includeAudio: boolean;
   hasPassword: boolean;
   expired: boolean;
   revoked: boolean;
@@ -28,6 +29,7 @@ export function SessionSharePopover({ dict, sessionId }: { dict: Dictionary; ses
   const [shares, setShares] = useState<ShareItem[]>([]);
   const [password, setPassword] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
+  const [includeAudio, setIncludeAudio] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
   const [createdUrl, setCreatedUrl] = useState('');
@@ -57,6 +59,7 @@ export function SessionSharePopover({ dict, sessionId }: { dict: Dictionary; ses
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           includeTranscript: true,
+          includeAudio,
           ...(password ? { password } : {}),
           ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}),
         }),
@@ -139,6 +142,15 @@ export function SessionSharePopover({ dict, sessionId }: { dict: Dictionary; ses
             onChange={(event) => setExpiresAt(event.target.value)}
             aria-label={labels.expiresAt}
           />
+          <label className="flex items-center gap-2 text-xs text-fg-muted">
+            <input
+              type="checkbox"
+              checked={includeAudio}
+              onChange={(event) => setIncludeAudio(event.target.checked)}
+              data-testid={`session-share-audio-${sessionId}`}
+            />
+            <span>{labels.includeAudio}</span>
+          </label>
           <button
             type="submit"
             className="ds-btn ds-btn-primary ds-btn-sm"
@@ -184,6 +196,7 @@ export function SessionSharePopover({ dict, sessionId }: { dict: Dictionary; ses
                   <span className="min-w-0 truncate">
                     {status} · {labels.accessCount}: {share.accessCount}
                     {share.hasPassword ? ' · 🔒' : ''}
+                    {share.includeAudio ? ' · 🔊' : ''}
                   </span>
                   {!share.revoked && !share.expired ? (
                     <button

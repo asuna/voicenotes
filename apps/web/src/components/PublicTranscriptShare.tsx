@@ -18,6 +18,7 @@ interface SharedContent {
     language: string | null;
     segments: Array<{ startMs: number; endMs: number; text: string; speaker: string | null }>;
   } | null;
+  includeAudio?: boolean;
 }
 type View = 'loading' | 'password' | 'ready' | 'unavailable' | 'error' | 'rateLimited';
 
@@ -99,6 +100,10 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
   const note = content?.note;
   const transcript = content?.transcript;
   const hasContent = Boolean(note || transcript);
+  // The audio endpoint takes the same token (+ password) credentials as the page.
+  const audioUrl = content?.includeAudio
+    ? `/api/public/shares/${encodeURIComponent(shareId)}/audio?token=${encodeURIComponent(token)}${password ? `&password=${encodeURIComponent(password)}` : ''}`
+    : null;
   const formats: Array<[ExportFormat, string]> = [
     ['md', 'Markdown (.md)'], ['txt', 'TXT (.txt)'], ['pdf', 'PDF (.pdf)'], ['docx', 'Word (.docx)'], ['srt', 'SRT (.srt)'],
   ];
@@ -188,6 +193,11 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
                   <h2><Icon name="recording" />{labels.transcriptTitle}</h2>
                   {transcript.language ? <span className="field-hint">{labels.language}: {transcript.language}</span> : null}
                 </div>
+                {audioUrl ? (
+                  <div className="public-share-audio">
+                    <audio controls preload="none" src={audioUrl} aria-label={labels.audioTitle} />
+                  </div>
+                ) : null}
                 {transcript.segments.length ? (
                   <>
                     <div className="public-transcript-tools">
@@ -229,7 +239,7 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
           </Tabs>
         ) : null}
       </article>
-      <footer className="public-share-footer">{labels.privacyHint}</footer>
+      <footer className="public-share-footer">{content?.includeAudio ? labels.privacyHintAudio : labels.privacyHint}</footer>
     </main>
   );
 }

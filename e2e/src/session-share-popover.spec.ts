@@ -86,6 +86,8 @@ test.describe('recent-sessions inline share popover', () => {
     // Optional password + expiry, then create.
     await panel.getByLabel(/访问密码|Access password/).fill('share-pass-123');
     await panel.getByLabel(/有效期|Expires at/).fill('2030-01-01T10:30');
+    // Opt in to audio access; the list should flag it with 🔊.
+    await page.getByTestId(`session-share-audio-${sessionId}`).check();
     await page.getByTestId(`session-share-create-${sessionId}`).click();
 
     const linkRow = page.getByTestId(`session-share-link-${sessionId}`);
@@ -95,9 +97,26 @@ test.describe('recent-sessions inline share popover', () => {
     // The share list refreshes inside the popover: active, password-protected.
     await expect(panel.getByText(/访问次数|Views/)).toBeVisible();
     await expect(panel).toContainText('🔒');
+    await expect(panel).toContainText('🔊');
     const revoke = panel.getByRole('button', { name: /撤销|Revoke/ });
     await expect(revoke).toBeVisible();
 
+    // The public audio endpoint honors the opt-in: the link URL carries the
+    // one-time token, the audio stream needs the password too.
+    const shareUrl = new URL(await link.inputValue());
+    const shareId = shareUrl.pathname.split('/').pop()!;
+    const token = shareUrl.searchParams.get('token')!;
+    const list = await (await page.request.get(`/api/sessions/${sessionId}/shares`)).json() as {
+      shares: Array<{ includeAudio: boolean }>;
+    };
+    expect(list.shares[0]!.includeAudio).toBe(true);
+    const denied = await page.request.get(`/api/public/shares/${shareId}/audio?token=${encodeURIComponent(token)}`);
+    expect(denied.status()).toBe(401);
+    const allowed = await page.request.get(
+      `/api/public/shares/${shareId}/audio?token=${encodeURIComponent(token)}&password=share-pass-123`,
+    );
+    expect(allowed.status()).toBe(200);
+    expect(allowed.headers()['content-type']).toBe('audio/wav');
     // Revoke from the same popover; the status flips without any navigation.
     await revoke.click();
     await expect(panel.getByText(/已撤销|Revoked/)).toBeVisible();

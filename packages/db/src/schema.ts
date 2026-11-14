@@ -571,6 +571,7 @@ export const shares = pgTable(
     tokenHash: text('token_hash').notNull(),
     passwordHash: text('password_hash'),
     includeTranscript: boolean('include_transcript').notNull().default(false),
+    includeAudio: boolean('include_audio').notNull().default(false),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     lastAccessAt: timestamp('last_access_at', { withTimezone: true }),

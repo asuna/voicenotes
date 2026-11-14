@@ -86,7 +86,7 @@ async function sessionWithNote(_client: ReturnType<typeof harness.newClient>): P
 async function createShare(
   client: ReturnType<typeof harness.newClient>,
   voiceSessionId: string,
-  options: { includeTranscript?: boolean; password?: string; expiresAt?: string },
+  options: { includeTranscript?: boolean; includeAudio?: boolean; password?: string; expiresAt?: string },
 ) {
   const response = await client.post(`/api/sessions/${voiceSessionId}/shares`, options);
   expect(response.status).toBe(201);
@@ -96,6 +96,13 @@ async function createShare(
 function readShare(shareId: string, urlToken: string, extra?: Record<string, string>) {
   const params = new URLSearchParams({ token: urlToken, ...(extra ?? {}) });
   return fetch(`${harness.baseUrl}/api/public/shares/${shareId}?${params}`);
+}
+
+function readAudio(shareId: string, urlToken: string, extra?: Record<string, string>, range?: string) {
+  const params = new URLSearchParams({ token: urlToken, ...(extra ?? {}) });
+  return fetch(`${harness.baseUrl}/api/public/shares/${shareId}/audio?${params}`, {
+    headers: range ? { range } : {},
+  });
 }
 
 describe('controlled shares (full-app seam)', () => {
@@ -212,5 +219,50 @@ describe('controlled shares (full-app seam)', () => {
       lastStatus = (await readShare(share.shareId, share.urlToken)).status;
     }
     expect(lastStatus).toBe(429);
+  });
+
+  it('gates the recording behind an explicit include-audio option', async () => {
+    const { client, voiceSessionId } = await authedWithSessionAndNote();
+
+    // Default share: the audio endpoint answers 404 as if the share were unknown.
+    const plain = await createShare(client, voiceSessionId, { includeTranscript: true });
+    expect((await readAudio(plain.shareId, plain.urlToken)).status).toBe(404);
+
+    // Owner list exposes the flag for both shares.
+    const audio = await createShare(client, voiceSessionId, {
+      includeTranscript: true,
+      includeAudio: true,
+    });
+    const list = await client.get(`/api/sessions/${voiceSessionId}/shares`);
+    const listBody = (await list.json()) as { shares: Array<{ id: string; includeAudio: boolean }> };
+    expect(listBody.shares.find((share) => share.id === plain.shareId)?.includeAudio).toBe(false);
+    expect(listBody.shares.find((share) => share.id === audio.shareId)?.includeAudio).toBe(true);
+
+    // Opted-in share streams the recording with range support for seeking.
+    const allowed = await readAudio(audio.shareId, audio.urlToken);
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('content-type')).toBe('audio/wav');
+    expect(allowed.headers.get('accept-ranges')).toBe('bytes');
+    expect(Buffer.from(await allowed.arrayBuffer()).length).toBeGreaterThan(0);
+    const ranged = await readAudio(audio.shareId, audio.urlToken, undefined, 'bytes=0-99');
+    expect(ranged.status).toBe(206);
+    expect(ranged.headers.get('content-range')).toMatch(/^bytes 0-99\//);
+
+    // Password-protected audio follows the content unlock flow.
+    const locked = await createShare(client, voiceSessionId, {
+      includeTranscript: true,
+      includeAudio: true,
+      password: 'share-pass-123',
+    });
+    const noPassword = await readAudio(locked.shareId, locked.urlToken);
+    expect(noPassword.status).toBe(401);
+    expect((await errorOf(noPassword)).details).toMatchObject({ passwordRequired: true });
+    const wrong = await readAudio(locked.shareId, locked.urlToken, { password: 'wrong' });
+    expect(wrong.status).toBe(403);
+    expect((await readAudio(locked.shareId, locked.urlToken, { password: 'share-pass-123' })).status).toBe(200);
+
+    // Revoking kills audio access too.
+    await client.post(`/api/shares/${audio.shareId}/revoke`, {});
+    expect((await readAudio(audio.shareId, audio.urlToken)).status).toBe(404);
   });
 });

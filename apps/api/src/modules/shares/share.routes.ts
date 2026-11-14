@@ -17,11 +17,13 @@ import {
   speakers as speakersTable,
   transcriptSegments,
   transcripts,
+  recordings,
   voiceSessions,
   type Db,
 } from '@voicenotes/db';
 import { renderNotePdf } from '../exports/note-pdf.js';
 import { renderNoteDocx } from '../exports/note-docx.js';
+import { streamRecording } from '../uploads/media.routes.js';
 import { parseBody } from '../../lib/parse.js';
 import { enforceRateLimit, RATE_LIMITS } from '../../lib/rate-limit.js';
 import type { AppDeps } from '../../app-deps.js';
@@ -29,6 +31,7 @@ import { recordAudit } from '../../lib/audit.js';
 
 const CreateSchema = z.object({
   includeTranscript: z.boolean().default(false),
+  includeAudio: z.boolean().default(false),
   password: z.string().min(6).max(200).optional(),
   expiresAt: z.string().datetime().optional(),
 });
@@ -138,6 +141,7 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
         .select({
           id: shares.id,
           includeTranscript: shares.includeTranscript,
+          includeAudio: shares.includeAudio,
           hasPassword: sql<boolean>`${shares.passwordHash} is not null`,
           expiresAt: shares.expiresAt,
           revokedAt: shares.revokedAt,
@@ -152,6 +156,7 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
         shares: rows.map((row) => ({
           id: row.id,
           includeTranscript: row.includeTranscript,
+          includeAudio: row.includeAudio,
           hasPassword: row.hasPassword,
           expired: row.expiresAt !== null && row.expiresAt <= new Date(),
           revoked: row.revokedAt !== null,
@@ -186,6 +191,7 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
             ? hashSessionToken(input.password) // salted session-style hash for share passwords
             : null,
           includeTranscript: input.includeTranscript,
+          includeAudio: input.includeAudio,
           expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
         })
         .returning({ id: shares.id });
@@ -196,7 +202,7 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
         action: 'share.create',
         resourceKind: 'share',
         resourceId: inserted[0]!.id,
-        summary: `includeTranscript=${input.includeTranscript ? 'true' : 'false'}`,
+        summary: `includeTranscript=${input.includeTranscript ? 'true' : 'false'} includeAudio=${input.includeAudio ? 'true' : 'false'}`,
       });
       return reply.code(201).send({
         shareId: inserted[0]!.id,
@@ -372,8 +378,75 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
     return {
       note: note ? { title: note.title, markdown: note.markdown } : null,
       transcript,
+      includeAudio: share.includeAudio,
     };
   });
+
+  // Opt-in public audio streaming: only when the share explicitly allows it.
+  // The recording file itself never leaves media storage otherwise.
+  app.get(
+    '/api/public/shares/:id/audio',
+    { preHandler: app.requireAuthlessContext },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const query = request.query as { token?: string; password?: string };
+      const token = query.token ?? '';
+      const password = query.password;
+
+      // Playback and seeking issue several range requests; keep a separate,
+      // more generous bucket than the content unlock limit.
+      const callerKey = `${id}:${request.ip}`;
+      try {
+        await enforceRateLimit(deps.redis, { name: 'share_audio', limit: 120, windowSeconds: 300 }, callerKey);
+      } catch (error) {
+        const rateError = error as { code?: string };
+        if (rateError.code === ErrorCode.RateLimited) {
+          return reply.code(429).send({
+            error: { code: ErrorCode.RateLimited, message: 'Too many attempts.' },
+          });
+        }
+        throw error;
+      }
+
+      if (!token) {
+        return reply.code(401).send({ error: { code: ErrorCode.Unauthorized, message: 'Share token required.' } });
+      }
+      const separator = token.indexOf('.');
+      const rawToken = separator > 0 ? token.slice(separator + 1) : token;
+      if (rawToken.length < 32) {
+        return reply.code(404).send({ error: { code: ErrorCode.NotFound, message: 'Share not available.' } });
+      }
+      const share = await liveShare(db, id, hashShareToken(rawToken), new Date());
+      if (!share || !share.includeAudio) {
+        return reply.code(404).send({ error: { code: ErrorCode.NotFound, message: 'Share not available.' } });
+      }
+
+      if (share.passwordHash !== null) {
+        if (!password) {
+          return reply.code(401).send({
+            error: { code: ErrorCode.Unauthorized, message: 'Password required.', details: { passwordRequired: true } },
+          });
+        }
+        if (hashSessionToken(password) !== share.passwordHash) {
+          return reply.code(403).send({ error: { code: ErrorCode.InvalidCredentials, message: 'Wrong password.' } });
+        }
+      }
+
+      const rows = await db
+        .select({
+          storageKey: recordings.storageKey,
+          sizeBytes: recordings.sizeBytes,
+          mediaFormat: recordings.mediaFormat,
+        })
+        .from(recordings)
+        .where(eq(recordings.voiceSessionId, share.voiceSessionId))
+        .limit(1);
+      if (!rows[0]) {
+        return reply.code(404).send({ error: { code: 'not_found', message: 'Recording not found.' } });
+      }
+      return streamRecording(deps, request, reply, rows[0]);
+    },
+  );
 }
 
 // Public share reads are unauthenticated but rate limited above.
