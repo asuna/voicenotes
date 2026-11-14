@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 export interface ProviderConfigMetaDto {
   scope: string;
@@ -145,21 +146,21 @@ function CapabilityForm({
       ) : null}
       <div className="field">
         <label htmlFor={`${capability}-provider`}>{dict.providers.provider}</label>
-        <select
+        <SelectCombobox
           id={`${capability}-provider`}
           value={provider}
-          onChange={(event) => {
-            const nextProvider = event.target.value;
-            setProvider(nextProvider);
-            if (nextProvider === 'microsoft') setModel('MAI-Transcribe-2');
+          onChange={(next) => {
+            setProvider(next);
+            if (next === 'microsoft') setModel('MAI-Transcribe-2');
           }}
-        >
-          {PROVIDERS_BY_CAPABILITY[capability].map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          ariaLabel={dict.providers.provider}
+          testId={`${capability}-provider`}
+          searchable={false}
+          options={PROVIDERS_BY_CAPABILITY[capability].map((option) => ({
+            value: option.value,
+            label: option.label,
+          }))}
+        />
       </div>
       <div className="field">
         <label htmlFor={`${capability}-model`}>{dict.providers.model}</label>

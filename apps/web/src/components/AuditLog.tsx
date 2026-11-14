@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 import { DataTable } from '@/components/ui/data-table';
 import { Icon } from '@/components/Icon';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 export interface AuditEventDto {
   id: string;
@@ -210,23 +211,20 @@ export function AuditLog({ dict, locale }: { dict: Dictionary; locale: string })
                 data-testid="audit-search"
               />
             </label>
-            <select
-              className="ds-input ds-input-auto"
+            <SelectCombobox
+              className="ds-input-auto"
               value={action}
-              onChange={(event) => {
-                setAction(event.target.value);
+              onChange={(next) => {
+                setAction(next);
                 setPage(0);
               }}
-              aria-label={dict.audit.action}
-              data-testid="audit-action-filter"
-            >
-              <option value="">{dict.audit.allActions}</option>
-              {actions.map((value) => (
-                <option key={value} value={value}>
-                  {actionLabel(value)}
-                </option>
-              ))}
-            </select>
+              ariaLabel={dict.audit.action}
+              testId="audit-action-filter"
+              options={[
+                { value: '', label: dict.audit.allActions },
+                ...actions.map((value) => ({ value, label: actionLabel(value) })),
+              ]}
+            />
             {action || query ? (
               <button
                 type="button"

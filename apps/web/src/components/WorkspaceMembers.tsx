@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { apiFetch, clearWorkspaceCookie } from '@/lib/api-client';
 import { Combobox } from '@/components/ui/combobox';
 import type { Dictionary } from '@/lib/i18n';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 interface MemberDto {
   userId: string;
@@ -335,15 +336,17 @@ export function WorkspaceMembers({
               </label>
               <label className="flex flex-col gap-1 text-xs text-fg-muted">
                 {dict.workspaces.roleLabel}
-                <select
-                  className="ds-input text-sm"
+                <SelectCombobox
                   value={addRole}
-                  onChange={(event) => setAddRole(event.target.value as 'admin' | 'member')}
-                  data-testid="workspace-add-member-role"
-                >
-                  <option value="member">{dict.workspaces.roleMember}</option>
-                  <option value="admin">{dict.workspaces.roleAdmin}</option>
-                </select>
+                  onChange={(next) => setAddRole(next as 'admin' | 'member')}
+                  ariaLabel={dict.workspaces.roleLabel}
+                  testId="workspace-add-member-role"
+                  searchable={false}
+                  options={[
+                    { value: 'member', label: dict.workspaces.roleMember },
+                    { value: 'admin', label: dict.workspaces.roleAdmin },
+                  ]}
+                />
               </label>
               <button
                 type="submit"
@@ -404,17 +407,20 @@ export function WorkspaceMembers({
                     <span className="ml-auto flex items-center gap-1.5 flex-wrap">
                       {member.role !== 'owner' ? (
                         <>
-                          <select
-                            className="ds-input text-xs"
-                            value={member.role}
-                            aria-label={`${member.displayName} ${dict.workspaces.roleLabel}`}
-                            onChange={(event) => void changeRole(member.userId, event.target.value)}
-                            disabled={pending}
-                            data-testid={`workspace-member-role-${member.userId}`}
-                          >
-                            <option value="member">{dict.workspaces.roleMember}</option>
-                            <option value="admin">{dict.workspaces.roleAdmin}</option>
-                          </select>
+                          <div className="w-32">
+                            <SelectCombobox
+                              value={member.role}
+                              onChange={(next) => void changeRole(member.userId, next)}
+                              ariaLabel={`${member.displayName} ${dict.workspaces.roleLabel}`}
+                              disabled={pending}
+                              testId={`workspace-member-role-${member.userId}`}
+                              searchable={false}
+                              options={[
+                                { value: 'member', label: dict.workspaces.roleMember },
+                                { value: 'admin', label: dict.workspaces.roleAdmin },
+                              ]}
+                            />
+                          </div>
                           {workspace.role === 'owner' ? (
                             <button
                               type="button"

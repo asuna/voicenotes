@@ -78,10 +78,6 @@ export function TranscriptEditBar({
     if (ok) setEditingId(null);
   }
 
-  const speakerIds = [...new Set(segments.map((segment) => segment.speakerId).filter(Boolean))];
-  const [renameTarget, setRenameTarget] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState('');
-
   return (
     <div className="transcript-edit" data-testid="transcript-edit">
       {error ? (
@@ -91,58 +87,6 @@ export function TranscriptEditBar({
             {dict.note.reload}
           </button>
         </p>
-      ) : null}
-
-      {speakerIds.length > 0 ? (
-        <div className="speaker-rename">
-          {speakerIds.map((speakerId) => {
-            const label = segments.find((segment) => segment.speakerId === speakerId)?.speaker ?? speakerId;
-            if (renameTarget === speakerId) {
-              return (
-                <span key={speakerId} className="speaker-rename-form">
-                  <input
-                    value={renameDraft}
-                    onChange={(event) => setRenameDraft(event.target.value)}
-                    aria-label={dict.transcriptEdit.renameSpeaker}
-                    maxLength={80}
-                    data-testid="speaker-rename-input"
-                  />
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={busy}
-                    onClick={async () => {
-                      const ok = await mutate(`/api/sessions/${sessionId}/speakers/${speakerId}`, {
-                        expectedRevision: revision,
-                        displayName: renameDraft,
-                      });
-                      if (ok) setRenameTarget(null);
-                    }}
-                  >
-                    {dict.transcriptEdit.save}
-                  </button>
-                  <button type="button" className="btn" onClick={() => setRenameTarget(null)}>
-                    {dict.transcriptEdit.cancel}
-                  </button>
-                </span>
-              );
-            }
-            return (
-              <button
-                key={speakerId}
-                type="button"
-                className="btn"
-                disabled={busy}
-                onClick={() => {
-                  setRenameTarget(speakerId);
-                  setRenameDraft(label ?? '');
-                }}
-              >
-                {dict.transcriptEdit.renameSpeaker}: {label}
-              </button>
-            );
-          })}
-        </div>
       ) : null}
     </div>
   );

@@ -50,7 +50,7 @@ interface PlayerContextValue {
   isPlaying: boolean;
   speedIndex: number;
   activeId: string | null;
-  speakerOptions: Array<{ key: string; label: string }>;
+  speakerOptions: Array<{ key: string; label: string; id: string | null }>;
   speakerColorByKey: Map<string, number>;
   selectedSpeakers: Set<string>;
   onlySelectedSpeakers: boolean;
@@ -70,6 +70,8 @@ interface PlayerContextValue {
   setQuery: (value: string) => void;
   goToMatch: (index: number) => void;
   setRevision: (value: number) => void;
+  /** The audio element failed (usually a missing media file). */
+  mediaError: boolean;
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -124,14 +126,18 @@ export function TranscriptPlayerProvider({
   const [query, setQueryState] = useState('');
   const [matchIndex, setMatchIndex] = useState(0);
   const [focus, setFocus] = useState<SeekFocus | null>(null);
+  const [mediaError, setMediaError] = useState(false);
 
+  // `id` is the speaker row id (null for legacy segments without one): renaming
+  // happens from the filter chip, which needs the row id, while `key` stays the
+  // stable filter/colour key.
   const speakerOptions = useMemo(() => {
-    const seen = new Map<string, string>();
+    const seen = new Map<string, { label: string; id: string | null }>();
     for (const segment of segments) {
       const key = segment.speakerId ?? segment.speaker;
-      if (key && !seen.has(key)) seen.set(key, segment.speaker ?? key);
+      if (key && !seen.has(key)) seen.set(key, { label: segment.speaker ?? key, id: segment.speakerId ?? null });
     }
-    return [...seen].map(([key, label]) => ({ key, label }));
+    return [...seen].map(([key, value]) => ({ key, label: value.label, id: value.id }));
   }, [segments]);
   const speakerColorByKey = useMemo(
     () => new Map(speakerOptions.map(({ key }, index) => [key, index % SPEAKER_COLOR_COUNT])),
@@ -351,6 +357,7 @@ export function TranscriptPlayerProvider({
     setQuery,
     goToMatch,
     setRevision,
+    mediaError,
   };
 
   return (
@@ -362,6 +369,7 @@ export function TranscriptPlayerProvider({
         preload="metadata"
         data-media-format={mediaFormat}
         onTimeUpdate={onTimeUpdate}
+        onError={() => setMediaError(true)}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onEnded={() => setIsPlaying(false)}
@@ -397,6 +405,11 @@ export function TranscriptPlayer() {
       aria-label={dict.player.title}
       data-testid="player"
     >
+      {player.mediaError ? (
+        <p className="player-media-error" role="alert" data-testid="player-media-error">
+          {dict.player.recordingMissing}
+        </p>
+      ) : null}
       <div className="player-controls">
         <button
           type="button"

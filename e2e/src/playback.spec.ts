@@ -83,13 +83,13 @@ test.describe('playback and transcript sync', () => {
     // Speaker renaming lives in the transcript pane.
     await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
 
-    const renameSpeaker = page.getByRole('button', { name: /重命名说话人|Rename speaker/ }).first();
-    await expect(renameSpeaker).toBeVisible();
-    await renameSpeaker.click();
-    const speakerRenameForm = page.locator('.speaker-rename-form').first();
-    await page.getByTestId('speaker-rename-input').first().fill('Meeting Host');
-    await speakerRenameForm.getByRole('button', { name: /保存|Save/ }).click();
-    await expect(page.getByRole('button', { name: /重命名说话人.*Meeting Host|Rename speaker.*Meeting Host/ })).toBeVisible();
+    // Renaming lives on the speaker filter chip: double-click it to edit.
+    const renameChip = page.locator('.speaker-filter-option').first();
+    await expect(renameChip).toBeVisible();
+    await renameChip.dblclick();
+    await page.getByTestId('speaker-rename-input').fill('Meeting Host');
+    await page.locator('.speaker-filter-rename').getByRole('button', { name: /保存|Save/ }).click();
+    await expect(page.locator('.speaker-filter-option').first()).toHaveText('Meeting Host');
     await expect(page.getByTestId('transcript').getByText('Meeting Host').first()).toBeVisible();
 
     // Speaker filters highlight selected turns and can hide unselected turns.
@@ -130,6 +130,8 @@ test.describe('playback and transcript sync', () => {
     ).toBeLessThan(12);
 
     // In-transcript search: matches highlight, Enter jumps and seeks to the hit.
+    // Search is collapsed by default: open it from its toggle first.
+    await page.getByTestId('transcript-search-toggle').click();
     const searchInput = page.getByTestId('transcript-search-input');
     await searchInput.fill('review');
     await expect(page.getByTestId('transcript-search-count')).toHaveText('1/1');
@@ -247,8 +249,10 @@ test.describe('playback and transcript sync', () => {
     await page.getByRole('tab', { name: /^摘要$|^Note$/ }).click();
     const retranscribeOptions = page.getByTestId('retranscribe-options');
     await retranscribeOptions.locator('summary').click();
-    await retranscribeOptions.getByLabel(/转录语言|Transcript language/).selectOption('zh');
-    await retranscribeOptions.getByLabel(/说话人分离|Speaker separation/).selectOption('off');
+    await retranscribeOptions.getByTestId('retranscribe-transcript-language').click();
+    await page.getByTestId('retranscribe-transcript-language-option-zh').click();
+    await retranscribeOptions.getByTestId('retranscribe-speaker-mode').click();
+    await page.getByTestId('retranscribe-speaker-mode-option-off').click();
     await retranscribeOptions.getByLabel(/预计说话人数|Expected speakers/).fill('3');
     await retranscribeOptions.getByTestId('retranscribe-button').click();
     const sessionId = new URL(page.url()).searchParams.get('selected') ?? new URL(page.url()).pathname.split('/').at(-1)!;

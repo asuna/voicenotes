@@ -101,9 +101,12 @@ test('the sessions page uploads and records in floating dialogs', async ({ page 
   await panel.getByTestId('upload-options-button').click();
   const options = page.getByTestId('upload-options-popover');
   await expect(options).toBeVisible();
-  await page.locator('#upload-card-noteLanguage').selectOption('en');
+  await page.getByTestId('upload-card-noteLanguage').click();
+  await page.getByTestId('upload-card-noteLanguage-option-en').click();
+  // The sidebar upload runs in the background: it announces itself with a toast
+  // and refreshes the list instead of navigating to the new session.
   await page.getByTestId('upload-start').click();
-  await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  await expect(page.getByTestId('toasts')).toContainText(/上传完成|Upload complete/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/sessions(\?.*)?$/);
   await expect(panel).toBeHidden();
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });

@@ -80,6 +80,7 @@ interface Dict {
   home: {
     title: string;
     uploadCta: string;
+    uploaded: string;
     uploadHint: string;
     selectAll: string;
     selectRow: string;
@@ -189,6 +190,10 @@ interface Dict {
     titleSaved: string;
     tagsUpdated: string;
     tagsUpdateFailed: string;
+    deleteTag: string;
+    deleteTagConfirm: string;
+    tagDeleted: string;
+    tagDeleteFailed: string;
     sessionDeleted: string;
     sessionMoved: string;
     titleRequired: string;
@@ -467,6 +472,8 @@ interface Dict {
     speed: string;
     jumpTo: string;
     filterSpeakers: string;
+    renameSpeakerHint: string;
+    recordingMissing: string;
     onlySelected: string;
     clearSpeakerFilter: string;
     searchTranscript: string;
@@ -604,6 +611,7 @@ const zh: Dict = {
   home: {
     title: '首页',
     uploadCta: '上传录音',
+    uploaded: '上传完成，正在后台转写。',
     uploadHint: '支持 MP3、M4A、WAV、OGG、FLAC、MP4、MOV 和 WebM。',
     selectAll: '全选',
     selectRow: '选择「{title}」',
@@ -725,6 +733,10 @@ const zh: Dict = {
     titleSaved: '标题已更新',
     tagsUpdated: '标签已更新',
     tagsUpdateFailed: '标签保存失败，请重试。',
+    deleteTag: '删除标签 #{tag}',
+    deleteTagConfirm: '删除标签「{tag}」？所有会话都会失去这个标签。',
+    tagDeleted: '标签已删除',
+    tagDeleteFailed: '标签删除失败，请重试。',
     sessionDeleted: '会话已删除',
     sessionMoved: '会话已移动',
     move: '移动',
@@ -956,6 +968,8 @@ const zh: Dict = {
     speed: '播放速度',
     jumpTo: '跳转到',
     filterSpeakers: '按说话人筛选',
+    renameSpeakerHint: '双击重命名',
+    recordingMissing: '录音文件缺失，无法播放。请联系管理员恢复媒体存储或运行 media:repair。',
     onlySelected: '只看所选',
     clearSpeakerFilter: '清除筛选',
     searchTranscript: '搜索转写稿',
@@ -1171,6 +1185,7 @@ const en: Dict = {
   home: {
     title: 'Home',
     uploadCta: 'Upload recording',
+    uploaded: 'Upload complete — transcription is running.',
     uploadHint: 'Supports MP3, M4A, WAV, OGG, FLAC, MP4, MOV, and WebM.',
     selectAll: 'Select all',
     selectRow: 'Select "{title}"',
@@ -1292,6 +1307,10 @@ const en: Dict = {
     titleSaved: 'Title updated',
     tagsUpdated: 'Tags updated',
     tagsUpdateFailed: 'Could not save tags. Please try again.',
+    deleteTag: 'Delete tag #{tag}',
+    deleteTagConfirm: 'Delete the tag "{tag}"? Sessions using it lose the tag.',
+    tagDeleted: 'Tag deleted',
+    tagDeleteFailed: 'Could not delete the tag. Please try again.',
     sessionDeleted: 'Session deleted',
     sessionMoved: 'Session moved',
     move: 'Move',
@@ -1541,6 +1560,8 @@ const en: Dict = {
     speed: 'Playback speed',
     jumpTo: 'Jump to',
     filterSpeakers: 'Filter by speaker',
+    renameSpeakerHint: 'Double-click to rename',
+    recordingMissing: 'The recording file is missing, so playback is unavailable.',
     onlySelected: 'Show selected only',
     clearSpeakerFilter: 'Clear filter',
     searchTranscript: 'Search transcript',

@@ -58,7 +58,8 @@ test('audit log lists user actions in a server-paged data table', async ({ page 
 
   // Scope to this test's own actions: earlier specs add their own tags and
   // sessions, so neither the unfiltered nor the tag-only list is predictable.
-  await panel.getByTestId('audit-action-filter').selectOption('tag.create');
+  await panel.getByTestId('audit-action-filter').click();
+  await page.getByTestId('audit-action-filter-option-tag.create').click();
   await panel.getByTestId('audit-search').fill('AuditScoped');
   const rows = panel.locator('tbody tr');
   await expect(panel.getByTestId('data-table-page-info')).toContainText(/1\/1|1 of 1/);
@@ -69,7 +70,8 @@ test('audit log lists user actions in a server-paged data table', async ({ page 
   await expect(rows.first()).toContainText(/新建标签|Tag created/);
 
   // Shrinking the page size re-pages in SQL and enables the next-page control.
-  await panel.getByTestId('data-table-page-size').selectOption('10');
+  await panel.getByTestId('data-table-page-size').click();
+  await page.getByTestId('data-table-page-size-option-10').click();
   await expect(panel.getByTestId('data-table-page-info')).toContainText(/1\/2|1 of 2/);
   await expect(panel.getByTestId('data-table-next')).toBeEnabled();
   await panel.getByTestId('data-table-next').click();
@@ -91,5 +93,5 @@ test('audit log lists user actions in a server-paged data table', async ({ page 
 
   // Clearing filters drops the action scope again.
   await panel.getByTestId('audit-clear').click();
-  await expect(panel.getByTestId('audit-action-filter')).toHaveValue('');
+  await expect(panel.getByTestId('audit-action-filter')).toContainText(/全部操作|All actions/);
 });

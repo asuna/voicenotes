@@ -17,6 +17,7 @@ import { TranscriptEditBar } from '@/components/TranscriptEdit';
 import { TabLinks } from '@/components/ui/tab-links';
 import { Icon } from '@/components/Icon';
 import type { Dictionary } from '@/lib/i18n';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 interface TranscriptSegmentDto {
   id: string;
@@ -321,17 +322,23 @@ export function SessionReadingPane({
                     >
                       <label className="field">
                         <span>{dict.export.format}</span>
-                        <select name="format" defaultValue="md" data-testid="export-format">
-                          <option value="md">{dict.export.markdown}</option>
-                          <option value="txt">{dict.export.plainText}</option>
-                          <option value="pdf">{dict.export.pdf}</option>
-                          <option value="docx">{dict.export.word}</option>
-                          <option value="srt">{dict.export.srt}</option>
-                        </select>
+                        <SelectCombobox
+                          name="format"
+                          defaultValue="md"
+                          ariaLabel={dict.export.format}
+                          testId="export-format"
+                          options={[
+                            { value: 'md', label: dict.export.markdown },
+                            { value: 'txt', label: dict.export.plainText },
+                            { value: 'pdf', label: dict.export.pdf },
+                            { value: 'docx', label: dict.export.word },
+                            { value: 'srt', label: dict.export.srt },
+                          ]}
+                        />
                       </label>
                       <label className="field">
                         <span>{dict.export.content}</span>
-                        <select
+                        <SelectCombobox
                           name="content"
                           defaultValue={
                             detail.note && detail.transcript
@@ -340,12 +347,18 @@ export function SessionReadingPane({
                                 ? 'note'
                                 : 'transcript'
                           }
-                          data-testid="export-content"
-                        >
-                          {detail.note ? <option value="note">{dict.export.note}</option> : null}
-                          {detail.transcript ? <option value="transcript">{dict.export.transcript}</option> : null}
-                          {detail.note && detail.transcript ? <option value="both">{dict.export.both}</option> : null}
-                        </select>
+                          ariaLabel={dict.export.content}
+                          testId="export-content"
+                          options={[
+                            ...(detail.note ? [{ value: 'note', label: dict.export.note }] : []),
+                            ...(detail.transcript
+                              ? [{ value: 'transcript', label: dict.export.transcript }]
+                              : []),
+                            ...(detail.note && detail.transcript
+                              ? [{ value: 'both', label: dict.export.both }]
+                              : []),
+                          ]}
+                        />
                       </label>
                       {detail.transcript ? (
                         <label className="export-timestamp-option">

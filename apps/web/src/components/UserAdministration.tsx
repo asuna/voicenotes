@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from './Icon';
 import { PasswordField } from './PasswordField';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 export interface AdminUserDto {
   id: string;
@@ -150,10 +151,18 @@ export function UserAdministration({ dict, locale, initialUsers, initialRegistra
             <PasswordField id="new-user-password" label={dict.ops.password} hint={dict.ops.passwordHint} dict={dict} />
             <div className="field">
               <label htmlFor="new-user-locale">{dict.ops.locale}</label>
-              <select id="new-user-locale" name="locale" defaultValue={locale}>
-                <option value="zh">中文</option>
-                <option value="en">English</option>
-              </select>
+              <SelectCombobox
+                id="new-user-locale"
+                name="locale"
+                defaultValue={locale}
+                ariaLabel={dict.ops.locale}
+                testId="new-user-locale"
+                searchable={false}
+                options={[
+                  { value: 'zh', label: '中文' },
+                  { value: 'en', label: 'English' },
+                ]}
+              />
             </div>
           </fieldset>
           {message('create')}
@@ -175,11 +184,19 @@ export function UserAdministration({ dict, locale, initialUsers, initialRegistra
           </div>
           <div className="field">
             <label htmlFor="user-status">{dict.ops.filterStatus}</label>
-            <select id="user-status" value={status} onChange={(event) => setStatus(event.target.value)}>
-              <option value="all">{dict.ops.allUsers}</option>
-              <option value="active">{dict.ops.active}</option>
-              <option value="disabled">{dict.ops.disabled}</option>
-            </select>
+            <SelectCombobox
+              id="user-status"
+              value={status}
+              onChange={setStatus}
+              ariaLabel={dict.ops.filterStatus}
+              testId="user-status"
+              searchable={false}
+              options={[
+                { value: 'all', label: dict.ops.allUsers },
+                { value: 'active', label: dict.ops.active },
+                { value: 'disabled', label: dict.ops.disabled },
+              ]}
+            />
           </div>
         </div>
         {message('users')}

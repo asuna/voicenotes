@@ -8,6 +8,7 @@ import { useApiMutation } from '@/lib/api-client';
 import { LOCALE_COOKIE, type Dictionary } from '@/lib/i18n';
 import { PasswordField } from '@/components/PasswordField';
 import { Icon } from '@/components/Icon';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 export function RegisterForm({ dict, locale }: { dict: Dictionary; locale: UiLocale }) {
   const router = useRouter();
@@ -53,10 +54,18 @@ export function RegisterForm({ dict, locale }: { dict: Dictionary; locale: UiLoc
           <PasswordField id="password" label={dict.register.password} hint={dict.register.passwordHint} dict={dict} />
           <div className="field">
             <label htmlFor="locale">{dict.language.label}</label>
-            <select id="locale" name="locale" defaultValue={locale}>
-              <option value="zh">中文</option>
-              <option value="en">English</option>
-            </select>
+            <SelectCombobox
+              id="locale"
+              name="locale"
+              defaultValue={locale}
+              ariaLabel={dict.language.label}
+              testId="register-locale"
+              searchable={false}
+              options={[
+                { value: 'zh', label: '中文' },
+                { value: 'en', label: 'English' },
+              ]}
+            />
           </div>
         </fieldset>
         <div aria-live="polite">{error ? <p className="error-banner" role="alert">{error}</p> : null}</div>

@@ -128,8 +128,9 @@ test.describe('recorder card (录音)', () => {
     // transcript unless a language is picked.
     await page.getByTestId('recorder-options-button').click();
     await expect(page.getByTestId('recorder-options-popover')).toBeVisible();
-    await expect(page.locator('#recorder-noteLanguage')).toHaveValue('');
-    await page.locator('#recorder-noteLanguage').selectOption('en');
+    await expect(page.getByTestId('recorder-noteLanguage')).toContainText(/跟随转录|Follow the transcript/);
+    await page.getByTestId('recorder-noteLanguage').click();
+    await page.getByTestId('recorder-noteLanguage-option-en').click();
     // The summary line reflects the choice without reopening the popover.
     await expect(page.getByTestId('recorder-options-summary')).toContainText(/EN/);
     await page.keyboard.press('Escape');
@@ -225,8 +226,9 @@ test.describe('recorder card (录音)', () => {
     // transcript unless a language is picked.
     await page.getByTestId('recorder-options-button').click();
     await expect(page.getByTestId('recorder-options-popover')).toBeVisible();
-    await expect(page.locator('#recorder-noteLanguage')).toHaveValue('');
-    await page.locator('#recorder-noteLanguage').selectOption('en');
+    await expect(page.getByTestId('recorder-noteLanguage')).toContainText(/跟随转录|Follow the transcript/);
+    await page.getByTestId('recorder-noteLanguage').click();
+    await page.getByTestId('recorder-noteLanguage-option-en').click();
     // The summary line reflects the choice without reopening the popover.
     await expect(page.getByTestId('recorder-options-summary')).toContainText(/EN/);
     await page.keyboard.press('Escape');

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { getDictionary, getLocale, getThemePreference } from '@/lib/prefs';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -45,7 +46,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <a href="#main-content" className="skip-link">
           {dict.a11y.skipToContent}
         </a>
-        {children}
+        {/* One delay group for every shadcn tooltip in the app. */}
+        <TooltipProvider delayDuration={400}>{children}</TooltipProvider>
       </body>
     </html>
   );

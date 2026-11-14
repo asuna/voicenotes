@@ -185,6 +185,26 @@ export function SessionMobileMenu({
     }
   }
 
+  /** Deleting a tag is workspace-wide, so it asks first. */
+  async function deleteTag(tag: { id: string; name: string }) {
+    if (!window.confirm(dict.sessions.deleteTagConfirm.replace('{tag}', tag.name))) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const response = await apiFetch(`/api/tags/${tag.id}`, { method: 'DELETE' });
+      if (!response.ok) {
+        setFailed(true);
+        return;
+      }
+      setTagIds((prev) => prev.filter((id) => id !== tag.id));
+      router.refresh();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function loadTagsRefresh() {
     router.refresh();
   }
@@ -271,20 +291,32 @@ export function SessionMobileMenu({
               {allTags.map((tag) => {
                 const active = tagIds.includes(tag.id);
                 return (
-                  <button
-                    key={tag.id}
-                    type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={active}
-                    className="ds-sb-link w-full"
-                    style={{ color: 'inherit' }}
-                    disabled={busy}
-                    onClick={() => void toggleTag(tag.id)}
-                    data-testid={`menu-tag-${tag.id}`}
-                  >
-                    <span className="w-4 flex-none text-center">{active ? '✓' : ''}</span>
-                    <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-                  </button>
+                  <span key={tag.id} className="flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={active}
+                      className="ds-sb-link w-full"
+                      style={{ color: 'inherit' }}
+                      disabled={busy}
+                      onClick={() => void toggleTag(tag.id)}
+                      data-testid={`menu-tag-${tag.id}`}
+                    >
+                      <span className="w-4 flex-none text-center">{active ? '✓' : ''}</span>
+                      <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ds-sb-link flex-none ds-btn-icon"
+                      aria-label={dict.sessions.deleteTag.replace('{tag}', tag.name)}
+                      title={dict.sessions.deleteTag.replace('{tag}', tag.name)}
+                      disabled={busy}
+                      onClick={() => void deleteTag(tag)}
+                      data-testid={`menu-tag-delete-${tag.id}`}
+                    >
+                      <Icon name="close" size={13} />
+                    </button>
+                  </span>
                 );
               })}
               <form className="mt-1 flex items-center gap-1 px-1" onSubmit={(e) => void createTag(e)}>

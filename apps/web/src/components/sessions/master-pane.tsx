@@ -231,9 +231,16 @@ export function SessionsMasterPane({
             <span className="ds-badge ds-badge-muted">{monthDurationLabel}</span>
           </div>
 
+          {/* forceMount keeps both capture forms mounted while the panel is
+              closed, so an upload already in flight keeps streaming in the
+              background (it announces itself with a toast when it finishes). */}
           <CollapsibleContent
+            forceMount
             id="sessions-capture-panel"
-            className="ds-collapsible-content sessions-capture-pop"
+            // No height animation here: the panel is force-mounted so uploads
+            // keep running while it is closed (hidden via data-state), and a
+            // frozen animation height would clip content added mid-upload.
+            className="sessions-capture-pop"
             data-testid="sessions-capture-panel"
           >
             <div className="flex items-center gap-2 mb-2">
@@ -251,11 +258,19 @@ export function SessionsMasterPane({
                 <Icon name="close" size={14} />
               </button>
             </div>
-            {capture === 'record' ? (
+            <div hidden={capture !== 'record'}>
               <Recorder dict={dict} effectiveTranscription={transcriptionProvider} compact />
-            ) : (
-              <UploadForm dict={dict} effectiveTranscription={transcriptionProvider} compact />
-            )}
+            </div>
+            <div hidden={capture !== 'upload'}>
+              <UploadForm
+                dict={dict}
+                effectiveTranscription={transcriptionProvider}
+                compact
+                stayOnPage
+                // The upload runs in the background; collapse once it lands.
+                onUploaded={() => setCapture(null)}
+              />
+            </div>
           </CollapsibleContent>
         </div>
       </Collapsible>

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 import type { SpeakerMode, TranscriptLanguage } from '@voicenotes/domain';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 function formatElapsed(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
@@ -133,19 +134,31 @@ export function StageControls({
             <p className="field-hint">{dict.processing.retranscribeHint}</p>
             <label className="field">
               <span>{dict.home.transcriptLanguage}</span>
-              <select value={transcriptLanguage} onChange={(event) => setTranscriptLanguage(event.target.value as TranscriptLanguage)}>
-                <option value="auto">{dict.home.languageAuto}</option>
-                <option value="zh">中文</option>
-                <option value="en">English</option>
-              </select>
+              <SelectCombobox
+                value={transcriptLanguage}
+                onChange={(next) => setTranscriptLanguage(next as TranscriptLanguage)}
+                ariaLabel={dict.home.transcriptLanguage}
+                testId="retranscribe-transcript-language"
+                options={[
+                  { value: 'auto', label: dict.home.languageAuto },
+                  { value: 'zh', label: '中文' },
+                  { value: 'en', label: 'English' },
+                ]}
+              />
             </label>
             <label className="field">
               <span>{dict.home.speakerMode}</span>
-              <select value={speakerMode} onChange={(event) => setSpeakerMode(event.target.value as SpeakerMode)}>
-                <option value="auto">{dict.home.speakerAuto}</option>
-                <option value="on">{dict.home.speakerOn}</option>
-                <option value="off">{dict.home.speakerOff}</option>
-              </select>
+              <SelectCombobox
+                value={speakerMode}
+                onChange={(next) => setSpeakerMode(next as SpeakerMode)}
+                ariaLabel={dict.home.speakerMode}
+                testId="retranscribe-speaker-mode"
+                options={[
+                  { value: 'auto', label: dict.home.speakerAuto },
+                  { value: 'on', label: dict.home.speakerOn },
+                  { value: 'off', label: dict.home.speakerOff },
+                ]}
+              />
             </label>
             <label className="field">
               <span>{dict.home.expectedSpeakers}</span>

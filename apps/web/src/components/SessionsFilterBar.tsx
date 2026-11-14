@@ -1,4 +1,5 @@
 import type { Dictionary } from '@/lib/i18n';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 /**
  * Server-rendered GET form: search box, tag filter, and date range — every
@@ -27,12 +28,17 @@ export async function SessionsFilterBar({
         </div>
         <div className="field">
           <label htmlFor="session-tag">{labels.tag}</label>
-          <select id="session-tag" name="tagId" defaultValue={current.tagId ?? ''}>
-            <option value="">{labels.allTags}</option>
-            {tags.map((tag) => (
-              <option key={tag.id} value={tag.id}>{tag.name}</option>
-            ))}
-          </select>
+          <SelectCombobox
+            id="session-tag"
+            name="tagId"
+            defaultValue={current.tagId ?? ''}
+            ariaLabel={labels.tag}
+            testId="session-tag"
+            options={[
+              { value: '', label: labels.allTags },
+              ...tags.map((tag) => ({ value: tag.id, label: tag.name })),
+            ]}
+          />
         </div>
         <div className="field">
           <label htmlFor="session-from">{labels.from}</label>

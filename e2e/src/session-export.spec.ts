@@ -80,10 +80,15 @@ test.describe('note and transcript exports', () => {
     const format = page.getByTestId('export-format');
     const content = page.getByTestId('export-content');
     const submit = page.getByTestId('export-submit');
+    // The native selects are comboboxes now: open, then pick the option.
+    const choose = async (testId: 'export-format' | 'export-content', value: string) => {
+      await page.getByTestId(testId).click();
+      await page.getByTestId(`${testId}-option-${value}`).click();
+    };
 
     // Combined Markdown includes both the saved note and timestamped transcript.
-    await format.selectOption('md');
-    await content.selectOption('both');
+    await choose('export-format', 'md');
+    await choose('export-content', 'both');
     await expect(page.getByLabel(/Include timestamps|包含时间戳/)).toBeChecked();
     const [mdDownload] = await Promise.all([page.waitForEvent('download'), submit.click()]);
     expect(mdDownload.suggestedFilename()).toBe('Meeting Notes.md');
@@ -95,8 +100,8 @@ test.describe('note and transcript exports', () => {
     expect(mdText).toContain('Good morning everyone');
 
     // Plain-text transcript can omit timestamps.
-    await format.selectOption('txt');
-    await content.selectOption('transcript');
+    await choose('export-format', 'txt');
+    await choose('export-content', 'transcript');
     await page.getByLabel(/Include timestamps|包含时间戳/).uncheck();
     const [txtDownload] = await Promise.all([page.waitForEvent('download'), submit.click()]);
     // Transcript exports are named after the session, which the summary renamed
@@ -107,14 +112,14 @@ test.describe('note and transcript exports', () => {
     expect(txtText).not.toMatch(/\[\d+:\d+\]/);
 
     // PDF and Word remain valid downloadable documents.
-    await format.selectOption('pdf');
-    await content.selectOption('note');
+    await choose('export-format', 'pdf');
+    await choose('export-content', 'note');
     const [pdfDownload] = await Promise.all([page.waitForEvent('download'), submit.click()]);
     expect(pdfDownload.suggestedFilename()).toBe('Meeting Notes.pdf');
     const pdfBytes = await readFile(await pdfDownload.path());
     expect(pdfBytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
 
-    await format.selectOption('docx');
+    await choose('export-format', 'docx');
     const [docxDownload] = await Promise.all([page.waitForEvent('download'), submit.click()]);
     expect(docxDownload.suggestedFilename()).toBe('Meeting Notes.docx');
     const docxBytes = await readFile(await docxDownload.path());

@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch, readWorkspaceCookie } from '@/lib/api-client';
+import { showToast } from '@/lib/toast';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
 import { LanguageOptions } from '@/components/LanguageOptions';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 const ACCEPT = '.mp3,.m4a,.wav,.ogg,.flac,.mp4,.mov,.webm';
 const ACTIVE_SESSION_KEY = 'vn_active_upload';
@@ -57,11 +59,20 @@ export function UploadForm({
   dict,
   effectiveTranscription,
   compact = false,
+  stayOnPage = false,
+  onUploaded,
 }: {
   dict: Dictionary;
   effectiveTranscription: { provider: string; model: string } | null;
   /** Dropzone layout for the home dashboard (no processing options). */
   compact?: boolean;
+  /**
+   * Sessions page quick capture: a finished upload is announced with a toast and
+   * the list refreshes in place, instead of navigating to the new session.
+   */
+  stayOnPage?: boolean;
+  /** Called after a background (stayOnPage) upload lands; e.g. to close the panel. */
+  onUploaded?: () => void;
 }) {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -205,6 +216,16 @@ export function UploadForm({
       const result = await uploadChunks(file, sessionId, chunkSize, options);
       if (result === 'paused') return;
       setProgress(null);
+      if (stayOnPage) {
+        // Background upload: clear the picker, tell the user, refresh the list.
+        setFileMeta(null);
+        setNotice(null);
+        if (fileInput.current) fileInput.current.value = '';
+        showToast(dict.home.uploaded);
+        router.refresh();
+        onUploaded?.();
+        return;
+      }
       router.push(`/sessions/${(result as { voiceSessionId: string }).voiceSessionId}`);
     } catch (uploadError) {
       const code = uploadError instanceof Error ? uploadError.message : 'error';
@@ -298,75 +319,95 @@ export function UploadForm({
   if (compact) {
     return (
       <form ref={formRef} onSubmit={onSubmit} aria-label={dict.home.uploadCta} className="upload-form upload-form-compact">
-        <div
-          className={`upload-dropzone upload-dropzone-compact ${dragOver ? 'dragover' : ''}`}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragOver(true);
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={onDropzoneDrop}
-          onClick={() => {
-            if (configured && !busy) fileInput.current?.click();
-          }}
-          onKeyDown={(event) => {
-            if ((event.key === 'Enter' || event.key === ' ') && configured && !busy) {
-              event.preventDefault();
-              fileInput.current?.click();
-            }
-          }}
-          role="button"
-          tabIndex={0}
-          aria-disabled={!configured || busy || undefined}
-          data-testid="upload-dropzone"
-        >
-          <span className="section-icon" aria-hidden="true">
-            <Icon name="upload" size={20} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="upload-hero-title">{dict.home.dropTitle}</span>
-            {configured ? (
-              <span className="field-hint upload-hero-hint">{dict.home.uploadHint}</span>
-            ) : (
-              <span className="field-hint upload-hero-hint upload-hero-warning" role="alert">
-                <strong>{dict.home.providerMissing}</strong> · {dict.home.providerMissingDetail}
-              </span>
-            )}
-          </span>
-          {/* Provider in use rides at the end of the row (the live rail keeps a
-              badge there too) so the collapsed card stays two lines tall. */}
-          {configured ? (
-            <span className="field-hint upload-hero-provider max-sm:hidden">
-              {dict.home.providerUsing} {effectiveTranscription!.provider} / {effectiveTranscription!.model}
+        {progress || busy ? (
+          // While the bytes are moving the row itself is the progress bar (it
+          // switches as soon as the upload starts, before the first part lands).
+          <div className="upload-progress-row" data-testid="upload-progress-row" role="status">
+            <span className="section-icon" aria-hidden="true">
+              <Icon name="upload" size={20} />
             </span>
-          ) : null}
-          <input
-            id="upload-file"
-            ref={fileInput}
-            type="file"
-            accept={ACCEPT}
-            required
-            disabled={!configured || busy}
-            aria-label={dict.home.fileLabel}
-            onClick={(event) => event.stopPropagation()}
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: 1,
-              height: 1,
-              padding: 0,
-              margin: 0,
-              border: 'none',
-              overflow: 'hidden',
-              clip: 'rect(0 0 0 0)',
+            <span className="min-w-0 flex-1">
+              <span className="upload-hero-title">{fileMeta?.name ?? dict.home.uploading}</span>
+              <span className="upload-progress-track" aria-hidden="true">
+                <span style={{ width: `${percent}%` }} />
+              </span>
+            </span>
+            <span className="mono flex-none text-xs" data-testid="upload-progress-percent">
+              {progress ? `${percent}%` : dict.home.uploading}
+            </span>
+          </div>
+        ) : (
+          <div
+            className={`upload-dropzone upload-dropzone-compact ${dragOver ? 'dragover' : ''}`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragOver(true);
             }}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              setFileMeta(file ? { name: file.name, size: file.size } : null);
+            onDragLeave={() => setDragOver(false)}
+            onDrop={onDropzoneDrop}
+            onClick={() => {
+              if (configured && !busy) fileInput.current?.click();
             }}
-          />
-        </div>
+            onKeyDown={(event) => {
+              if ((event.key === 'Enter' || event.key === ' ') && configured && !busy) {
+                event.preventDefault();
+                fileInput.current?.click();
+              }
+            }}
+            role="button"
+            tabIndex={0}
+            aria-disabled={!configured || busy || undefined}
+            data-testid="upload-dropzone"
+          >
+            <span className="section-icon" aria-hidden="true">
+              <Icon name="upload" size={20} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="upload-hero-title">{dict.home.dropTitle}</span>
+              {configured ? (
+                <span className="field-hint upload-hero-hint">{dict.home.uploadHint}</span>
+              ) : (
+                <span className="field-hint upload-hero-hint upload-hero-warning" role="alert">
+                  <strong>{dict.home.providerMissing}</strong> · {dict.home.providerMissingDetail}
+                </span>
+              )}
+            </span>
+            {/* Provider in use rides at the end of the row (the live rail keeps a
+                badge there too) so the collapsed card stays two lines tall. */}
+            {configured ? (
+              <span className="field-hint upload-hero-provider max-sm:hidden">
+                {dict.home.providerUsing} {effectiveTranscription!.provider} / {effectiveTranscription!.model}
+              </span>
+            ) : null}
+          </div>
+        )}
+        {/* Kept outside the row: pause/resume read this input's File. */}
+        <input
+          id="upload-file"
+          ref={fileInput}
+          type="file"
+          accept={ACCEPT}
+          required
+          disabled={!configured || busy}
+          aria-label={dict.home.fileLabel}
+          onClick={(event) => event.stopPropagation()}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: 1,
+            height: 1,
+            padding: 0,
+            margin: 0,
+            border: 'none',
+            overflow: 'hidden',
+            clip: 'rect(0 0 0 0)',
+          }}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            setFileMeta(file ? { name: file.name, size: file.size } : null);
+          }}
+        />
 
         {/* Picking a file (or resuming, progressing, failing) opens this panel.
             It floats over the list below instead of growing the row, so the
@@ -601,11 +642,18 @@ export function UploadForm({
           <LanguageOptions dict={dict} idPrefix="upload" disabled={!configured || busy} />
           <div className="field">
             <label htmlFor="speakerMode">{dict.home.speakerMode}</label>
-            <select id="speakerMode" name="speakerMode" defaultValue="auto">
-              <option value="auto">{dict.home.speakerAuto}</option>
-              <option value="on">{dict.home.speakerOn}</option>
-              <option value="off">{dict.home.speakerOff}</option>
-            </select>
+            <SelectCombobox
+              id="speakerMode"
+              name="speakerMode"
+              defaultValue="auto"
+              ariaLabel={dict.home.speakerMode}
+              testId="upload-speaker-mode"
+              options={[
+                { value: 'auto', label: dict.home.speakerAuto },
+                { value: 'on', label: dict.home.speakerOn },
+                { value: 'off', label: dict.home.speakerOff },
+              ]}
+            />
           </div>
           <div className="field">
             <label htmlFor="expectedSpeakers">{dict.home.expectedSpeakers}</label>

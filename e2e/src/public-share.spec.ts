@@ -155,7 +155,8 @@ test('downloads all five transcript formats with password, pending and failure f
   await expect(page.locator('main').getByRole('alert')).toContainText('导出失败');
   fail = false;
   for (const format of ['md', 'txt', 'pdf', 'docx', 'srt']) {
-    await page.getByLabel('转录稿下载格式').selectOption(format);
+    await page.getByTestId('share-export-format').click();
+    await page.getByTestId(`share-export-format-option-${format}`).click();
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: '下载转录稿' }).click();
     if (format === 'md') {

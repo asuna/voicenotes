@@ -89,9 +89,10 @@ test.describe('upload and first recording', () => {
     await page.getByTestId('upload-options-button').click();
     const options = page.getByTestId('upload-options-popover');
     await expect(options).toBeVisible();
-    await expect(page.locator('#upload-card-transcriptLanguage')).toHaveValue('auto');
-    await expect(page.locator('#upload-card-noteLanguage')).toHaveValue('');
-    await page.locator('#upload-card-noteLanguage').selectOption('en');
+    await expect(page.getByTestId('upload-card-transcriptLanguage')).toContainText(/自动检测|Auto-detect/);
+    await expect(page.getByTestId('upload-card-noteLanguage')).toContainText(/跟随转录|Follow the transcript/);
+    await page.getByTestId('upload-card-noteLanguage').click();
+    await page.getByTestId('upload-card-noteLanguage-option-en').click();
     await page.getByTestId('upload-start').click();
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
     const sessionUrl = page.url();

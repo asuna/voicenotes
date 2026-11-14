@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import {
   flexRender,
   getCoreRowModel,
@@ -10,6 +10,8 @@ import {
 } from '@tanstack/react-table';
 import { cn } from '@/lib/cn';
 import { Icon } from '@/components/Icon';
+import { SelectCombobox } from '@/components/ui/select-combobox';
+import { useNarrowViewport } from '@/lib/use-narrow-viewport';
 import {
   Table,
   TableBody,
@@ -58,14 +60,7 @@ export function DataTable<TData>({
 }) {
   // Below md the table needs sideways scrolling, so rows render as label/value
   // cards instead. One branch at a time keeps cell testids unique.
-  const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia('(max-width: 767px)');
-    const update = () => setNarrow(query.matches);
-    update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
+  const narrow = useNarrowViewport(767);
 
   const headerLabel = (column: ColumnDef<TData, unknown>) =>
     typeof column.header === 'string' ? column.header : column.id ?? '';
@@ -91,7 +86,7 @@ export function DataTable<TData>({
   return (
     <div className={cn('flex flex-col gap-3', className)} data-testid="data-table">
       {toolbar}
-      {narrow ? (
+      {narrow === null ? null : narrow ? (
         <div className="flex flex-col gap-2" data-testid="data-table-cards">
           {table.getRowModel().rows.length === 0 ? (
             <p className="ds-card p-6 text-center text-sm text-fg-muted">{loading ? '…' : emptyLabel}</p>
@@ -176,21 +171,20 @@ export function DataTable<TData>({
         </span>
         <label className="ml-auto flex items-center gap-1.5">
           <span>{labels.pageSize}</span>
-          <select
-            className="ds-input ds-input-auto py-1 text-xs"
-            value={pageSize}
-            onChange={(event) => {
-              onPageSizeChange(Number(event.target.value));
-              onPageChange(0);
-            }}
-            data-testid="data-table-page-size"
-          >
-            {[10, 25, 50, 100].map((size) => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </select>
+          <div className="w-20">
+            <SelectCombobox
+              className="py-1 text-xs"
+              value={String(pageSize)}
+              onChange={(next) => {
+                onPageSizeChange(Number(next));
+                onPageChange(0);
+              }}
+              ariaLabel={labels.pageSize}
+              testId="data-table-page-size"
+              searchable={false}
+              options={[10, 25, 50, 100].map((size) => ({ value: String(size), label: String(size) }))}
+            />
+          </div>
         </label>
         <div className="flex items-center gap-1">
           <button

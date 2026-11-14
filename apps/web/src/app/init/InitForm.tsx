@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApiMutation } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 export function InitForm({ dict, locale, locales }: { dict: Dictionary; locale: string; locales: string[] }) {
   const router = useRouter();
@@ -73,13 +74,18 @@ export function InitForm({ dict, locale, locales }: { dict: Dictionary; locale: 
         </div>
         <div className="field">
           <label htmlFor="locale">{dict.language.label}</label>
-          <select id="locale" name="locale" defaultValue={locale}>
-            {locales.map((code) => (
-              <option key={code} value={code}>
-                {code === 'zh' ? dict.language.zh : dict.language.en}
-              </option>
-            ))}
-          </select>
+          <SelectCombobox
+            id="locale"
+            name="locale"
+            defaultValue={locale}
+            ariaLabel={dict.language.label}
+            testId="init-locale"
+            searchable={false}
+            options={locales.map((code) => ({
+              value: code,
+              label: code === 'zh' ? dict.language.zh : dict.language.en,
+            }))}
+          />
         </div>
         <button type="submit" className="btn btn-primary btn-busy" disabled={pending}>
           {pending ? dict.init.submitting : dict.init.submit}

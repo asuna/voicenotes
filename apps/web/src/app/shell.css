@@ -111,6 +111,55 @@
 .recorder-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; margin-block: 0.9rem 0.2rem; }
 
 /* shadcn Popover surface (Radix): options flyouts for quick capture. */
+/* shadcn Combobox (Popover + cmdk Command) replaces native <select> elements. */
+.ds-combobox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  width: 100%;
+  padding: 0.42rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.ds-combobox:hover:not(:disabled) { border-color: var(--accent); }
+.ds-combobox:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ds-combobox:disabled { opacity: 0.6; cursor: default; }
+.ds-combobox-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-combobox-value.is-placeholder { color: var(--text-muted); }
+.ds-combobox-caret { flex: none; opacity: 0.5; }
+.ds-combobox-popover {
+  width: var(--radix-popover-trigger-width);
+  min-width: 10rem;
+  padding: 0.35rem;
+  /* Explicit surface + shadow: the shared Popover surface is transparent when
+     nothing else supplies a background (e.g. inside <details> panels). */
+  background: var(--surface);
+  box-shadow: var(--popover-shadow);
+}
+.ds-combobox-input {
+  width: 100%;
+  padding: 0.35rem 0.45rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  outline: none;
+}
+.ds-combobox-list { max-height: 15rem; overflow-y: auto; margin-top: 0.25rem; }
+.ds-combobox-item { display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.45rem; border-radius: 7px; font-size: 0.82rem; cursor: pointer; }
+.ds-combobox-item[data-selected='true'] { background: var(--accent-muted); color: var(--accent); }
+.ds-combobox-check { display: grid; place-items: center; width: 1rem; flex: none; }
 .ds-popover { max-width: min(24rem, calc(100vw - 2rem)); }
 .ds-popover[data-state='open'] { animation: popover-in 0.14s ease-out; }
 @keyframes popover-in {
@@ -144,6 +193,19 @@
   background: var(--surface);
   box-shadow: var(--popover-shadow);
 }
+/* forceMount keeps both capture forms alive for background uploads, so the
+   closed panel is hidden explicitly instead of via Radix's animation state. */
+.sessions-capture-pop[data-state='closed'] { display: none; }
+/* The capture pop *is* the panel: the compact form's own float layer would be a
+   panel-inside-a-panel and get clipped, so let it flow here. */
+.sessions-capture-pop .upload-float-panel {
+  position: static;
+  margin-top: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
 .sessions-capture-pop .upload-dropzone-compact { gap: 0.65rem; padding: 0.75rem 0.8rem; }
 .sessions-capture-pop .upload-dropzone-compact .section-icon { width: 34px; height: 34px; border-radius: 10px; }
 .sessions-capture-pop .upload-hero-title { font-size: 0.8rem; }
@@ -151,6 +213,10 @@
    width; the provider warning still shows because it is actionable. */
 .sessions-capture-pop .upload-hero-hint:not(.upload-hero-warning) { display: none; }
 .sessions-capture-pop .upload-hero-provider { display: none; }
+.sessions-capture-pop .upload-progress-row { gap: 0.65rem; min-height: 0; padding: 0.75rem 0.8rem; }
+.sessions-capture-pop .upload-progress-row .section-icon { width: 34px; height: 34px; border-radius: 10px; }
+.sessions-capture-pop .upload-progress-row .upload-hero-title { font-size: 0.8rem; }
+.sessions-capture-pop .upload-progress-row [data-testid='upload-progress-percent'] { font-size: 10px; white-space: nowrap; }
 
 /* Modal (native <dialog>): floating panel for quick capture flows. Centering
    comes from the UA's auto margins; below 640px it becomes a bottom sheet. */

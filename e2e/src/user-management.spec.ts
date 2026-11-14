@@ -93,7 +93,7 @@ test('User administration supports mobile filtering, recoverable errors and conf
   await page.setViewportSize({ width: 390, height: 844 });
   await signInOwner(page);
   await page.goto('/ops');
-  await expect(page.getByRole('combobox', { name: 'Interface language' })).toHaveValue('en');
+  await expect(page.getByRole('combobox', { name: 'Interface language' })).toContainText('English');
   await expectNoOverflow(page);
 
   // A failed policy change must not visually enable/disable registration.
@@ -146,7 +146,8 @@ test('User administration supports mobile filtering, recoverable errors and conf
   await dialog.getByRole('button', { name: 'Disable', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(row.locator('.user-status')).toHaveText('Disabled');
-  await page.getByLabel('User status', { exact: true }).selectOption('disabled');
+  await page.getByTestId('user-status').click();
+  await page.getByTestId('user-status-option-disabled').click();
   await expect(row).toBeVisible();
   await row.getByRole('button', { name: `Enable ${longName}`, exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'User enabled' })).toBeVisible();
@@ -167,7 +168,7 @@ test('Registration uses the current language and explains policy changes without
   await page.context().addCookies([{ name: 'vn_locale', value: 'en', url: testInfo.project.use.baseURL! }]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/register');
-  await expect(page.getByRole('combobox', { name: 'Interface language' })).toHaveValue('en');
+  await expect(page.getByRole('combobox', { name: 'Interface language' })).toContainText('English');
   await page.getByLabel('Display name', { exact: true }).fill('Registration test');
   await page.getByLabel('Email', { exact: true }).fill('registration-ux@example.com');
   await page.getByLabel('Password', { exact: true }).fill('registration-test-password');

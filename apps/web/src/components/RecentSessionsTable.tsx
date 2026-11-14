@@ -9,6 +9,7 @@ import { AvatarStack } from '@/components/ui/avatar-stack';
 import { Progress } from '@/components/ui/progress';
 import { StatusBadge } from '@/components/ui/badge';
 import { Icon } from '@/components/Icon';
+import { useNarrowViewport } from '@/lib/use-narrow-viewport';
 import type { Dictionary } from '@/lib/i18n';
 
 export interface SessionRow {
@@ -60,7 +61,7 @@ export function RecentSessionsTable({
   // Below lg the seven-column table would need sideways scrolling, so the same
   // rows render as stacked cards instead (one branch, never both, so row
   // testids and the portal menu stay unique).
-  const [narrow, setNarrow] = useState(false);
+  const narrow = useNarrowViewport(1023);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const dateFmt = useMemo(
@@ -96,14 +97,6 @@ export function RecentSessionsTable({
     return list.slice(0, 6);
   }, [sessions, removedIds, activeTag, sortKey, recentDesc, durationDesc]);
   const allSelected = rows.length > 0 && rows.every((row) => selected.has(row.id));
-
-  useEffect(() => {
-    const query = window.matchMedia('(max-width: 1023px)');
-    const update = () => setNarrow(query.matches);
-    update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
 
   useEffect(() => {
     if (!menuFor) return;
@@ -277,7 +270,7 @@ export function RecentSessionsTable({
           ))}
         </div>
       ) : null}
-      {narrow ? (
+      {narrow === null ? null : narrow ? (
         <div className="flex flex-col gap-2" data-testid="recent-sessions-cards">
           <div className="ds-seg w-full">
             <button

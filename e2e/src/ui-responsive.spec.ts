@@ -302,9 +302,9 @@ test('session detail preserves title, note, transcript, preview and export inter
   await page.keyboard.press('Escape');
 
   await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
-  await page.getByRole('button', { name: /重命名说话人|Rename speaker/ }).first().click();
+  await page.locator('.speaker-filter-option').first().dblclick();
   await page.getByTestId('speaker-rename-input').fill('SpeakerWithALongDisplayName'.repeat(3));
-  await page.locator('.speaker-rename-form').getByRole('button', { name: /保存|Save/ }).click();
+  await page.locator('.speaker-filter-rename').getByRole('button', { name: /保存|Save/ }).click();
   await expect(page.getByTestId('speaker-rename-input')).toBeHidden();
   await expectNoOverflow(page);
 

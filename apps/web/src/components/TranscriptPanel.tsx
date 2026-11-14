@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { apiFetch } from '@/lib/api-client';
 import { SegmentEditControls } from '@/components/TranscriptEdit';
 import { Icon } from '@/components/Icon';
 import { formatPlayerClock, useTranscriptPlayer } from '@/components/TranscriptPlayer';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 /**
  * Transcript tab content: speaker filter, in-transcript search and the segment
@@ -16,6 +18,13 @@ export function TranscriptPanel() {
   const player = useTranscriptPlayer();
   const router = useRouter();
   const listRef = useRef<HTMLOListElement>(null);
+  // Search is opt-in: the field takes a whole row, so it opens from a button.
+  const [searchOpen, setSearchOpen] = useState(false);
+  // Renaming lives on the speaker chips: double-click one to edit it in place.
+  const [renaming, setRenaming] = useState<{ key: string; id: string } | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
   const {
     dict,
     sessionId,
@@ -43,24 +52,93 @@ export function TranscriptPanel() {
     item?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [focus, segments]);
 
+  async function saveSpeakerRename() {
+    if (!renaming) return;
+    const next = renameDraft.trim();
+    if (!next) {
+      setRenameError(dict.errors.fallback);
+      return;
+    }
+    setRenameBusy(true);
+    setRenameError(null);
+    try {
+      const response = await apiFetch(`/api/sessions/${sessionId}/speakers/${renaming.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ expectedRevision: revision, displayName: next }),
+      });
+      if (!response?.ok) {
+        setRenameError(response?.status === 409 ? dict.transcriptEdit.conflict : dict.errors.fallback);
+        return;
+      }
+      const body = (await response.json()) as { revision: number };
+      player.setRevision(body.revision);
+      setRenaming(null);
+      router.refresh();
+    } finally {
+      setRenameBusy(false);
+    }
+  }
+
   return (
     <div className="transcript-panel" data-testid="transcript-panel">
       {speakerOptions.length > 0 ? (
         <div className="speaker-filter" aria-label={dict.player.filterSpeakers} data-testid="speaker-filter">
           <span className="speaker-filter-label">{dict.player.filterSpeakers}</span>
           <div className="speaker-filter-options">
-            {speakerOptions.map(({ key, label }, index) => (
-              <button
-                key={key}
-                type="button"
-                className={`btn speaker-filter-option${selectedSpeakers.has(key) ? ' selected' : ''}`}
-                aria-pressed={selectedSpeakers.has(key)}
-                data-speaker-color={index % 6}
-                onClick={() => player.toggleSpeaker(key)}
-              >
-                {label}
-              </button>
-            ))}
+            {speakerOptions.map(({ key, label, id }, index) => {
+              if (renaming && renaming.key === key) {
+                return (
+                  <span key={key} className="speaker-filter-rename">
+                    <input
+                      autoFocus
+                      value={renameDraft}
+                      onChange={(event) => setRenameDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void saveSpeakerRename();
+                        if (event.key === 'Escape') setRenaming(null);
+                      }}
+                      aria-label={dict.transcriptEdit.renameSpeaker}
+                      maxLength={80}
+                      data-testid="speaker-rename-input"
+                    />
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={renameBusy}
+                      onClick={() => void saveSpeakerRename()}
+                    >
+                      {dict.transcriptEdit.save}
+                    </button>
+                    <button type="button" className="btn" onClick={() => setRenaming(null)}>
+                      {dict.transcriptEdit.cancel}
+                    </button>
+                  </span>
+                );
+              }
+              return (
+                <Tooltip key={key}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      className={`btn speaker-filter-option${selectedSpeakers.has(key) ? ' selected' : ''}`}
+                      aria-pressed={selectedSpeakers.has(key)}
+                      data-speaker-color={index % 6}
+                      onClick={() => player.toggleSpeaker(key)}
+                      onDoubleClick={() => {
+                        if (!id) return;
+                        setRenameError(null);
+                        setRenameDraft(label);
+                        setRenaming({ key, id });
+                      }}
+                    >
+                      {label}
+                    </button>
+                  </TooltipTrigger>
+                  {id ? <TooltipContent>{dict.player.renameSpeakerHint}</TooltipContent> : null}
+                </Tooltip>
+              );
+            })}
           </div>
           <label className="speaker-filter-only">
             <input
@@ -79,6 +157,29 @@ export function TranscriptPanel() {
         </div>
       ) : null}
 
+      {renameError ? (
+        <p className="error-banner" role="alert" data-testid="speaker-rename-error">
+          {renameError}
+        </p>
+      ) : null}
+      <div className="transcript-search-row">
+        <button
+          type="button"
+          className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon flex-none"
+          aria-expanded={searchOpen}
+          aria-label={dict.player.searchTranscript}
+          title={dict.player.searchTranscript}
+          onClick={() => {
+            const next = !searchOpen;
+            setSearchOpen(next);
+            // Collapsing drops the query so no hidden highlight filter remains.
+            if (!next) player.setQuery('');
+          }}
+          data-testid="transcript-search-toggle"
+        >
+          <Icon name="search" size={14} />
+        </button>
+        {searchOpen ? (
       <div className="transcript-search" data-testid="transcript-search">
         <Icon name="search" size={13} />
         <input
@@ -121,6 +222,8 @@ export function TranscriptPanel() {
               ↓
             </button>
           </>
+        ) : null}
+      </div>
         ) : null}
       </div>
 

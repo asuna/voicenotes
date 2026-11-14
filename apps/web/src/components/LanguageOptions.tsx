@@ -1,7 +1,7 @@
 'use client';
 
-import type { Ref } from 'react';
 import type { Dictionary } from '@/lib/i18n';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 /**
  * Language choices for a new voice session: transcription language and note
@@ -16,8 +16,6 @@ export function LanguageOptions({
   idPrefix,
   disabled = false,
   layout = 'stacked',
-  transcriptRef,
-  noteRef,
   transcriptValue,
   onTranscriptChange,
   noteValue,
@@ -29,8 +27,6 @@ export function LanguageOptions({
   disabled?: boolean;
   /** 'stacked' for narrow columns (recorder, upload options), 'inline' for a card footer. */
   layout?: 'stacked' | 'inline';
-  transcriptRef?: Ref<HTMLSelectElement>;
-  noteRef?: Ref<HTMLSelectElement>;
   /** Controlled mode: keep the choice in React state so it survives a closed popover. */
   transcriptValue?: string;
   onTranscriptChange?: (value: string) => void;
@@ -43,35 +39,39 @@ export function LanguageOptions({
     <div className={`language-options language-options-${layout}`}>
       <div className="field">
         <label htmlFor={`${idPrefix}-transcriptLanguage`}>{dict.home.transcriptLanguage}</label>
-        <select
+        <SelectCombobox
           id={`${idPrefix}-transcriptLanguage`}
           name="transcriptLanguage"
-          ref={transcriptRef}
+          testId={`${idPrefix}-transcriptLanguage`}
           {...(transcriptControlled
-            ? { value: transcriptValue, onChange: (event) => onTranscriptChange?.(event.target.value) }
+            ? { value: transcriptValue, onChange: onTranscriptChange }
             : { defaultValue: 'auto' })}
           disabled={disabled}
-        >
-          <option value="auto">{dict.home.languageAuto}</option>
-          <option value="zh">中文</option>
-          <option value="en">English</option>
-        </select>
+          ariaLabel={dict.home.transcriptLanguage}
+          options={[
+            { value: 'auto', label: dict.home.languageAuto },
+            { value: 'zh', label: '中文' },
+            { value: 'en', label: 'English' },
+          ]}
+        />
       </div>
       <div className="field">
         <label htmlFor={`${idPrefix}-noteLanguage`}>{dict.home.noteLanguage}</label>
-        <select
+        <SelectCombobox
           id={`${idPrefix}-noteLanguage`}
           name="noteLanguage"
-          ref={noteRef}
+          testId={`${idPrefix}-noteLanguage`}
           {...(noteControlled
-            ? { value: noteValue, onChange: (event) => onNoteChange?.(event.target.value) }
+            ? { value: noteValue, onChange: onNoteChange }
             : { defaultValue: '' })}
           disabled={disabled}
-        >
-          <option value="">{dict.home.noteLanguageNone}</option>
-          <option value="zh">中文</option>
-          <option value="en">English</option>
-        </select>
+          ariaLabel={dict.home.noteLanguage}
+          options={[
+            { value: '', label: dict.home.noteLanguageNone },
+            { value: 'zh', label: '中文' },
+            { value: 'en', label: 'English' },
+          ]}
+        />
       </div>
     </div>
   );

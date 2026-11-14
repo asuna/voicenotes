@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { Icon } from '@/components/Icon';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
+import { SelectCombobox } from '@/components/ui/select-combobox';
 
 type ShareLabels = Dictionary['share'];
 type ExportFormat = 'md' | 'txt' | 'pdf' | 'docx' | 'srt';
@@ -189,9 +190,16 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
                       <label className="public-timestamp-toggle"><input type="checkbox" checked={showTimestamps} onChange={(event) => setShowTimestamps(event.target.checked)} />{labels.showTimestamps}</label>
                       <div className="public-share-export">
                         <label className="sr-only" htmlFor="share-export-format">{labels.exportFormat}</label>
-                        <select id="share-export-format" value={format} disabled={downloading} onChange={(event) => setFormat(event.target.value as ExportFormat)}>
-                          {formats.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                        </select>
+                        <SelectCombobox
+                          id="share-export-format"
+                          value={format}
+                          onChange={(next) => setFormat(next as ExportFormat)}
+                          disabled={downloading}
+                          ariaLabel={labels.exportFormat}
+                          testId="share-export-format"
+                          searchable={false}
+                          options={formats.map(([value, label]) => ({ value, label }))}
+                        />
                         <button className="btn" type="button" disabled={downloading} onClick={() => void download()}>
                           <Icon name="download" size={18} />{downloading ? labels.downloading : labels.downloadTranscript}
                         </button>

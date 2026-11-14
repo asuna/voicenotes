@@ -40,10 +40,12 @@ test.describe('provider configuration', () => {
 
 
     // Microsoft is selectable and seeds the exact Azure model identifier.
-    await transcription.getByLabel(/供应商|Provider/).selectOption('microsoft');
+    await transcription.getByTestId('transcription-provider').click();
+    await page.getByTestId('transcription-provider-option-microsoft').click();
     await expect(transcription.getByLabel(/模型|Model/)).toHaveValue('MAI-Transcribe-2');
     await expect(transcription.getByLabel(/服务地址|Service URL/)).toHaveAttribute('required', '');
-    await transcription.getByLabel(/供应商|Provider/).selectOption('openai');
+    await transcription.getByTestId('transcription-provider').click();
+    await page.getByTestId('transcription-provider-option-openai').click();
     // Wrong key fails validation with a safe message.
     await transcription.getByLabel(/模型|Model/).fill('whisper-1');
     await transcription.getByLabel(/服务地址|Service URL/).fill(`${mockBase}/openai/v1`);
