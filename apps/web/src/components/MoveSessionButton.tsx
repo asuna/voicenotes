@@ -13,11 +13,23 @@ interface MePayload {
   workspaces: Array<{ id: string; name: string; kind: string; role: string; memberCount: number }>;
 }
 
+/** Menu width (w-56), the viewport gap kept around it and its height bounds. */
+const MENU_WIDTH = 224;
+const MENU_GAP = 8;
+const MENU_MAX_HEIGHT = 320;
+const MENU_MIN_HEIGHT = 120;
+
 /**
  * Moves a voice session into another workspace the actor belongs to
  * (POST /api/sessions/:id/move). The target list loads from /api/auth/me on
  * open; after a successful move the session no longer lives in the active
  * workspace, so we return to the sessions list.
+ *
+ * The menu is portalled to body with fixed positioning, so its geometry is
+ * clamped to the viewport: it opens on the side with more room, stays inside
+ * the left/right edges, and scrolls when the workspace list is long. Without
+ * that it opened upward from a header near the top of the screen and ended up
+ * partly off-screen, where targets could not be clicked.
  */
 export function MoveSessionButton({ dict, sessionId }: { dict: Dictionary; sessionId: string }) {
   const router = useRouter();
@@ -25,7 +37,9 @@ export function MoveSessionButton({ dict, sessionId }: { dict: Dictionary; sessi
   const [targets, setTargets] = useState<Array<{ id: string; name: string }>>([]);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(
+    null,
+  );
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -33,7 +47,25 @@ export function MoveSessionButton({ dict, sessionId }: { dict: Dictionary; sessi
     if (!open) {
       const rect = buttonRef.current?.getBoundingClientRect();
       if (rect) {
-        setPos({ left: Math.max(8, rect.left), bottom: window.innerHeight - rect.top + 8 });
+        const left = Math.max(
+          MENU_GAP,
+          Math.min(rect.left, window.innerWidth - MENU_WIDTH - MENU_GAP),
+        );
+        const spaceBelow = window.innerHeight - rect.bottom - MENU_GAP * 2;
+        const spaceAbove = rect.top - MENU_GAP * 2;
+        // Flip to the side with more room and cap the height to it, so a long
+        // workspace list scrolls inside the menu instead of leaving the screen.
+        const maxHeight = (space: number) =>
+          Math.min(Math.max(space, MENU_MIN_HEIGHT), MENU_MAX_HEIGHT);
+        if (spaceBelow >= spaceAbove) {
+          setPos({ left, top: rect.bottom + MENU_GAP, maxHeight: maxHeight(spaceBelow) });
+        } else {
+          setPos({
+            left,
+            bottom: window.innerHeight - rect.top + MENU_GAP,
+            maxHeight: maxHeight(spaceAbove),
+          });
+        }
       }
       setFailed(false);
       const response = await apiFetch('/api/auth/me');
@@ -94,8 +126,8 @@ export function MoveSessionButton({ dict, sessionId }: { dict: Dictionary; sessi
             ref={menuRef}
             role="menu"
             aria-label={dict.sessions.moveTo}
-            className="ds-card fixed z-[60] w-56 p-1.5"
-            style={{ left: pos.left, bottom: pos.bottom }}
+            className="ds-card fixed z-[60] w-56 overflow-y-auto p-1.5"
+            style={{ left: pos.left, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight }}
             data-testid="move-session-menu"
           >
             {targets.length === 0 ? (

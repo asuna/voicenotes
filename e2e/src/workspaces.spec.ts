@@ -118,10 +118,28 @@ test('team workspaces: create, share with a member, and move a session', async (
   // The summary renames the session after its own title; either is expected here.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/meeting-recording|Meeting Notes/);
 
+  // Extra workspaces so the move menu is tall: it used to open upward from the
+  // header near the top of the screen and end up partly off-screen, where its
+  // targets could not be clicked.
+  for (const name of ['Move Team 1', 'Move Team 2', 'Move Team 3', 'Move Team 4', 'Move Team 5']) {
+    const created = await page.request.post('/api/workspaces', {
+      headers: { 'x-csrf-token': await currentCsrf(page) },
+      data: { name },
+    });
+    expect(created.status()).toBeLessThan(300);
+  }
+
   // Move it to the Personal Workspace from the session header.
   await page.getByTestId('session-move').click();
   const moveMenu = page.getByTestId('move-session-menu');
   await expect(moveMenu).toBeVisible();
+  const menuBounds = await moveMenu.boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(menuBounds).not.toBeNull();
+  expect(menuBounds!.x).toBeGreaterThanOrEqual(0);
+  expect(menuBounds!.y).toBeGreaterThanOrEqual(0);
+  expect(menuBounds!.x + menuBounds!.width).toBeLessThanOrEqual(viewport.width + 0.5);
+  expect(menuBounds!.y + menuBounds!.height).toBeLessThanOrEqual(viewport.height + 0.5);
   await moveMenu.getByRole('menuitem').filter({ hasText: /^Owner/ }).click();
   await expect(page).toHaveURL(/\/sessions$/);
 
