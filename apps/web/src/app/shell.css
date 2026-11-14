@@ -111,6 +111,48 @@
 .recorder-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; margin-block: 0.9rem 0.2rem; }
 
 /* shadcn Popover surface (Radix): options flyouts for quick capture. */
+/* Sidebar version chip + changelog popover (ReleaseInfo). */
+.ds-version-trigger {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+.ds-version-trigger:hover { color: var(--text); background: var(--surface-muted); }
+.ds-version-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ds-version-trigger.is-collapsed { padding-inline: 0.25rem; font-size: 0.65rem; }
+.ds-release-popover { width: min(26rem, calc(100vw - 2rem)); padding: 0.85rem 0.9rem; }
+.ds-release-head { display: flex; align-items: baseline; gap: 0.5rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); }
+.ds-release-list { display: grid; gap: 0.9rem; max-height: min(60vh, 26rem); overflow-y: auto; margin-top: 0.6rem; }
+.ds-release-entry { display: grid; gap: 0.35rem; }
+.ds-release-version { display: flex; align-items: baseline; gap: 0.5rem; margin: 0; font-size: 0.8rem; font-weight: 600; }
+.ds-release-date { color: var(--text-muted); font-size: 0.7rem; font-weight: 400; }
+.ds-release-commit {
+  margin-left: auto;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+.ds-release-changes { display: grid; gap: 0.35rem; margin: 0; padding-left: 1rem; list-style: disc; }
+.ds-release-changes li { font-size: 0.74rem; line-height: 1.55; color: var(--text); }
+.ds-release-changes code {
+  padding: 0.05rem 0.25rem;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  font-size: 0.7rem;
+}
+
 /* Destructive confirmation on a Popover (replaces window.confirm). */
 .ds-confirm-popover { width: 16rem; }
 .ds-confirm-title { margin: 0; font-size: 0.85rem; font-weight: 600; }

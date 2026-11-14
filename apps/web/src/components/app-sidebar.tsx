@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
 import { UserMenu } from '@/components/ui/user-menu';
+import { ReleaseInfo } from '@/components/ReleaseInfo';
 import { WorkspaceSwitcher, type WorkspaceOption } from '@/components/workspace-switcher';
 import { useSidebar } from '@/components/sidebar-context';
 
@@ -169,6 +170,7 @@ export function AppSidebar({
             <UserMenu dict={dict} user={user} collapsed={railCollapsed} />
           </div>
           <div className={`flex items-center ${collapsed ? 'md:flex-col md:items-center md:gap-1' : 'justify-between'}`}>
+            <ReleaseInfo dict={dict} collapsed={collapsed} />
             <button
               type="button"
               className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon ds-desktop-only"

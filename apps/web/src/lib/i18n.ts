@@ -9,7 +9,14 @@ interface Dict {
   tagline: string;
   nav: { home: string; sessions: string; settings: string };
   a11y: { skipToContent: string };
-  shell: { collapse: string; expand: string };
+  shell: {
+    collapse: string;
+    expand: string;
+    changelog: string;
+    currentVersion: string;
+    build: string;
+    noChanges: string;
+  };
   updates: { available: string; body: string; action: string; dismiss: string };
   theme: { label: string; light: string; dark: string; system: string };
   language: { label: string; zh: string; en: string };
@@ -510,7 +517,14 @@ const zh: Dict = {
   appName: '语音摘要',
   tagline: '把录音变成可检索、可修订、可分享的文字成果',
   nav: { home: '首页', sessions: '语音会话', settings: '设置' },
-  shell: { collapse: '收起侧边栏', expand: '展开侧边栏' },
+  shell: {
+    collapse: '收起侧边栏',
+    expand: '展开侧边栏',
+    changelog: '更新记录',
+    currentVersion: '当前版本',
+    build: '构建',
+    noChanges: '暂无更新记录。',
+  },
   updates: {
     available: '发现新版本',
     body: '界面已更新,刷新后即可使用最新版本。',
@@ -1085,7 +1099,14 @@ const en: Dict = {
   appName: 'Voice Notes',
   tagline: 'Turn spoken recordings into searchable, editable, shareable text',
   nav: { home: 'Home', sessions: 'Voice Sessions', settings: 'Settings' },
-  shell: { collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
+  shell: {
+    collapse: 'Collapse sidebar',
+    expand: 'Expand sidebar',
+    changelog: 'Changelog',
+    currentVersion: 'Current version',
+    build: 'build',
+    noChanges: 'No changelog entries yet.',
+  },
   updates: {
     available: 'New version available',
     body: 'The interface has been updated. Refresh to get the latest version.',

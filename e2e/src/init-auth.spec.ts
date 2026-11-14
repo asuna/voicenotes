@@ -137,4 +137,39 @@ test.describe('initialization, login, and workspace shell', () => {
     await page.keyboard.press('Escape');
     await expect(nav.getByRole('link', { name: /首页|Home/ })).toBeHidden();
   });
+
+  test('the sidebar shows the product version and its changelog with commits', async ({ page }) => {
+    // Runs standalone too: initialize the instance when this test is selected
+    // without the earlier initialization case.
+    await page.goto('/init');
+    if (page.url().endsWith('/init')) {
+      await page.getByLabel(/显示名|Display name/).fill('Owner');
+      await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+      await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+      await page.getByRole('button', { name: /初始化实例|Initialize instance/ }).click();
+      await page.waitForURL(/\/home$/, { timeout: 15_000 }).catch(() => undefined);
+    }
+    if (!page.url().includes('/home')) {
+      await page.goto('/login');
+      await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+      await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+      await page.getByRole('button', { name: /登录|Sign in/ }).click();
+    }
+    await expect(page).toHaveURL(/\/home$/);
+
+    const trigger = page.getByTestId('release-info-trigger');
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toHaveText(/^v\d+\.\d+\.\d+$/);
+
+    await trigger.click();
+    const panel = page.getByTestId('release-info');
+    await expect(panel).toBeVisible();
+    // Every release entry names the commit that shipped it.
+    await expect(panel.getByTestId('release-entry').first()).toBeVisible();
+    await expect(panel.getByTestId('release-commit').first()).toHaveText(/^[0-9a-f]{7,}$/);
+    await expect(panel).toContainText(/Changelog|更新记录/);
+
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+  });
 });

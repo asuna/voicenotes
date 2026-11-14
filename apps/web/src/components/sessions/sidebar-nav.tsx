@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
+import { ReleaseInfo } from '@/components/ReleaseInfo';
 import { UserMenu, type SidebarUser } from '@/components/ui/user-menu';
 import { WorkspaceSwitcher, type WorkspaceOption } from '@/components/workspace-switcher';
 
@@ -106,6 +107,9 @@ export function SessionsSidebarFooter({
 
       <div className="flex items-center px-2 pt-1 pb-1">
         <UserMenu dict={dict} user={user} collapsed={false} />
+      </div>
+      <div className="flex items-center px-3 pb-1">
+        <ReleaseInfo dict={dict} />
       </div>
     </div>
   );
