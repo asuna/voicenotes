@@ -9,6 +9,7 @@ import { AvatarStack } from '@/components/ui/avatar-stack';
 import { Progress } from '@/components/ui/progress';
 import { StatusBadge } from '@/components/ui/badge';
 import { Icon } from '@/components/Icon';
+import { SessionSharePopover } from '@/components/SessionSharePopover';
 import { ConfirmPopover } from '@/components/ui/confirm-popover';
 import { useNarrowViewport } from '@/lib/use-narrow-viewport';
 import type { Dictionary } from '@/lib/i18n';
@@ -361,14 +362,7 @@ export function RecentSessionsTable({
                   {live ? <Progress className="mt-2" /> : null}
                 </div>
                 <div className="flex flex-none items-center gap-0.5">
-                  <a
-                    href={`/sessions?selected=${session.id}&tab=share`}
-                    className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
-                    aria-label={dict.sessions.quickShare}
-                    title={dict.sessions.quickShare}
-                  >
-                    <Icon name="share" size={14} />
-                  </a>
+                  <SessionSharePopover dict={dict} sessionId={session.id} />
                   <button
                     type="button"
                     className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
@@ -504,14 +498,7 @@ export function RecentSessionsTable({
                   </td>
                   <td>
                     <div className="flex justify-end gap-1">
-                      <a
-                        href={`/sessions?selected=${session.id}&tab=share`}
-                        className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
-                        aria-label={dict.sessions.quickShare}
-                        title={dict.sessions.quickShare}
-                      >
-                        <Icon name="share" size={14} />
-                      </a>
+                      <SessionSharePopover dict={dict} sessionId={session.id} />
                       <button
                         type="button"
                         className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
