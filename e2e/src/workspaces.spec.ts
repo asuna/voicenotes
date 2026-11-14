@@ -88,7 +88,7 @@ test('team workspaces: create, share with a member, and move a session', async (
   await expect(page.getByTestId('workspace-switcher-button')).toContainText('Product Team');
 
   // The settings page exposes membership management for the active team.
-  await page.goto('/settings');
+  await page.goto('/settings?tab=workspace');
   const panel = page.getByTestId('workspace-panel');
   await expect(panel).toBeVisible();
   await expect(panel.getByTestId('workspace-name')).toHaveText('Product Team');
@@ -155,7 +155,7 @@ test('team workspaces: create, share with a member, and move a session', async (
     await expect(memberPage.getByTestId('app-sidebar')).toContainText('Product Team');
     await expect(memberPage.locator(`[data-testid="session-item"][href*="${movedId}"]`)).toHaveCount(0);
 
-    await memberPage.goto('/settings');
+    await memberPage.goto('/settings?tab=workspace');
     const memberPanel = memberPage.getByTestId('workspace-panel');
     await expect(memberPanel.getByTestId('workspace-name')).toHaveText('Product Team');
     await expect(memberPanel.getByTestId('workspace-add-member-email')).toHaveCount(0);
@@ -166,7 +166,7 @@ test('team workspaces: create, share with a member, and move a session', async (
   }
 
   // Workspace hotwords persist for future transcriptions.
-  await page.goto('/settings');
+  await page.goto('/settings?tab=workspace');
   const hotwordPanel = page.getByTestId('hotwords-panel');
   await expect(hotwordPanel).toBeVisible();
   const hotwords = 'VoiceNotes\n间位麻醉';
@@ -180,7 +180,7 @@ test('team workspaces: create, share with a member, and move a session', async (
   await openWorkspaceMenu(page);
   await page.getByTestId('workspace-menu').getByRole('menuitemradio', { name: /Product Team/ }).click();
   await expect(page.getByTestId('workspace-switcher-button')).toContainText('Product Team');
-  await page.goto('/settings');
+  await page.goto('/settings?tab=workspace');
   const ownerPanel = page.getByTestId('workspace-panel');
   const memberRow = ownerPanel.locator('li').filter({ hasText: 'team-mate@example.com' });
   await expect(memberRow).toBeVisible();
@@ -250,7 +250,7 @@ test('terms and hotwords stay per workspace across switches', async ({ page }) =
 
   // Save a list in the Personal Workspace (another test in this file may have
   // written one already, so set it rather than assuming it is empty).
-  await page.goto('/settings');
+  await page.goto('/settings?tab=workspace');
   const personalId = await workspaceId();
   const personalTerms = 'VoiceNotes\n张伟';
   await page.getByTestId('hotwords-input').fill(personalTerms);

@@ -230,7 +230,16 @@ interface Dict {
     hint: string;
     jumpTo: string;
   };
-  settings: { title: string; account: string; appearance: string; admin: string; workspace: string };
+  settings: {
+    title: string;
+    account: string;
+    appearance: string;
+    admin: string;
+    workspace: string;
+    tabAccount: string;
+    tabWorkspace: string;
+    tabProviders: string;
+  };
   providers: {
     title: string;
     description: string;
@@ -867,6 +876,9 @@ const zh: Dict = {
     appearance: '外观',
     admin: '系统管理',
     workspace: '工作空间',
+    tabAccount: '账号',
+    tabWorkspace: '工作区',
+    tabProviders: '供应商',
   },
   providers: {
     title: '处理供应商',
@@ -1427,6 +1439,9 @@ const en: Dict = {
     appearance: 'Appearance',
     admin: 'System administration',
     workspace: 'Workspace',
+    tabAccount: 'Account',
+    tabWorkspace: 'Workspace',
+    tabProviders: 'Providers',
   },
   providers: {
     title: 'Processing providers',

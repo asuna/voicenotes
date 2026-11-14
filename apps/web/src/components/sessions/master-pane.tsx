@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
 import { StatusBadge } from '@/components/ui/badge';
-import { Modal } from '@/components/ui/modal';
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { UploadForm } from '@/components/UploadForm';
 import { Recorder } from '@/components/Recorder';
 
@@ -138,72 +138,127 @@ export function SessionsMasterPane({
       className={`flex min-h-0 w-full flex-1 flex-col bg-surface ${hideOnMobile ? "max-lg:hidden" : ""}`}
       data-testid="sessions-master"
     >
-      <div className="flex-none px-4 pt-4 pb-2">
-        <div className="flex items-center gap-2 mb-3">
-          <h2 className="text-base font-bold m-0 min-w-0 truncate">{dict.sessions.title}</h2>
-          <div className="ml-auto flex flex-none gap-2">
-            <button
-              type="button"
-              className="ds-btn ds-btn-primary ds-btn-sm ds-btn-compact"
-              onClick={() => setCapture('upload')}
-              title={dict.sessions.upload}
-              aria-label={dict.sessions.upload}
-              data-testid="sessions-upload-button"
-            >
-              <Icon name="upload" size={13} />
-              <span className="ds-btn-label">{dict.sessions.upload}</span>
-            </button>
-            <button
-              type="button"
-              className="ds-btn ds-btn-outline ds-btn-sm ds-btn-compact"
-              onClick={() => setCapture('record')}
-              title={dict.sessions.record}
-              aria-label={dict.sessions.record}
-              data-testid="sessions-record-button"
-            >
-              <Icon name="microphone" size={13} />
-              <span className="ds-btn-label">{dict.sessions.record}</span>
-            </button>
-          </div>
-        </div>
-        <form
-          ref={formRef}
-          className="relative mb-2"
-          method="get"
-          action="/sessions"
-          onSubmit={(event) => {
-            event.preventDefault();
-            applySearch(draft);
+      {/* Quick capture lives in the sidebar itself: the buttons expand a
+          shadcn Collapsible panel that floats over the session list (the
+          dashboard capture cards do the same), so nothing below shifts. */}
+      <Collapsible
+        open={capture !== null}
+        onOpenChange={(open) => {
+          if (!open) setCapture(null);
+        }}
+        asChild
+      >
+        <div
+          className="relative flex-none px-4 pt-4 pb-2"
+          onKeyDown={(event) => {
+            // Escape closes the panel unless a portalled popover inside it owns
+            // the key (focus inside popper content means the popover closes).
+            if (
+              event.key === 'Escape' &&
+              capture !== null &&
+              !(event.target as HTMLElement).closest('[data-radix-popper-content-wrapper]')
+            ) {
+              setCapture(null);
+            }
           }}
         >
-          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50">
-            <Icon name="search" size={14} />
-          </span>
-          <input
-            className="ds-input"
-            style={{ paddingLeft: '2rem', paddingRight: '4.4rem' }}
-            placeholder={dict.sessions.searchPlaceholder}
-            aria-label={dict.sessions.searchPlaceholder}
-            name="q"
-            value={draft}
-            onChange={(event) => onDraftChange(event.target.value)}
-            data-testid="session-search"
-          />
-          {selectedId ? <input type="hidden" name="selected" value={selectedId} /> : null}
-          <input type="hidden" name="tab" value="transcript" />
-          <button
-            type="submit"
-            className="ds-btn ds-btn-ghost ds-btn-sm absolute right-1 top-1/2 -translate-y-1/2"
-            data-testid="session-filter"
+          <div className="flex items-center gap-2 mb-3">
+            <h2 className="text-base font-bold m-0 min-w-0 truncate">{dict.sessions.title}</h2>
+            <div className="ml-auto flex flex-none gap-2">
+              <button
+                type="button"
+                className="ds-btn ds-btn-primary ds-btn-sm ds-btn-compact"
+                onClick={() => setCapture(capture === 'upload' ? null : 'upload')}
+                title={dict.sessions.upload}
+                aria-label={dict.sessions.upload}
+                aria-expanded={capture === 'upload'}
+                aria-controls="sessions-capture-panel"
+                data-testid="sessions-upload-button"
+              >
+                <Icon name="upload" size={13} />
+                <span className="ds-btn-label">{dict.sessions.upload}</span>
+              </button>
+              <button
+                type="button"
+                className="ds-btn ds-btn-outline ds-btn-sm ds-btn-compact"
+                onClick={() => setCapture(capture === 'record' ? null : 'record')}
+                title={dict.sessions.record}
+                aria-label={dict.sessions.record}
+                aria-expanded={capture === 'record'}
+                aria-controls="sessions-capture-panel"
+                data-testid="sessions-record-button"
+              >
+                <Icon name="microphone" size={13} />
+                <span className="ds-btn-label">{dict.sessions.record}</span>
+              </button>
+            </div>
+          </div>
+          <form
+            ref={formRef}
+            className="relative mb-2"
+            method="get"
+            action="/sessions"
+            onSubmit={(event) => {
+              event.preventDefault();
+              applySearch(draft);
+            }}
           >
-            {dict.sessions.filter}
-          </button>
-        </form>
-        <div className="flex items-center gap-1.5 text-xs flex-wrap text-fg-muted">
-          <span className="ds-badge ds-badge-muted">{counts.all} {dict.nav.sessions}</span>
-          <span className="ds-badge ds-badge-muted">{monthDurationLabel}</span>
+            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50">
+              <Icon name="search" size={14} />
+            </span>
+            <input
+              className="ds-input"
+              style={{ paddingLeft: '2rem', paddingRight: '4.4rem' }}
+              placeholder={dict.sessions.searchPlaceholder}
+              aria-label={dict.sessions.searchPlaceholder}
+              name="q"
+              value={draft}
+              onChange={(event) => onDraftChange(event.target.value)}
+              data-testid="session-search"
+            />
+            {selectedId ? <input type="hidden" name="selected" value={selectedId} /> : null}
+            <input type="hidden" name="tab" value="transcript" />
+            <button
+              type="submit"
+              className="ds-btn ds-btn-ghost ds-btn-sm absolute right-1 top-1/2 -translate-y-1/2"
+              data-testid="session-filter"
+            >
+              {dict.sessions.filter}
+            </button>
+          </form>
+          <div className="flex items-center gap-1.5 text-xs flex-wrap text-fg-muted">
+            <span className="ds-badge ds-badge-muted">{counts.all} {dict.nav.sessions}</span>
+            <span className="ds-badge ds-badge-muted">{monthDurationLabel}</span>
+          </div>
+
+          <CollapsibleContent
+            id="sessions-capture-panel"
+            className="ds-collapsible-content sessions-capture-pop"
+            data-testid="sessions-capture-panel"
+          >
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-sm font-semibold min-w-0 truncate flex-1">
+                {capture === 'record' ? dict.quickCreate.recordTitle : dict.quickCreate.uploadTitle}
+              </span>
+              <button
+                type="button"
+                className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+                onClick={() => setCapture(null)}
+                aria-label={dict.quickCreate.close}
+                title={dict.quickCreate.close}
+                data-testid="sessions-capture-close"
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+            {capture === 'record' ? (
+              <Recorder dict={dict} effectiveTranscription={transcriptionProvider} compact />
+            ) : (
+              <UploadForm dict={dict} effectiveTranscription={transcriptionProvider} compact />
+            )}
+          </CollapsibleContent>
         </div>
-      </div>
+      </Collapsible>
 
       <div className="flex-none px-4 py-1.5">
         <div className="ds-seg ds-seg-stacked w-full" role="group" aria-label={dict.sessions.status}>
@@ -259,28 +314,6 @@ export function SessionsMasterPane({
         )}
       </div>
 
-      {/* Quick capture: the same upload/recorder surfaces as the dashboard,
-          floating over the workspace so the session list and playback survive. */}
-      <Modal
-        open={capture === 'upload'}
-        onDismiss={() => setCapture(null)}
-        title={dict.quickCreate.uploadTitle}
-        closeLabel={dict.quickCreate.close}
-        testId="quick-upload-dialog"
-      >
-        <p className="page-description mt-0">{dict.quickCreate.uploadHint}</p>
-        <UploadForm dict={dict} effectiveTranscription={transcriptionProvider} compact />
-      </Modal>
-      <Modal
-        open={capture === 'record'}
-        onDismiss={() => setCapture(null)}
-        title={dict.quickCreate.recordTitle}
-        closeLabel={dict.quickCreate.close}
-        testId="quick-record-dialog"
-      >
-        <p className="page-description mt-0">{dict.quickCreate.recordHint}</p>
-        <Recorder dict={dict} effectiveTranscription={transcriptionProvider} compact />
-      </Modal>
     </section>
   );
 }

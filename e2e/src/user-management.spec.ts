@@ -41,7 +41,7 @@ test('System Administrator provisions Users and controls public registration', a
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByTestId('current-user')).toHaveText('Self Registered');
 
-  await page.goto('/settings');
+  await page.goto('/settings?tab=providers');
   await expect(page.getByText(/请联系系统管理员|Contact a System Administrator/)).toBeVisible();
   await expect(page.locator('.provider-capability')).toHaveCount(0);
   await expect(page.getByRole('link', { name: /实例管理|System administration/i })).toHaveCount(0);

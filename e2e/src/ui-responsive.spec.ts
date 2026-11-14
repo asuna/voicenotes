@@ -67,7 +67,8 @@ async function expectNoOverflow(page: Page) {
 test('pages scroll at narrow viewports (settings and home)', async ({ page }) => {
   await login(page);
   await preferences(page, viewports[3]); // 390x844
-  for (const path of ['/home', '/settings']) {
+  // Provider forms are the tallest settings tab, so they exercise the scroll guard.
+  for (const path of ['/home', '/settings?tab=providers']) {
     await page.goto(path);
     const scrolled = await page.evaluate(() => {
       const root = document.getElementById('main-content');
@@ -141,7 +142,7 @@ test('workspace pages and notifications fit desktop, tablet and narrow mobile in
   await login(page);
   for (const view of viewports) {
     await preferences(page, view);
-    for (const route of ['/home', '/sessions', '/settings', '/ops']) {
+    for (const route of ['/home', '/sessions', '/settings', '/settings?tab=workspace', '/ops']) {
       await page.goto(route);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('data-theme', view.theme);
@@ -150,7 +151,7 @@ test('workspace pages and notifications fit desktop, tablet and narrow mobile in
       if (mobile) await page.getByTestId('sidebar-menu-button').click();
       await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(3);
       await expectNoOverflow(page);
-      await page.screenshot({ path: testInfo.outputPath(`${route.slice(1)}-${view.width}-${view.theme}.png`), fullPage: true });
+      await page.screenshot({ path: testInfo.outputPath(`${route.slice(1).replace(/[/?=]/g, '-')}-${view.width}-${view.theme}.png`), fullPage: true });
       if (mobile) {
         await page.keyboard.press('Escape');
         await expect(page.getByTestId('sidebar-backdrop')).toBeHidden();

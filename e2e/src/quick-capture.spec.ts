@@ -62,43 +62,48 @@ test('the sessions page uploads and records in floating dialogs', async ({ page 
   await page.goto('/sessions');
   const uploadButton = page.getByTestId('sessions-upload-button');
   const recordButton = page.getByTestId('sessions-record-button');
+  const panel = page.getByTestId('sessions-capture-panel');
   await expect(uploadButton).toBeVisible();
   await expect(recordButton).toBeVisible();
+  await expect(panel).toBeHidden();
 
-  // Recording dialog: opens over the workspace, closes on Escape, and never
-  // leaves /sessions.
+  // Recording: the button expands the sidebar's Collapsible panel in place,
+  // never navigating away, and Escape collapses it again.
   await recordButton.click();
-  const recordDialog = page.getByTestId('quick-record-dialog');
-  await expect(recordDialog).toBeVisible();
+  await expect(panel).toBeVisible();
+  await expect(recordButton).toHaveAttribute('aria-expanded', 'true');
   await expect(page).toHaveURL(/\/sessions(\?.*)?$/);
-  await expect(recordDialog.getByRole('button', { name: /录麦克风|Record microphone/ })).toBeVisible();
+  await expect(panel.getByRole('button', { name: /录麦克风|Record microphone/ })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(recordDialog).toBeHidden();
+  await expect(panel).toBeHidden();
+  await expect(recordButton).toHaveAttribute('aria-expanded', 'false');
   await expect(page).toHaveURL(/\/sessions(\?.*)?$/);
 
-  // Upload dialog: the close button dismisses it, and a real upload from the
-  // dialog completes into the new session.
+  // The buttons toggle between the two capture surfaces without reloading.
+  await recordButton.click();
+  await expect(panel.getByRole('button', { name: /录麦克风|Record microphone/ })).toBeVisible();
   await uploadButton.click();
-  const uploadDialog = page.getByTestId('quick-upload-dialog');
-  await expect(uploadDialog).toBeVisible();
-  await uploadDialog.getByTestId('quick-upload-dialog-close').click();
-  await expect(uploadDialog).toBeHidden();
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('button', { name: /录麦克风|Record microphone/ })).toHaveCount(0);
+  await expect(uploadButton).toHaveAttribute('aria-expanded', 'true');
+  await expect(recordButton).toHaveAttribute('aria-expanded', 'false');
+  await page.getByTestId('sessions-capture-close').click();
+  await expect(panel).toBeHidden();
 
+  // A real upload from the panel completes into the new session and collapses.
   await uploadButton.click();
-  await expect(uploadDialog).toBeVisible();
-  await uploadDialog
+  await expect(panel).toBeVisible();
+  await panel
     .getByLabel(/选择文件|Choose file/)
     .setInputFiles(join(import.meta.dirname, '../fixtures/meeting-recording.wav'));
-  await expect(uploadDialog.getByTestId('file-meta')).toContainText('meeting-recording.wav');
+  await expect(panel.getByTestId('file-meta')).toContainText('meeting-recording.wav');
 
-  // The options popover inside the modal must stay interactive (it is portaled
-  // into the <dialog>, not the inert page behind it).
-  await uploadDialog.getByTestId('upload-options-button').click();
+  await panel.getByTestId('upload-options-button').click();
   const options = page.getByTestId('upload-options-popover');
   await expect(options).toBeVisible();
   await page.locator('#upload-card-noteLanguage').selectOption('en');
   await page.getByTestId('upload-start').click();
   await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 30_000 });
-  await expect(uploadDialog).toBeHidden();
+  await expect(panel).toBeHidden();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });

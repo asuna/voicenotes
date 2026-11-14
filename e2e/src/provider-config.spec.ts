@@ -35,7 +35,7 @@ test.describe('provider configuration', () => {
     }
     await expect(page).toHaveURL(/\/home$/);
 
-    await page.goto('/settings');
+    await page.goto('/settings?tab=providers');
     const transcription = page.getByRole('form', { name: /转录|Transcription/ });
 
 
@@ -60,7 +60,7 @@ test.describe('provider configuration', () => {
 
     // The credential is never shown back: after a fresh navigation the stored
     // configuration is announced and the key field renders empty.
-    await page.goto('/settings');
+    await page.goto('/settings?tab=providers');
     const freshForm = page.getByRole('form', { name: /转录|Transcription/ });
     await expect(freshForm.getByText(/已配置|Configured/)).toBeVisible();
     await expect(freshForm.getByLabel(/API 密钥|API key/, { exact: true })).toHaveValue('');
