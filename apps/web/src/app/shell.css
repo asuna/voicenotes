@@ -144,7 +144,12 @@
   background: var(--surface);
   box-shadow: var(--popover-shadow);
 }
-.sessions-capture-pop .upload-dropzone-compact { gap: 0.75rem; padding: 0.85rem 0.9rem; }
+.sessions-capture-pop .upload-dropzone-compact { gap: 0.65rem; padding: 0.75rem 0.8rem; }
+.sessions-capture-pop .upload-dropzone-compact .section-icon { width: 34px; height: 34px; border-radius: 10px; }
+.sessions-capture-pop .upload-hero-title { font-size: 0.8rem; }
+/* The format list is a long sentence that wraps into a wall of text at sidebar
+   width; the provider warning still shows because it is actionable. */
+.sessions-capture-pop .upload-hero-hint:not(.upload-hero-warning) { display: none; }
 .sessions-capture-pop .upload-hero-provider { display: none; }
 
 /* Modal (native <dialog>): floating panel for quick capture flows. Centering
