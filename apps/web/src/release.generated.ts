@@ -43,8 +43,13 @@ export const RELEASE_ENTRIES: ReleaseEntry[] = [
     "changes": [
       {
         "level": "Minor Changes",
-        "lang": null,
+        "lang": "zh",
         "text": "1d3f4a1: 分享支持按需开放原始录音访问：创建分享时可勾选“允许访问原始录音”（默认关闭），分享页在转录稿页签顶部提供音频播放器（支持拖动进度），受同一链接 Token 与密码保护；未勾选时分享行为与之前完全一致。"
+      },
+      {
+        "level": "Minor Changes",
+        "lang": "en",
+        "text": "1d3f4a1: Sharing can now grant access to the original recording: opt in with a checkbox when creating a share (off by default); the share page gets a seekable audio player at the top of the transcript tab, protected by the same link token and password. Without opting in, shares behave exactly as before."
       }
     ]
   },
@@ -57,18 +62,33 @@ export const RELEASE_ENTRIES: ReleaseEntry[] = [
     "changes": [
       {
         "level": "Patch Changes",
-        "lang": null,
+        "lang": "zh",
         "text": "20d2c6a: 公共分享页（转写分享链接）交互优化：摘要与转录稿改为页签原地切换（默认显示摘要，不再使用 `#` 锚点跳转）；摘要正文不再提前限宽换行，占满阅读容器宽度。"
       },
       {
         "level": "Patch Changes",
-        "lang": null,
+        "lang": "en",
+        "text": "20d2c6a: The public share page now switches between note and transcript with in-place tabs (note first, no more `#` anchor jumps), and the note text uses the full container width instead of wrapping early."
+      },
+      {
+        "level": "Patch Changes",
+        "lang": "zh",
         "text": "4f8afc9: 公共分享页（转写分享链接）阅读容器从 960px 放宽到 1280px，宽屏下减少两侧留白，版式保持单栏不变。"
       },
       {
         "level": "Patch Changes",
-        "lang": null,
-        "text": "57d70b0: 首页\"最近的语音会话\"中的分享按钮改为就地弹出 shadcn Popover 显示分享设置（密码 / 有效期 / 创建链接 / 撤销），不再跳转到会话详情的\"分享摘要与转录稿\"页签；会话详情页签保持不变。"
+        "lang": "en",
+        "text": "4f8afc9: The public share page reading container widens from 960px to 1280px to reduce empty margins on wide screens; the single-column layout is unchanged."
+      },
+      {
+        "level": "Patch Changes",
+        "lang": "zh",
+        "text": "57d70b0: 首页“最近的语音会话”中的分享按钮改为就地弹出 shadcn Popover 显示分享设置（密码 / 有效期 / 创建链接 / 撤销），不再跳转到会话详情的“分享摘要与转录稿”页签；会话详情页签保持不变。"
+      },
+      {
+        "level": "Patch Changes",
+        "lang": "en",
+        "text": "57d70b0: The share button in the home recent-sessions list now opens share settings (password / expiry / create link / revoke) in an in-place shadcn Popover instead of navigating to the session detail share tab; the detail-page tab is unchanged."
       }
     ]
   },
@@ -81,12 +101,22 @@ export const RELEASE_ENTRIES: ReleaseEntry[] = [
     "changes": [
       {
         "level": "Minor Changes",
-        "lang": null,
+        "lang": "zh",
+        "text": "c332235: 为转录稿、摘要和思维导图保留版本历史：每次写入这些产物（转写、生成、手动编辑、采纳预览或恢复）都会留下一份不可变快照（每类最多保留 20 份），各面板的「历史」按钮可查看并恢复早期版本；恢复本身也是一次写入，会生成新版本，同样可以撤回。迁移说明：`artifact_versions` 为新表、不做回填——历史从升级后的首次写入开始；既有的转录稿、摘要和思维导图不受影响。"
+      },
+      {
+        "level": "Minor Changes",
+        "lang": "en",
         "text": "c332235: Keep a version history for the transcript, note and mind map. Every write of one of those artifacts — transcription, generation, a manual edit, an accepted preview, or a restore — leaves an immutable snapshot behind (newest 20 per artifact), and each panel's **History** button lets you read an earlier version and restore it. Restoring is itself recorded as a new version, so it can be undone the same way. Migration: `artifact_versions` is a new table with no backfill — history starts at the first write after upgrading. Existing transcripts, notes and mind maps are untouched."
       },
       {
         "level": "Patch Changes",
-        "lang": null,
+        "lang": "zh",
+        "text": "7df300f: 在 `/docs` 提供 API 参考（Scalar 渲染）：OpenAPI 3.1 文档由 API 自身的路由表生成，仅登录用户可访问 `/api/openapi.json`，因此始终与实例能力一致；API 测试会校验每条路由都有描述。无新增配置。"
+      },
+      {
+        "level": "Patch Changes",
+        "lang": "en",
         "text": "7df300f: Add an API reference at `/docs`, rendered by Scalar. The OpenAPI 3.1 document is generated from the API's own route table and served to signed-in users at `/api/openapi.json`, so it always matches what this instance can do; the API tests fail when a route ships without a description. No new configuration."
       }
     ]
@@ -100,12 +130,22 @@ export const RELEASE_ENTRIES: ReleaseEntry[] = [
     "changes": [
       {
         "level": "Patch Changes",
-        "lang": null,
+        "lang": "zh",
+        "text": "c850457: 系统管理页改用 shadcn 页签分组（用户、审计日志、系统状态），不再把所有管理面板堆在一页；当前页签写入 `?tab=`，只读取并渲染当前页签的数据。"
+      },
+      {
+        "level": "Patch Changes",
+        "lang": "en",
         "text": "c850457: Group the system administration page into shadcn tabs — users, audit log and system status — so the page no longer stacks every admin panel at once. The active tab lives in `?tab=` and only that tab's data is read and rendered."
       },
       {
         "level": "Patch Changes",
-        "lang": null,
+        "lang": "zh",
+        "text": "bdb354c: 用真正的产品标识替换占位的「VN」字样——波形化为笔记线条的图形，用于侧栏、登录页、公开分享页徽标和 favicon；母版文件是 `apps/web/public/logo.svg`。"
+      },
+      {
+        "level": "Patch Changes",
+        "lang": "en",
         "text": "bdb354c: Replace the placeholder \"VN\" lettering with a real product mark — a waveform resolving into note lines — as the sidebar, sign-in and public-share badge and as the favicon. The master artwork is `apps/web/public/logo.svg`."
       }
     ]
@@ -119,7 +159,12 @@ export const RELEASE_ENTRIES: ReleaseEntry[] = [
     "changes": [
       {
         "level": "Patch Changes",
-        "lang": null,
+        "lang": "zh",
+        "text": "侧栏底部显示产品版本号，点击打开更新记录；每个版本条目都标注发布它的 commit（同时显示当前构建的 hash）。数据用 `pnpm release:info` 重新生成——它会在 `pnpm changeset:version` 后自动运行。"
+      },
+      {
+        "level": "Patch Changes",
+        "lang": "en",
         "text": "The sidebar footer now shows the product version; clicking it opens the changelog, and every release entry names the commit that shipped it (the running build's hash is shown too). Regenerate the data with `pnpm release:info` — it runs automatically after `pnpm changeset:version`."
       }
     ]
@@ -133,17 +178,32 @@ export const RELEASE_ENTRIES: ReleaseEntry[] = [
     "changes": [
       {
         "level": "Patch Changes",
-        "lang": null,
+        "lang": "zh",
+        "text": "媒体存储卷在升级间移动时录音仍可播放：读取会回退到 `VN_MEDIA_LEGACY_ROOTS`；新增 `media:repair` 命令比对数据库与磁盘并重新挂接错位文件；播放器对缺失录音给出明确提示而非裸 404。迁移说明：受卷移动影响的环境先设置 `VN_MEDIA_LEGACY_ROOTS=/old/media`（逗号分隔）立即恢复播放，再运行 `pnpm --filter @voicenotes/api media:repair --search /old/media --fix` 把文件移回 `MEDIA_ROOT`。"
+      },
+      {
+        "level": "Patch Changes",
+        "lang": "en",
         "text": "Recordings stay playable when the media volume moves between releases: reads fall back to `VN_MEDIA_LEGACY_ROOTS`, a new `media:repair` command scans the database against the disk and re-links misplaced files, and the player reports a missing recording instead of a bare 404. Migration: for an environment affected by a moved volume, set `VN_MEDIA_LEGACY_ROOTS=/old/media` (comma separated) to restore playback immediately, then run `pnpm --filter @voicenotes/api media:repair --search /old/media --fix` to move the files back into `MEDIA_ROOT`."
       },
       {
         "level": "Patch Changes",
-        "lang": null,
+        "lang": "zh",
+        "text": "修复团队工作空间中录音的播放与下载：无法携带请求头的场景（音频流、原生导出下载）现在通过 `vn_ws` cookie 解析工作空间；此前会回退到个人工作空间并报「Recording not found」。无需配置变更。"
+      },
+      {
+        "level": "Patch Changes",
+        "lang": "en",
         "text": "Fix playback and downloads of recordings that live in a Team Workspace. Requests that cannot carry a header — the audio stream, native export downloads — now resolve the workspace from the `vn_ws` cookie; previously they fell back to the Personal Workspace and answered \"Recording not found.\" No configuration change is needed."
       },
       {
         "level": "Patch Changes",
-        "lang": null,
+        "lang": "zh",
+        "text": "界面焕新：原生下拉框换成 shadcn combobox，设置按页签分组，会话侧栏支持后台上传并显示原位进度行，标签可从标签片上删除，说话人重命名移到过滤器上（双击，带工具提示），转录搜索默认折叠，思维导图新增整页与全屏模式，手机端布局不再横向滚动。"
+      },
+      {
+        "level": "Patch Changes",
+        "lang": "en",
         "text": "UI refresh: native dropdowns became shadcn comboboxes, settings are grouped into tabs, the sessions sidebar uploads in the background with an in-place progress row, tags can be deleted from their chips, speaker renaming moved onto the speaker filters (double-click, with a tooltip), transcript search is collapsed by default, the mind map gained full-page and fullscreen modes, and phone layouts no longer scroll sideways."
       }
     ]
