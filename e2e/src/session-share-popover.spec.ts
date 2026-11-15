@@ -31,10 +31,10 @@ async function currentCsrf(page: import('@playwright/test').Page): Promise<strin
 /**
  * The recent-sessions share button opens the share settings inline as a shadcn
  * Popover instead of navigating to the session detail share tab: optional
- * password and expiry, one-time link display, existing links with revoke.
+ * password, expiry and audio opt-in plus the one-time link with copy.
  */
 test.describe('recent-sessions inline share popover', () => {
-  test('creates and revokes a share link from the home list without navigating', async ({
+  test('creates a share link from the home popover without navigating', async ({
     page,
   }, testInfo) => {
     const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
@@ -86,7 +86,7 @@ test.describe('recent-sessions inline share popover', () => {
     // Optional password + expiry, then create.
     await panel.getByLabel(/访问密码|Access password/).fill('share-pass-123');
     await panel.getByLabel(/有效期|Expires at/).fill('2030-01-01T10:30');
-    // Opt in to audio access; the list should flag it with 🔊.
+    // Opt in to audio access at creation time.
     await page.getByTestId(`session-share-audio-${sessionId}`).check();
     await page.getByTestId(`session-share-create-${sessionId}`).click();
 
@@ -94,13 +94,6 @@ test.describe('recent-sessions inline share popover', () => {
     await expect(linkRow).toBeVisible();
     const link = linkRow.getByLabel(/分享链接已创建|Share link created/);
     await expect(link).toHaveValue(/\/share\/[0-9a-f-]{36}\?token=/);
-    // The share list refreshes inside the popover: active, password-protected.
-    await expect(panel.getByText(/访问次数|Views/)).toBeVisible();
-    await expect(panel).toContainText('🔒');
-    await expect(panel).toContainText('🔊');
-    const revoke = panel.getByRole('button', { name: /撤销|Revoke/ });
-    await expect(revoke).toBeVisible();
-
     // The public audio endpoint honors the opt-in: the link URL carries the
     // one-time token, the audio stream needs the password too.
     const shareUrl = new URL(await link.inputValue());
@@ -117,10 +110,6 @@ test.describe('recent-sessions inline share popover', () => {
     );
     expect(allowed.status()).toBe(200);
     expect(allowed.headers()['content-type']).toBe('audio/wav');
-    // Revoke from the same popover; the status flips without any navigation.
-    await revoke.click();
-    await expect(panel.getByText(/已撤销|Revoked/)).toBeVisible();
-    await expect(panel.getByRole('button', { name: /撤销|Revoke/ })).toHaveCount(0);
 
     // Escape closes the popover; we stay on the dashboard.
     await page.keyboard.press('Escape');

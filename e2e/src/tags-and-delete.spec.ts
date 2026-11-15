@@ -128,3 +128,66 @@ test('tags are added on demand and deletions ask through a popover', async ({ pa
   };
   expect(listing.sessions.some((session) => session.id === voiceSessionId)).toBe(false);
 });
+
+test('the home row menu moves a session to another workspace', async ({ page }, testInfo) => {
+  const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+  testInfo.skip(!mockBase, 'mock provider URL not provided');
+  await ensure(page);
+  await page.request.put('/api/settings/provider-configs', {
+    headers: { 'x-csrf-token': await csrf(page) },
+    data: {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${mockBase}/openai/v1`,
+      credential: 'good-key',
+    },
+  });
+
+  const buffer = await readFile(join(import.meta.dirname, '../fixtures/meeting-recording.wav'));
+  const created = await page.request.post('/api/uploads', {
+    headers: { 'x-csrf-token': await csrf(page) },
+    multipart: { file: { name: 'move-flow.wav', mimeType: 'audio/wav', buffer } },
+  });
+  expect(created.status()).toBe(201);
+  const { voiceSessionId } = (await created.json()) as { voiceSessionId: string };
+  await expect
+    .poll(async () => {
+      const detail = (await (await page.request.get(`/api/sessions/${voiceSessionId}`)).json()) as {
+        session: { status: string };
+      };
+      return detail.session.status;
+    })
+    .toBe('completed');
+
+  // A second workspace gives the move menu something to offer.
+  const workspace = await page.request.post('/api/workspaces', {
+    headers: { 'x-csrf-token': await csrf(page) },
+    data: { name: 'Move Target' },
+  });
+  expect(workspace.status()).toBe(201);
+  const target = (await workspace.json()) as { id: string };
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/home');
+  const rowMenuButton = page.getByTestId(`session-row-menu-${voiceSessionId}`);
+  await expect(rowMenuButton).toBeVisible();
+  await rowMenuButton.click();
+  const menu = page.getByTestId('session-row-menu');
+  await expect(menu).toBeVisible();
+  await page.getByTestId('menu-move').click();
+  await menu.getByTestId(`menu-move-target-${target.id}`).click();
+
+  // Toast confirms, the row leaves the home list, and the session now lives in
+  // the other workspace.
+  await expect(page.getByText(/已移动到|Moved to/)).toBeVisible();
+  await expect(page.getByTestId(`session-row-menu-${voiceSessionId}`)).toHaveCount(0);
+  const listing = (await (await page.request.get('/api/sessions')).json()) as {
+    sessions: Array<{ id: string }>;
+  };
+  expect(listing.sessions.some((session) => session.id === voiceSessionId)).toBe(false);
+  // From the (still personal) workspace context the session is gone.
+  const gone = await page.request.get(`/api/sessions/${voiceSessionId}`);
+  expect(gone.status()).toBe(404);
+});

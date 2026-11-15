@@ -210,6 +210,31 @@ describe('controlled shares (full-app seam)', () => {
     }
   });
 
+  it('updates share audio access after creation', async () => {
+    const { client, voiceSessionId } = await authedWithSessionAndNote();
+    const share = await createShare(client, voiceSessionId, { includeTranscript: true });
+    expect((await readAudio(share.shareId, share.urlToken)).status).toBe(404);
+
+    const on = await client.patch(`/api/shares/${share.shareId}`, { includeAudio: true });
+    expect(on.status).toBe(200);
+    const onBody = (await on.json()) as { includeAudio: boolean };
+    expect(onBody.includeAudio).toBe(true);
+    expect((await readAudio(share.shareId, share.urlToken)).status).toBe(200);
+
+    const off = await client.patch(`/api/shares/${share.shareId}`, { includeAudio: false });
+    expect(off.status).toBe(200);
+    expect((await readAudio(share.shareId, share.urlToken)).status).toBe(404);
+
+    // Revoked shares are no longer editable.
+    await client.post(`/api/shares/${share.shareId}/revoke`, {});
+    const revoked = await client.patch(`/api/shares/${share.shareId}`, { includeAudio: true });
+    expect(revoked.status).toBe(404);
+
+    // Unknown share id 404s.
+    const missing = await client.patch('/api/shares/99999999-9999-7999-8999-999999999999', { includeAudio: true });
+    expect(missing.status).toBe(404);
+  });
+
   it('rate limits public share reads per share+ip', async () => {
     const { client, voiceSessionId } = await authedWithSessionAndNote();
     const share = await createShare(client, voiceSessionId, {});

@@ -70,6 +70,14 @@ export function TranscriptSharePanel({ sessionId, labels }: { sessionId: string;
     if (response.ok) await loadShares();
   }
 
+  async function updateAudio(id: string, includeAudio: boolean) {
+    const response = await apiFetch(`/api/shares/${id}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ includeAudio }),
+    });
+    if (response.ok) await loadShares();
+  }
+
   async function copyLink() {
     await navigator.clipboard.writeText(createdUrl);
     setCopied(true);
@@ -86,7 +94,6 @@ export function TranscriptSharePanel({ sessionId, labels }: { sessionId: string;
         </label>
         <label className="field">
           <span>{labels.expiresAt}</span>
-          <input type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
           <input type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
         </label>
         <label className="field" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -106,10 +113,24 @@ export function TranscriptSharePanel({ sessionId, labels }: { sessionId: string;
       <ul className="share-list">
         {shares.length === 0 ? <li className="field-hint">{labels.noShares}</li> : shares.map((share) => {
           const status = share.revoked ? labels.revoked : share.expired ? labels.expired : labels.active;
+          const editable = !share.revoked && !share.expired;
           return (
             <li key={share.id} className="share-list-item">
-              <span>{status} · {labels.accessCount}: {share.accessCount}{share.hasPassword ? ' · 🔒' : ''}{share.includeAudio ? ' · 🔊' : ''}</span>
-              {!share.revoked && !share.expired ? <button className="btn btn-danger" type="button" onClick={() => void revoke(share.id)}>{labels.revoke}</button> : null}
+              <span>{status} · {labels.accessCount}: {share.accessCount}{share.hasPassword ? ' · 🔒' : ''}{!editable && share.includeAudio ? ' · 🔊' : ''}</span>
+              {editable ? (
+                <div className="share-list-actions">
+                  <label className="share-list-toggle">
+                    <input
+                      type="checkbox"
+                      checked={share.includeAudio}
+                      onChange={(event) => void updateAudio(share.id, event.target.checked)}
+                      data-testid={`share-audio-toggle-${share.id}`}
+                    />
+                    <span>{labels.includeAudio}</span>
+                  </label>
+                  <button className="btn btn-danger" type="button" onClick={() => void revoke(share.id)}>{labels.revoke}</button>
+                </div>
+              ) : null}
             </li>
           );
         })}

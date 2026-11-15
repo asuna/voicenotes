@@ -652,6 +652,22 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     },
     response: { 200: ok, 404: notFound },
   },
+  'PATCH /api/shares/:shareId': {
+    tag: 'Shares',
+    summary: 'Update share settings',
+    description: 'Currently only the audio opt-in is editable. Revoked shares answer 404.',
+    params: {
+      type: 'object',
+      required: ['shareId'],
+      properties: { shareId: { type: 'string', format: 'uuid' } },
+    },
+    body: {
+      type: 'object',
+      required: ['includeAudio'],
+      properties: { includeAudio: { type: 'boolean' } },
+    },
+    response: { 200: ok, 400: validation, 404: notFound },
+  },
   'GET /api/public/shares/:id': {
     tag: 'Shares',
     summary: 'Read a share (no session)',

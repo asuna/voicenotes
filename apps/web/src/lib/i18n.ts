@@ -213,6 +213,9 @@ interface Dict {
     tagPlaceholder: string;
     tagAdd: string;
     moveFailed: string;
+    moveToWorkspace: string;
+    moveBack: string;
+    movedToWorkspace: string;
   };
   hotwords: {
     title: string;
@@ -782,6 +785,9 @@ const zh: Dict = {
     tagPlaceholder: '标签名 / tag name',
     tagAdd: '添加',
     moveFailed: '移动会话失败，请重试。',
+    moveToWorkspace: '移动到工作区',
+    moveBack: '返回',
+    movedToWorkspace: '已移动到「{name}」',
   },
   versions: {
     title: '历史版本',
@@ -1390,6 +1396,9 @@ const en: Dict = {
     tagPlaceholder: 'Tag name',
     tagAdd: 'Add',
     moveFailed: 'Could not move the session. Please try again.',
+    moveToWorkspace: 'Move to workspace',
+    moveBack: 'Back',
+    movedToWorkspace: 'Moved to "{name}"',
   },
   versions: {
     title: 'Version history',

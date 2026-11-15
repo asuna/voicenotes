@@ -61,10 +61,11 @@ function trendBadge(delta: number): { text: string; tone: 'accent' | 'muted' } |
 export default async function HomePage() {
   const dict = await getDictionary();
   const locale = await getLocale();
-  const [effectiveResponse, sessionsResponse, sharesResponse] = await Promise.all([
+  const [effectiveResponse, sessionsResponse, sharesResponse, meResponse] = await Promise.all([
     apiFetch('/api/settings/effective'),
     apiFetch('/api/sessions'),
     apiFetch('/api/shares'),
+    apiFetch('/api/auth/me'),
   ]);
   const effective = effectiveResponse?.ok
     ? ((await effectiveResponse.json()) as {
@@ -77,6 +78,13 @@ export default async function HomePage() {
   const shares: ShareDto[] = sharesResponse?.ok
     ? ((await sharesResponse.json()) as { shares: ShareDto[] }).shares
     : [];
+
+  const me = meResponse?.ok
+    ? ((await meResponse.json()) as {
+        workspace: { id: string };
+        workspaces: Array<{ id: string; name: string; kind: string }>;
+      })
+    : null;
 
   const now = Date.now();
   const nowDate = new Date(now);
@@ -175,7 +183,13 @@ export default async function HomePage() {
             </p>
           </div>
         ) : (
-          <RecentSessionsTable dict={dict} locale={locale} sessions={sessions} />
+          <RecentSessionsTable
+            dict={dict}
+            locale={locale}
+            sessions={sessions}
+            workspaces={me?.workspaces ?? []}
+            currentWorkspaceId={me?.workspace.id ?? ''}
+          />
         )}
 
           </div>

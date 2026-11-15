@@ -36,6 +36,8 @@ const CreateSchema = z.object({
   expiresAt: z.string().datetime().optional(),
 });
 
+const UpdateShareSchema = z.object({ includeAudio: z.boolean() });
+
 async function assertOwnedSession(
   db: Db,
   voiceSessionId: string,
@@ -240,6 +242,40 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
         });
       }
       return { revoked: revoked.length > 0 };
+    },
+  );
+
+  // Owner: update share settings (currently only the audio opt-in).
+  app.patch(
+    '/api/shares/:shareId',
+    { preHandler: app.requireAuth },
+    async (request) => {
+      const { shareId } = request.params as { shareId: string };
+      const workspaceId = request.workspaceContext!.workspaceId;
+      const input = parseBody(request.body, UpdateShareSchema);
+      const updated = await db
+        .update(shares)
+        .set({ includeAudio: input.includeAudio })
+        .where(
+          and(
+            eq(shares.id, shareId),
+            eq(shares.workspaceId, workspaceId),
+            isNull(shares.revokedAt),
+          ),
+        )
+        .returning({ id: shares.id, includeAudio: shares.includeAudio });
+      if (updated.length === 0) {
+        throw new AppError(ErrorCode.NotFound, 'Share not found.');
+      }
+      await recordAudit(db, {
+        workspaceId,
+        actorUserId: request.currentUser!.id,
+        action: 'share.update',
+        resourceKind: 'share',
+        resourceId: shareId,
+        summary: `includeAudio=${input.includeAudio ? 'true' : 'false'}`,
+      });
+      return { id: updated[0]!.id, includeAudio: updated[0]!.includeAudio };
     },
   );
 

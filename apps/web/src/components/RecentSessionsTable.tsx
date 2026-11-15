@@ -41,18 +41,29 @@ function formatClock(ms: number): string {
  * Recent sessions table (home dashboard): checkbox multi-select with bulk
  * delete, speaker avatars, live progress, per-row ⋯ menu (open / delete).
  */
+export interface WorkspaceOptionLite {
+  id: string;
+  name: string;
+  kind: string;
+}
+
 export function RecentSessionsTable({
   dict,
   locale,
   sessions,
+  workspaces,
+  currentWorkspaceId,
 }: {
   dict: Dictionary;
   locale: string;
   sessions: SessionRow[];
+  workspaces: WorkspaceOptionLite[];
+  currentWorkspaceId: string;
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [moveFor, setMoveFor] = useState<string | null>(null);
   const [pos, setPos] = useState<{ right: number; top: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
@@ -200,6 +211,28 @@ export function RecentSessionsTable({
     }
   }
 
+  async function moveOne(sessionId: string, workspaceId: string) {
+    setBusy(true);
+    try {
+      const response = await apiFetch(`/api/sessions/${sessionId}/move`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ targetWorkspaceId: workspaceId }),
+      });
+      if (!response.ok) {
+        showToast(dict.sessions.moveFailed, 'error');
+        return;
+      }
+      setRemovedIds((current) => new Set(current).add(sessionId));
+      const name = workspaces.find((workspace) => workspace.id === workspaceId)?.name ?? '';
+      showToast(dict.sessions.movedToWorkspace.replace('{name}', name));
+      setMenuFor(null);
+      setMoveFor(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const rowMenu = (sessionId: string) =>
     createPortal(
       <div
@@ -218,6 +251,51 @@ export function RecentSessionsTable({
           <Icon name="forward" size={14} />
           <span>{dict.sessions.open}</span>
         </a>
+        {workspaces.length > 1 ? (
+          moveFor === sessionId ? (
+            <div role="group" data-testid="menu-move-list">
+              <button
+                type="button"
+                role="menuitem"
+                className="ds-sb-link w-full"
+                style={{ color: 'inherit' }}
+                onClick={() => setMoveFor(null)}
+              >
+                <Icon name="back" size={14} />
+                <span>{dict.sessions.moveBack}</span>
+              </button>
+              {workspaces
+                .filter((workspace) => workspace.id !== currentWorkspaceId)
+                .map((workspace) => (
+                  <button
+                    key={workspace.id}
+                    type="button"
+                    role="menuitem"
+                    className="ds-sb-link w-full"
+                    style={{ color: 'inherit' }}
+                    disabled={busy}
+                    onClick={() => void moveOne(sessionId, workspace.id)}
+                    data-testid={`menu-move-target-${workspace.id}`}
+                  >
+                    <Icon name="home" size={14} />
+                    <span>{workspace.name}</span>
+                  </button>
+                ))}
+            </div>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              className="ds-sb-link w-full"
+              style={{ color: 'inherit' }}
+              onClick={() => setMoveFor(sessionId)}
+              data-testid="menu-move"
+            >
+              <Icon name="home" size={14} />
+              <span>{dict.sessions.moveToWorkspace}</span>
+            </button>
+          )
+        ) : null}
         <ConfirmPopover
           testId="menu-delete"
           title={dict.sessions.deleteSession}

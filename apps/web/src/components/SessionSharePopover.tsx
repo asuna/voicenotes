@@ -1,32 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import { Icon } from '@/components/Icon';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { Dictionary } from '@/lib/i18n';
 
-interface ShareItem {
-  id: string;
-  includeTranscript: boolean;
-  includeAudio: boolean;
-  hasPassword: boolean;
-  expired: boolean;
-  revoked: boolean;
-  accessCount: number;
-  createdAt: string;
-}
-
 /**
- * Share settings for one session, opened inline as a shadcn Popover instead of
- * navigating to the sessions detail page's share tab. Mirrors the settings of
- * TranscriptSharePanel (optional password / expiry, one-time link with copy,
- * existing links with revoke) in a compact form.
+ * Share creation for one session, opened inline as a shadcn Popover instead of
+ * navigating to the sessions detail page's share tab: optional password /
+ * expiry / audio opt-in plus the one-time link with copy. Managing existing
+ * links (audio toggle, revoke) lives in the detail page's share tab.
  */
 export function SessionSharePopover({ dict, sessionId }: { dict: Dictionary; sessionId: string }) {
   const labels = dict.share;
   const [open, setOpen] = useState(false);
-  const [shares, setShares] = useState<ShareItem[]>([]);
   const [password, setPassword] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const [includeAudio, setIncludeAudio] = useState(false);
@@ -34,20 +22,6 @@ export function SessionSharePopover({ dict, sessionId }: { dict: Dictionary; ses
   const [error, setError] = useState(false);
   const [createdUrl, setCreatedUrl] = useState('');
   const [copied, setCopied] = useState(false);
-
-  async function loadShares() {
-    try {
-      const response = await apiFetch(`/api/sessions/${sessionId}/shares`);
-      if (response.ok) setShares(((await response.json()) as { shares: ShareItem[] }).shares);
-    } catch {
-      // The list is secondary; creation still works without it.
-    }
-  }
-
-  useEffect(() => {
-    if (open) void loadShares();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, sessionId]);
 
   async function createShare(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -70,24 +44,10 @@ export function SessionSharePopover({ dict, sessionId }: { dict: Dictionary; ses
       setPassword('');
       setExpiresAt('');
       setCopied(false);
-      await loadShares();
     } catch {
       setError(true);
     } finally {
       setPending(false);
-    }
-  }
-
-  async function revoke(id: string) {
-    try {
-      const response = await apiFetch(`/api/shares/${id}/revoke`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: '{}',
-      });
-      if (response.ok) await loadShares();
-    } catch {
-      // Keep the stale list; reopening refreshes it.
     }
   }
 
@@ -182,37 +142,6 @@ export function SessionSharePopover({ dict, sessionId }: { dict: Dictionary; ses
             </div>
           </div>
         ) : null}
-        <div className="mt-3 border-t border-border pt-2">
-          {shares.length === 0 ? (
-            <p className="field-hint m-0">{labels.noShares}</p>
-          ) : (
-            shares.map((share) => {
-              const status = share.revoked ? labels.revoked : share.expired ? labels.expired : labels.active;
-              return (
-                <div
-                  key={share.id}
-                  className="flex items-center justify-between gap-2 py-1 text-xs text-fg-muted"
-                >
-                  <span className="min-w-0 truncate">
-                    {status} · {labels.accessCount}: {share.accessCount}
-                    {share.hasPassword ? ' · 🔒' : ''}
-                    {share.includeAudio ? ' · 🔊' : ''}
-                  </span>
-                  {!share.revoked && !share.expired ? (
-                    <button
-                      type="button"
-                      className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-danger flex-none"
-                      onClick={() => void revoke(share.id)}
-                      data-testid={`session-share-revoke-${share.id}`}
-                    >
-                      {labels.revoke}
-                    </button>
-                  ) : null}
-                </div>
-              );
-            })
-          )}
-        </div>
       </PopoverContent>
     </Popover>
   );
