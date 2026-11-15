@@ -31,9 +31,13 @@ interface ChatCompletionResponse {
 
 const SYSTEM_PROMPT =
   'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "mindmap": {"label": string, "children": [{"label": string, "children": []}]}, "speakers": [{"label": string, "name": string}]}' +
-  ' Include overview, key points, decisions sections when present. "mindmap" is an outline of the discussion' +
-  ' (root label = meeting topic, then themes, then concrete points; at most 4 levels deep, at most 8 children per node,' +
-  ' labels in the same language as the notes).' +
+  ' Include overview, key points, decisions sections when present. "mindmap" is a detailed outline of the discussion:' +
+  ' level 1 root = the meeting topic; level 2 = one node per major theme or section, covering every major part of' +
+  ' the discussion (3-6 themes); level 3 = concrete points under each theme with specifics the transcript actually' +
+  ' contains - decisions, numbers, dates, owners, deadlines, blockers; level 4 = optional supporting details or' +
+  ' examples. A substantive meeting should yield at least 12 leaf nodes in total; never invent content that is not' +
+  ' in the transcript; at most 4 levels deep, at most 8 children per node; short labels in the same language as' +
+  ' the notes).' +
   ' "speakers" names the people in the transcript: copy the speaker label exactly as it is written in brackets' +
   ' ("spk_0") and give the name or clear role the text itself supports (self-introduction, being addressed by' +
   ' name). Only list speakers the text actually identifies — an empty list is the correct answer when no name' +
