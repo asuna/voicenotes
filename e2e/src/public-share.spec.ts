@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { join } from 'node:path';
 
 const sharePath = '/share/ui-check?token=ui-test-token';
 const apiPattern = '**/api/public/shares/ui-check?*';
@@ -17,7 +18,7 @@ const transcript = {
 
 async function mockContent(
   page: Page,
-  content: { note: typeof note | null; transcript: typeof transcript; includeAudio?: boolean } = { note, transcript },
+  content: { note: typeof note | null; transcript: typeof transcript; includeAudio?: boolean; durationMs?: number } = { note, transcript },
 ) {
   await page.route(apiPattern, (route) => route.fulfill({ json: content }));
 }
@@ -218,22 +219,28 @@ test('fits desktop and narrow mobile in both locales and themes', async ({ page,
   }
 });
 
-test('shows the audio player only when the share includes audio', async ({ page }) => {
-  // Default payload: no audio element anywhere on the page.
+test('shows the in-app player only when the share includes audio', async ({ page }, testInfo) => {
+  // Default payload: no player bar anywhere on the page.
   await mockContent(page);
   await page.goto(sharePath);
   await page.getByRole('tab', { name: /转录稿|Transcript/ }).click();
-  await expect(page.locator('.public-share-audio')).toHaveCount(0);
+  await expect(page.getByTestId('player')).toHaveCount(0);
   await expect(page.locator('.public-share-footer')).not.toContainText(/可播放原始录音|can be played/);
 
-  // With includeAudio the transcript tab hosts an authenticated player and the
-  // footer hint reflects the granted access.
-  await mockContent(page, { note, transcript, includeAudio: true });
+  // With includeAudio the transcript tab hosts the same player bar as the app
+  // (transport + waveform), pointed at the authenticated share audio endpoint.
+  await mockContent(page, { note, transcript, includeAudio: true, durationMs: 3_668_000 });
+  // The audio element preloads metadata; serve the request the player fires.
+  await page.route('**/api/public/shares/ui-check/audio?*', (route) =>
+    route.fulfill({ status: 200, contentType: 'audio/wav', path: join(import.meta.dirname, '../fixtures/meeting-recording.wav') }));
   await page.goto(sharePath);
   await page.getByRole('tab', { name: /转录稿|Transcript/ }).click();
-  const audio = page.locator('.public-share-audio audio');
-  await expect(audio).toBeVisible();
+  const player = page.getByTestId('player');
+  await expect(player).toBeVisible();
+  await expect(player.getByTestId('player-clock')).toContainText(/\d+:\d{2} \/ \d+:\d{2}/);
+  await expect(player.getByTestId('waveform')).toBeVisible();
+  const audio = page.locator('article audio');
   await expect(audio).toHaveAttribute('src', /\/api\/public\/shares\/ui-check\/audio\?token=ui-test-token/);
-  await expect(audio).toHaveAttribute('aria-label', /原始录音|Original recording/);
   await expect(page.locator('.public-share-footer')).toContainText(/可播放原始录音|can be played/);
+  await page.screenshot({ path: testInfo.outputPath('share-audio-player.png'), fullPage: true });
 });

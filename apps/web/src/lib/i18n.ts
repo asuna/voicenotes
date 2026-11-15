@@ -490,7 +490,6 @@ interface Dict {
     downloadTranscript: string;
     privacyHint: string;
     privacyHintAudio: string;
-    audioTitle: string;
   };
   player: {
     title: string;
@@ -1118,7 +1117,6 @@ const zh: Dict = {
     downloadTranscript: '下载转录稿',
     privacyHint: '此页面仅供阅读，不提供原始录音。',
     privacyHintAudio: '此页面仅供阅读；按分享者的设置，此页可播放原始录音。',
-    audioTitle: '原始录音',
   },
   processing: {
     stageFailed: '处理失败',
@@ -1728,7 +1726,6 @@ const en: Dict = {
     downloadTranscript: 'Download transcript',
     privacyHint: 'This page is read-only. Original recordings are not shared.',
     privacyHintAudio: 'This page is read-only; the original recording can be played as allowed by the sender.',
-    audioTitle: 'Original recording',
   },
   processing: {
     stageFailed: 'Processing failed',

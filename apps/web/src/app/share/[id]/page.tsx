@@ -16,5 +16,13 @@ export default async function PublicSharePage({
   searchParams: Promise<{ token?: string }>;
 }) {
   const [{ id }, query, dict] = await Promise.all([params, searchParams, getDictionary()]);
-  return <PublicTranscriptShare key={`${id}:${query.token ?? ''}`} shareId={id} token={query.token ?? ''} labels={dict.share} />;
+  return (
+    <PublicTranscriptShare
+      key={`${id}:${query.token ?? ''}`}
+      shareId={id}
+      token={query.token ?? ''}
+      labels={dict.share}
+      playerDict={dict}
+    />
+  );
 }

@@ -10,6 +10,7 @@ import type { Dictionary } from '@/lib/i18n';
 import { SelectCombobox } from '@/components/ui/select-combobox';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TranscriptPlayer, TranscriptPlayerProvider, type PlayerSegment } from '@/components/TranscriptPlayer';
 type ShareLabels = Dictionary['share'];
 type ExportFormat = 'md' | 'txt' | 'pdf' | 'docx' | 'srt';
 interface SharedContent {
@@ -19,10 +20,21 @@ interface SharedContent {
     segments: Array<{ startMs: number; endMs: number; text: string; speaker: string | null }>;
   } | null;
   includeAudio?: boolean;
+  durationMs?: number;
 }
 type View = 'loading' | 'password' | 'ready' | 'unavailable' | 'error' | 'rateLimited';
 
-export function PublicTranscriptShare({ shareId, token, labels }: { shareId: string; token: string; labels: ShareLabels }) {
+export function PublicTranscriptShare({
+  shareId,
+  token,
+  labels,
+  playerDict,
+}: {
+  shareId: string;
+  token: string;
+  labels: ShareLabels;
+  playerDict: Dictionary;
+}) {
   const [content, setContent] = useState<SharedContent | null>(null);
   const [password, setPassword] = useState('');
   const [view, setView] = useState<View>('loading');
@@ -104,6 +116,16 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
   const audioUrl = content?.includeAudio
     ? `/api/public/shares/${encodeURIComponent(shareId)}/audio?token=${encodeURIComponent(token)}${password ? `&password=${encodeURIComponent(password)}` : ''}`
     : null;
+  // The in-app player bar needs segment rows with stable ids; the public
+  // payload's segments are plain rows keyed by position.
+  const playerSegments: PlayerSegment[] = (transcript?.segments ?? []).map((segment, index) => ({
+    id: String(index),
+    startMs: segment.startMs,
+    endMs: segment.endMs,
+    text: segment.text,
+    speaker: segment.speaker,
+    speakerId: null,
+  }));
   const formats: Array<[ExportFormat, string]> = [
     ['md', 'Markdown (.md)'], ['txt', 'TXT (.txt)'], ['pdf', 'PDF (.pdf)'], ['docx', 'Word (.docx)'], ['srt', 'SRT (.srt)'],
   ];
@@ -159,6 +181,16 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
 
         {!loading && view === 'ready' ? (
           <Tabs defaultValue={note ? 'note' : 'transcript'}>
+            <TranscriptPlayerProvider
+              dict={playerDict}
+              sessionId={`public-share-${shareId}`}
+              mediaFormat="audio"
+              durationMs={content?.durationMs ?? 0}
+              initialRevision={1}
+              initialSegments={playerSegments}
+              available={Boolean(audioUrl)}
+              audioSrc={audioUrl ?? undefined}
+            >
             {hasContent ? (
               <div className="public-share-nav">
                 <TabsList aria-label={labels.contents}>
@@ -193,11 +225,7 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
                   <h2><Icon name="recording" />{labels.transcriptTitle}</h2>
                   {transcript.language ? <span className="field-hint">{labels.language}: {transcript.language}</span> : null}
                 </div>
-                {audioUrl ? (
-                  <div className="public-share-audio">
-                    <audio controls preload="none" src={audioUrl} aria-label={labels.audioTitle} />
-                  </div>
-                ) : null}
+                {audioUrl ? <TranscriptPlayer /> : null}
                 {transcript.segments.length ? (
                   <>
                     <div className="public-transcript-tools">
@@ -236,6 +264,7 @@ export function PublicTranscriptShare({ shareId, token, labels }: { shareId: str
                 ) : <p className="empty-state">{labels.emptyTranscript}</p>}
               </TabsContent>
             ) : null}
+            </TranscriptPlayerProvider>
           </Tabs>
         ) : null}
       </article>

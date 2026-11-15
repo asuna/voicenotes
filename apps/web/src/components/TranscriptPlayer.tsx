@@ -98,6 +98,7 @@ export function TranscriptPlayerProvider({
   initialRevision,
   initialSegments,
   available,
+  audioSrc,
   children,
 }: {
   dict: Dictionary;
@@ -108,6 +109,11 @@ export function TranscriptPlayerProvider({
   initialSegments: PlayerSegment[];
   /** False while the session has no transcript yet: no bar, no transcript panel. */
   available: boolean;
+  /**
+   * Audio element source. Defaults to the owner endpoint; public shares pass
+   * their token-authenticated share audio URL.
+   */
+  audioSrc?: string;
   children: ReactNode;
 }) {
   const [revision, setRevision] = useState(initialRevision);
@@ -365,7 +371,7 @@ export function TranscriptPlayerProvider({
       {/* eslint-disable-next-line jsx-a11y/media-has-caption -- spoken recordings carry transcript text alongside */}
       <audio
         ref={audioRef}
-        src={`/api/sessions/${sessionId}/recording`}
+        src={audioSrc ?? `/api/sessions/${sessionId}/recording`}
         preload="metadata"
         data-media-format={mediaFormat}
         onTimeUpdate={onTimeUpdate}

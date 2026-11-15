@@ -290,6 +290,11 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
       }
     }
 
+    const sessionRows = await db
+      .select({ durationMs: recordings.durationMs })
+      .from(recordings)
+      .where(eq(recordings.voiceSessionId, share.voiceSessionId))
+      .limit(1);
     const noteRows = await db
       .select({ title: notes.title, markdown: notes.markdown })
       .from(notes)
@@ -379,6 +384,7 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
       note: note ? { title: note.title, markdown: note.markdown } : null,
       transcript,
       includeAudio: share.includeAudio,
+      durationMs: sessionRows[0]?.durationMs ?? 0,
     };
   });
 
