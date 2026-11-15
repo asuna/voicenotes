@@ -857,8 +857,7 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .public-share-nav { position: sticky; top: 0; z-index: 10; display: flex; padding: 0.6rem clamp(1rem, 4vw, 3rem); border-block: 1px solid var(--border); background: var(--surface); }
 .public-share-nav .ds-tabs-trigger { display: inline-flex; align-items: center; gap: 0.4rem; }
 .public-share-section { padding: clamp(1.5rem, 4vw, 3rem); }
-.public-share-section .player-bar { margin: 0 0 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); }
-.public-share-section .player-bar .waveform { background: var(--surface-muted); }
+.public-share-sticky { position: sticky; top: 0; z-index: 10; background: var(--surface); }
 .public-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem; margin-bottom: 1.5rem; }
 .public-section-heading h2 { display: flex; align-items: center; gap: 0.6rem; margin: 0; font-size: 1.1rem; }
 .public-section-heading h2 .icon { color: var(--accent); }

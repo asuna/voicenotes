@@ -234,8 +234,10 @@ test('shows the in-app player only when the share includes audio', async ({ page
   await page.route('**/api/public/shares/ui-check/audio?*', (route) =>
     route.fulfill({ status: 200, contentType: 'audio/wav', path: join(import.meta.dirname, '../fixtures/meeting-recording.wav') }));
   await page.goto(sharePath);
-  await page.getByRole('tab', { name: /转录稿|Transcript/ }).click();
+  // The player bar sits above the tab strip and stays put on every tab.
   const player = page.getByTestId('player');
+  await expect(player).toBeVisible();
+  await page.getByRole('tab', { name: /转录稿|Transcript/ }).click();
   await expect(player).toBeVisible();
   await expect(player.getByTestId('player-clock')).toContainText(/\d+:\d{2} \/ \d+:\d{2}/);
   await expect(player.getByTestId('waveform')).toBeVisible();

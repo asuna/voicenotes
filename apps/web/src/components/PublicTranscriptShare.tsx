@@ -192,11 +192,14 @@ export function PublicTranscriptShare({
               audioSrc={audioUrl ?? undefined}
             >
             {hasContent ? (
-              <div className="public-share-nav">
-                <TabsList aria-label={labels.contents}>
-                  {note ? <TabsTrigger value="note"><Icon name="note" size={18} />{labels.noteTitle}</TabsTrigger> : null}
-                  {transcript ? <TabsTrigger value="transcript"><Icon name="recording" size={18} />{labels.transcriptTitle}<span className="item-count">{transcript.segments.length}</span></TabsTrigger> : null}
-                </TabsList>
+              <div className="public-share-sticky">
+                {audioUrl ? <TranscriptPlayer /> : null}
+                <div className="public-share-nav">
+                  <TabsList aria-label={labels.contents}>
+                    {note ? <TabsTrigger value="note"><Icon name="note" size={18} />{labels.noteTitle}</TabsTrigger> : null}
+                    {transcript ? <TabsTrigger value="transcript"><Icon name="recording" size={18} />{labels.transcriptTitle}<span className="item-count">{transcript.segments.length}</span></TabsTrigger> : null}
+                  </TabsList>
+                </div>
               </div>
             ) : <div className="public-share-state"><Icon name="note" size={28} /><h2>{labels.emptyTitle}</h2><p>{labels.emptyContent}</p></div>}
 
@@ -225,7 +228,6 @@ export function PublicTranscriptShare({
                   <h2><Icon name="recording" />{labels.transcriptTitle}</h2>
                   {transcript.language ? <span className="field-hint">{labels.language}: {transcript.language}</span> : null}
                 </div>
-                {audioUrl ? <TranscriptPlayer /> : null}
                 {transcript.segments.length ? (
                   <>
                     <div className="public-transcript-tools">
