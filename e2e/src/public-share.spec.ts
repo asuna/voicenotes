@@ -226,6 +226,9 @@ test('shows the in-app player only when the share includes audio', async ({ page
   await page.getByRole('tab', { name: /转录稿|Transcript/ }).click();
   await expect(page.getByTestId('player')).toHaveCount(0);
   await expect(page.locator('.public-share-footer')).not.toContainText(/可播放原始录音|can be played/);
+  // Without audio the rows are plain text: no seek buttons, no highlight.
+  await expect(page.locator('#shared-transcript .public-transcript-time')).toHaveCount(0);
+  await expect(page.locator('#shared-transcript .public-transcript li.is-active')).toHaveCount(0);
 
   // With includeAudio the transcript tab hosts the same player bar as the app
   // (transport + waveform), pointed at the authenticated share audio endpoint.
@@ -244,5 +247,10 @@ test('shows the in-app player only when the share includes audio', async ({ page
   const audio = page.locator('article audio');
   await expect(audio).toHaveAttribute('src', /\/api\/public\/shares\/ui-check\/audio\?token=ui-test-token/);
   await expect(page.locator('.public-share-footer')).toContainText(/可播放原始录音|can be played/);
+
+  // Clicking a timestamp seeks the shared playhead and highlights the row.
+  const firstRow = page.locator('#shared-transcript .public-transcript li').nth(0);
+  await firstRow.locator('.public-transcript-time').click();
+  await expect(firstRow).toHaveClass(/is-active/);
   await page.screenshot({ path: testInfo.outputPath('share-audio-player.png'), fullPage: true });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Icon } from '@/components/Icon';
@@ -10,7 +10,7 @@ import type { Dictionary } from '@/lib/i18n';
 import { SelectCombobox } from '@/components/ui/select-combobox';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { TranscriptPlayer, TranscriptPlayerProvider, type PlayerSegment } from '@/components/TranscriptPlayer';
+import { TranscriptPlayer, TranscriptPlayerProvider, useTranscriptPlayer, type PlayerSegment } from '@/components/TranscriptPlayer';
 type ShareLabels = Dictionary['share'];
 type ExportFormat = 'md' | 'txt' | 'pdf' | 'docx' | 'srt';
 interface SharedContent {
@@ -251,17 +251,12 @@ export function PublicTranscriptShare({
                     </div>
                     <p className="sr-only" role="status">{downloading ? labels.downloading : ''}</p>
                     {exportError ? <p className="error-banner" role="alert">{labels.exportFailed}</p> : null}
-                    <ol className={`public-transcript${showTimestamps ? '' : ' public-transcript-continuous'}`}>
-                      {transcript.segments.map((segment, index) => (
-                        <li key={`${segment.startMs}-${index}`}>
-                          {showTimestamps ? <time aria-label={`${labels.time}: ${formatTime(segment.startMs)}`}>{formatTime(segment.startMs)}</time> : null}
-                          <div className="public-transcript-text">
-                            {segment.speaker ? <strong>{segment.speaker}</strong> : null}
-                            <p>{segment.text}</p>
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
+                    <PublicTranscriptList
+                      segments={transcript.segments}
+                      labels={labels}
+                      showTimestamps={showTimestamps}
+                      interactive={Boolean(audioUrl)}
+                    />
                   </>
                 ) : <p className="empty-state">{labels.emptyTranscript}</p>}
               </TabsContent>
@@ -272,6 +267,76 @@ export function PublicTranscriptShare({
       </article>
       <footer className="public-share-footer">{content?.includeAudio ? labels.privacyHintAudio : labels.privacyHint}</footer>
     </main>
+  );
+}
+
+/**
+ * The transcript tab's segment list wired to the shared playhead: the row
+ * containing the playback position highlights automatically, and (when the
+ * share includes audio) clicking a timestamp seeks and plays from there.
+ */
+function PublicTranscriptList({
+  segments,
+  labels,
+  showTimestamps,
+  interactive,
+}: {
+  segments: Array<{ startMs: number; endMs: number; text: string; speaker: string | null }>;
+  labels: ShareLabels;
+  showTimestamps: boolean;
+  interactive: boolean;
+}) {
+  const player = useTranscriptPlayer();
+  const listRef = useRef<HTMLOListElement>(null);
+
+  // Follow playback: bring the active row into view without jumping the page.
+  useEffect(() => {
+    if (!player.activeId || !listRef.current) return;
+    listRef.current
+      .querySelector(`[data-segment="${player.activeId}"]`)
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [player.activeId]);
+
+  return (
+    <ol
+      ref={listRef}
+      className={`public-transcript${showTimestamps ? '' : ' public-transcript-continuous'}`}
+    >
+      {segments.map((segment, index) => {
+        const segmentId = String(index);
+        const isActive = interactive && player.activeId === segmentId;
+        return (
+          <li
+            key={`${segment.startMs}-${index}`}
+            data-segment={segmentId}
+            className={isActive ? 'is-active' : undefined}
+            aria-current={isActive ? 'true' : undefined}
+          >
+            {showTimestamps ? (
+              interactive ? (
+                <button
+                  type="button"
+                  className="public-transcript-time"
+                  onClick={() => {
+                    player.seekTo(segment.startMs, segmentId);
+                    if (!player.isPlaying) player.togglePlay();
+                  }}
+                  aria-label={`${labels.time}: ${formatTime(segment.startMs)}`}
+                >
+                  {formatTime(segment.startMs)}
+                </button>
+              ) : (
+                <time aria-label={`${labels.time}: ${formatTime(segment.startMs)}`}>{formatTime(segment.startMs)}</time>
+              )
+            ) : null}
+            <div className="public-transcript-text">
+              {segment.speaker ? <strong>{segment.speaker}</strong> : null}
+              <p>{segment.text}</p>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
