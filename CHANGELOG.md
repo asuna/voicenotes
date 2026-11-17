@@ -1,5 +1,36 @@
 # voicenotes
 
+## 0.4.0
+
+### Minor Changes
+
+- dfd2658: Add Ask AI: grounded, cited question answering for a single voice session and
+  for the whole workspace.
+  
+  - Session **Ask AI** tab answers from that session's transcript and note; source
+    chips seek the shared player.
+  - New `/ask` workspace page treats every transcript and note as a knowledge
+    base. Retrieval defaults to keyword search; Settings → Workspace can switch to
+    vector retrieval (new Embeddings provider capability, pgvector-backed index,
+    lazy indexing, rebuild action).
+  - Both endpoints stream server-sent events (`status`, `sources`, `delta`,
+    `done`/`error`) and cite numbered passages; answers are never persisted.
+  
+  Compose now uses the `pgvector/pgvector:pg17` image (same PostgreSQL 17 major).
+  Stock PostgreSQL deployments still migrate and run keyword mode; vector mode
+  reports that the extension is unavailable.
+
+### Patch Changes
+
+- fb84304: Add a bottom-right floating notification dock using shadcn Toast (Radix):
+  unread server notifications stack with the newest at the bottom, each can be
+  dismissed or opened, and a "dismiss all" control appears when several are
+  unread. The dock and the top-right bell now share one notification store, so
+  either surface keeps the other in sync.
+- 680c708: Collapse the expanded browser-recorder card when clicking outside it or pressing
+  Escape (popover interactions stay inside), and give the compact upload dropzone
+  a hover border/background effect.
+
 ## 0.3.4
 
 ### Patch Changes
