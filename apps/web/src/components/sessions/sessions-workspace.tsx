@@ -194,6 +194,7 @@ export async function SessionsWorkspace({
             tab={activeTab}
             buildHref={buildHref}
             dateFmt={dateFmt}
+            locale={locale}
             backQuery={q}
           />
         ) : (

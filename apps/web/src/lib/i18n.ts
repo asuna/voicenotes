@@ -550,6 +550,21 @@ interface Dict {
     noShares: string;
     linkReady: string;
     createFailed: string;
+    cancel: string;
+    delete: string;
+    deleteFailed: string;
+    passwordProtected: string;
+    existingShares: string;
+    linkColumn: string;
+    createdColumn: string;
+    expiresColumn: string;
+    audioColumn: string;
+    actionsColumn: string;
+    neverExpires: string;
+    pageInfo: string;
+    pageSizeLabel: string;
+    prev: string;
+    next: string;
     publicTitle: string;
     unlock: string;
     passwordRequired: string;
@@ -1287,6 +1302,21 @@ const zh: Dict = {
     noShares: '尚未创建分享链接。',
     linkReady: '分享链接已创建：',
     createFailed: '创建分享链接失败，请重试。',
+    cancel: '取消',
+    delete: '删除',
+    deleteFailed: '删除失败，请重试。',
+    passwordProtected: '需要密码访问',
+    existingShares: '已创建的分享链接',
+    linkColumn: '分享链接',
+    createdColumn: '创建时间',
+    expiresColumn: '有效期',
+    audioColumn: '包含音频',
+    actionsColumn: '操作',
+    neverExpires: '永不过期',
+    pageInfo: '第 {page}/{pages} 页 · 共 {total} 条',
+    pageSizeLabel: '每页',
+    prev: '上一页',
+    next: '下一页',
     publicTitle: '分享内容',
     unlock: '查看内容',
     passwordRequired: '此分享受密码保护。',
@@ -2006,6 +2036,21 @@ const en: Dict = {
     noShares: 'No share links yet.',
     linkReady: 'Share link created:',
     createFailed: 'Could not create the share link. Please try again.',
+    cancel: 'Cancel',
+    delete: 'Delete',
+    deleteFailed: 'Could not delete the link. Please try again.',
+    passwordProtected: 'Password protected',
+    existingShares: 'Existing links',
+    linkColumn: 'Link',
+    createdColumn: 'Created',
+    expiresColumn: 'Expires',
+    audioColumn: 'Audio',
+    actionsColumn: 'Actions',
+    neverExpires: 'Never',
+    pageInfo: 'Page {page} of {pages} · {total} links',
+    pageSizeLabel: 'Per page',
+    prev: 'Previous page',
+    next: 'Next page',
     publicTitle: 'Shared content',
     unlock: 'View content',
     passwordRequired: 'This share is password-protected.',

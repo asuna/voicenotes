@@ -115,6 +115,7 @@ export function SessionReadingPane({
   tab,
   buildHref,
   dateFmt,
+  locale,
   backQuery,
 }: {
   dict: Dictionary;
@@ -125,6 +126,7 @@ export function SessionReadingPane({
   tab: ReadingTab;
   buildHref: (tab: ReadingTab) => string;
   dateFmt: Intl.DateTimeFormat;
+  locale: 'zh' | 'en';
   backQuery?: string;
 }) {
   const statusLabel = dict.sessions.statusLabels[detail.session.status] ?? detail.session.status;
@@ -417,7 +419,9 @@ export function SessionReadingPane({
           </div>
         ) : null}
 
-        {tab === 'share' ? <TranscriptSharePanel sessionId={detail.session.id} labels={dict.share} /> : null}
+        {tab === 'share' ? (
+          <TranscriptSharePanel sessionId={detail.session.id} labels={dict.share} locale={locale} />
+        ) : null}
 
           {tab === 'transcript' && detail.transcript ? <TranscriptPanel /> : null}
         </div>

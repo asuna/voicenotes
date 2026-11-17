@@ -161,6 +161,7 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
           includeAudio: row.includeAudio,
           hasPassword: row.hasPassword,
           expired: row.expiresAt !== null && row.expiresAt <= new Date(),
+          expiresAt: row.expiresAt?.toISOString() ?? null,
           revoked: row.revokedAt !== null,
           lastAccessAt: row.lastAccessAt?.toISOString() ?? null,
           accessCount: row.accessCount,

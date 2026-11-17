@@ -1,8 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
+import { DataTable } from '@/components/ui/data-table';
+import { Badge } from '@/components/ui/badge';
+import { Icon } from '@/components/Icon';
 
 type ShareLabels = Dictionary['share'];
 interface ShareItem {
@@ -12,29 +16,80 @@ interface ShareItem {
   hasPassword: boolean;
   expired: boolean;
   revoked: boolean;
+  expiresAt: string | null;
   accessCount: number;
   createdAt: string;
 }
 
-export function TranscriptSharePanel({ sessionId, labels }: { sessionId: string; labels: ShareLabels }) {
+const PAGE_SIZE = 10;
+
+/**
+ * Share links of one session (Session → Share). Creating is behind a button so
+ * the page opens on the links that exist; the options — password, expiry, audio
+ * — appear only once someone decides to create a link. Existing links live in
+ * the shared data table: what the link is, when it expires, whether it carries
+ * the audio, and a delete (revoke) button.
+ */
+export function TranscriptSharePanel({
+  sessionId,
+  labels,
+  locale,
+}: {
+  sessionId: string;
+  labels: ShareLabels;
+  /** A string, not an Intl formatter: this panel is a Client Component and the
+   *  page around it renders on the server. */
+  locale: 'zh' | 'en';
+}) {
+  const dateFmt = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }),
+    [locale],
+  );
   const [shares, setShares] = useState<ShareItem[]>([]);
+  const [creating, setCreating] = useState(false);
   const [password, setPassword] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const [includeAudio, setIncludeAudio] = useState(false);
-
   const [pending, setPending] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [createdUrl, setCreatedUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const [sorting, setSorting] = useState<SortingState>([{ id: 'createdAt', desc: true }]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
 
   async function loadShares() {
     const response = await apiFetch(`/api/sessions/${sessionId}/shares`);
     if (response.ok) setShares(((await response.json()) as { shares: ShareItem[] }).shares);
   }
 
-  useEffect(() => { void loadShares(); }, [sessionId]);
+  useEffect(() => {
+    void loadShares();
+  }, [sessionId]);
 
-  async function createShare(event: React.FormEvent<HTMLFormElement>) {
+  /** Revoked links are gone for good, so they do not belong in the table. */
+  const visible = useMemo(() => shares.filter((share) => !share.revoked), [shares]);
+
+  const sorted = useMemo(() => {
+    const sort = sorting[0];
+    if (!sort) return visible;
+    const direction = sort.desc ? -1 : 1;
+    return [...visible].sort((left, right) => {
+      if (sort.id === 'accessCount') return (left.accessCount - right.accessCount) * direction;
+      return (Date.parse(left.createdAt) - Date.parse(right.createdAt)) * direction;
+    });
+  }, [visible, sorting]);
+
+  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const currentPage = Math.min(pageIndex, pageCount - 1);
+  const pageRows = sorted.slice(currentPage * pageSize, currentPage * pageSize + pageSize);
+
+  async function createShare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
     setError('');
@@ -53,8 +108,12 @@ export function TranscriptSharePanel({ sessionId, labels }: { sessionId: string;
       if (!response.ok) throw new Error('create_failed');
       const { shareId, urlToken } = (await response.json()) as { shareId: string; urlToken: string };
       setCreatedUrl(`${window.location.origin}/share/${shareId}?token=${encodeURIComponent(urlToken)}`);
+      setCopied(false);
       setPassword('');
       setExpiresAt('');
+      setIncludeAudio(false);
+      setCreating(false);
+      setPageIndex(0);
       await loadShares();
     } catch {
       setError(labels.createFailed);
@@ -63,19 +122,46 @@ export function TranscriptSharePanel({ sessionId, labels }: { sessionId: string;
     }
   }
 
-  async function revoke(id: string) {
-    const response = await apiFetch(`/api/shares/${id}/revoke`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
-    });
-    if (response.ok) await loadShares();
+  function cancelCreate() {
+    setCreating(false);
+    setError('');
+    setPassword('');
+    setExpiresAt('');
+    setIncludeAudio(false);
   }
 
-  async function updateAudio(id: string, includeAudio: boolean) {
-    const response = await apiFetch(`/api/shares/${id}`, {
-      method: 'PATCH', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ includeAudio }),
-    });
-    if (response.ok) await loadShares();
+  async function revoke(id: string) {
+    setBusyId(id);
+    try {
+      const response = await apiFetch(`/api/shares/${id}/revoke`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
+      if (!response.ok) {
+        setError(labels.deleteFailed);
+        return;
+      }
+      await loadShares();
+    } catch {
+      setError(labels.deleteFailed);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function updateAudio(id: string, next: boolean) {
+    setBusyId(id);
+    try {
+      const response = await apiFetch(`/api/shares/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ includeAudio: next }),
+      });
+      if (response.ok) await loadShares();
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function copyLink() {
@@ -83,58 +169,173 @@ export function TranscriptSharePanel({ sessionId, labels }: { sessionId: string;
     setCopied(true);
   }
 
+  const columns = useMemo<ColumnDef<ShareItem, unknown>[]>(
+    () => [
+      {
+        id: 'link',
+        header: labels.linkColumn,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className="share-link-cell">
+            <code className="share-link-id">#{row.original.id.slice(0, 8)}</code>
+            <Badge tone={row.original.expired ? 'warn' : 'accent'}>
+              {row.original.expired ? labels.expired : labels.active}
+            </Badge>
+            {row.original.hasPassword ? (
+              <span className="share-link-lock" title={labels.passwordProtected}>
+                🔒<span className="sr-only">{labels.passwordProtected}</span>
+              </span>
+            ) : null}
+          </div>
+        ),
+      },
+      {
+        id: 'createdAt',
+        header: labels.createdColumn,
+        cell: ({ row }) => dateFmt.format(new Date(row.original.createdAt)),
+      },
+      {
+        id: 'expiresAt',
+        header: labels.expiresColumn,
+        enableSorting: false,
+        cell: ({ row }) =>
+          row.original.expiresAt ? dateFmt.format(new Date(row.original.expiresAt)) : <span className="text-fg-muted">{labels.neverExpires}</span>,
+      },
+      {
+        id: 'accessCount',
+        header: labels.accessCount,
+        cell: ({ row }) => <span data-testid={`share-access-${row.original.id}`}>{row.original.accessCount}</span>,
+      },
+      {
+        id: 'includeAudio',
+        header: labels.audioColumn,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <label className="share-audio-toggle">
+            <input
+              type="checkbox"
+              checked={row.original.includeAudio}
+              disabled={row.original.expired || busyId === row.original.id}
+              onChange={(event) => void updateAudio(row.original.id, event.target.checked)}
+              data-testid={`share-audio-toggle-${row.original.id}`}
+            />
+            <span className="sr-only">{labels.audioColumn}</span>
+          </label>
+        ),
+      },
+      {
+        id: 'actions',
+        header: labels.actionsColumn,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busyId === row.original.id}
+            onClick={() => void revoke(row.original.id)}
+            data-testid={`share-delete-${row.original.id}`}
+          >
+            <Icon name="delete" size={14} />
+            {labels.delete}
+          </button>
+        ),
+      },
+    ],
+    [labels, dateFmt, busyId],
+  );
+
   return (
-    <section className="content-panel share-panel" aria-labelledby="transcript-share-title">
+    <section className="content-panel share-panel" aria-labelledby="transcript-share-title" data-testid="share-panel">
       <h2 id="transcript-share-title" className="sidebar-title">{labels.title}</h2>
       <p className="field-hint">{labels.hint}</p>
-      <form className="share-form" onSubmit={createShare}>
-        <label className="field">
-          <span>{labels.password}</span>
-          <input type="password" minLength={6} maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={labels.passwordHint} autoComplete="new-password" />
-        </label>
-        <label className="field">
-          <span>{labels.expiresAt}</span>
-          <input type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
-        </label>
-        <label className="field" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <input type="checkbox" checked={includeAudio} onChange={(event) => setIncludeAudio(event.target.checked)} />
-          <span>{labels.includeAudio}</span>
-        </label>
-        <button className="btn btn-primary" type="submit" disabled={pending}>{pending ? labels.creating : labels.create}</button>
-      </form>
+
+      {creating ? (
+        <form className="share-form" onSubmit={createShare} data-testid="share-create-form" aria-busy={pending}>
+          <label className="field">
+            <span>{labels.password}</span>
+            <input
+              type="password"
+              minLength={6}
+              maxLength={200}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={labels.passwordHint}
+              autoComplete="new-password"
+              data-testid="share-create-password"
+            />
+          </label>
+          <label className="field">
+            <span>{labels.expiresAt}</span>
+            <input
+              type="datetime-local"
+              value={expiresAt}
+              onChange={(event) => setExpiresAt(event.target.value)}
+              data-testid="share-create-expires"
+            />
+          </label>
+          <label className="field share-form-toggle">
+            <input
+              type="checkbox"
+              checked={includeAudio}
+              onChange={(event) => setIncludeAudio(event.target.checked)}
+              data-testid="share-create-audio"
+            />
+            <span>{labels.includeAudio}</span>
+          </label>
+          <div className="form-actions">
+            <button className="btn btn-primary" type="submit" disabled={pending} data-testid="share-create-submit">
+              {pending ? labels.creating : labels.create}
+            </button>
+            <button className="btn" type="button" onClick={cancelCreate} disabled={pending}>
+              {labels.cancel}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="form-actions">
+          <button className="btn btn-primary" type="button" onClick={() => setCreating(true)} data-testid="share-create-open">
+            <Icon name="plus" size={16} />
+            {labels.create}
+          </button>
+        </div>
+      )}
+
       {error ? <p className="error-banner" role="alert">{error}</p> : null}
       {createdUrl ? (
         <div className="share-created" role="status">
           <p>{labels.linkReady}</p>
           <input aria-label={labels.linkReady} readOnly value={createdUrl} onFocus={(event) => event.currentTarget.select()} />
-          <button className="btn" type="button" onClick={() => void copyLink()}>{copied ? labels.copied : labels.copy}</button>
+          <button className="btn" type="button" onClick={() => void copyLink()}>
+            {copied ? labels.copied : labels.copy}
+          </button>
         </div>
       ) : null}
-      <ul className="share-list">
-        {shares.length === 0 ? <li className="field-hint">{labels.noShares}</li> : shares.map((share) => {
-          const status = share.revoked ? labels.revoked : share.expired ? labels.expired : labels.active;
-          const editable = !share.revoked && !share.expired;
-          return (
-            <li key={share.id} className="share-list-item">
-              <span>{status} · {labels.accessCount}: {share.accessCount}{share.hasPassword ? ' · 🔒' : ''}{!editable && share.includeAudio ? ' · 🔊' : ''}</span>
-              {editable ? (
-                <div className="share-list-actions">
-                  <label className="share-list-toggle">
-                    <input
-                      type="checkbox"
-                      checked={share.includeAudio}
-                      onChange={(event) => void updateAudio(share.id, event.target.checked)}
-                      data-testid={`share-audio-toggle-${share.id}`}
-                    />
-                    <span>{labels.includeAudio}</span>
-                  </label>
-                  <button className="btn btn-danger" type="button" onClick={() => void revoke(share.id)}>{labels.revoke}</button>
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+
+      <p className="sidebar-title share-existing">{labels.existingShares}</p>
+      <DataTable
+        columns={columns}
+        data={pageRows}
+        rowCount={sorted.length}
+        pageIndex={currentPage}
+        pageSize={pageSize}
+        sorting={sorting}
+        onSortingChange={(next) => {
+          setSorting(next);
+          setPageIndex(0);
+        }}
+        onPageChange={setPageIndex}
+        onPageSizeChange={(next) => {
+          setPageSize(next);
+          setPageIndex(0);
+        }}
+        emptyLabel={labels.noShares}
+        labels={{
+          pageInfo: labels.pageInfo,
+          prev: labels.prev,
+          next: labels.next,
+          pageSize: labels.pageSizeLabel,
+        }}
+      />
     </section>
   );
 }
