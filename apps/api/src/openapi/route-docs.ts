@@ -1034,6 +1034,25 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     body: { type: 'object', required: ['disabled'], properties: { disabled: { type: 'boolean' } } },
     response: { 200: ok, 403: forbidden, 409: conflict },
   },
+  'POST /api/ops/users/:userId/password-reset': {
+    tag: 'Ops',
+    summary: 'Reset a user password with a random secret',
+    description:
+      'Generates a 20-character random password, installs it, revokes every active session for the user, and returns the plaintext exactly once. The secret is never stored in plaintext or written to the audit trail. A System Administrator cannot reset their own password this way.',
+    params: { type: 'object', required: ['userId'], properties: { userId: { type: 'string', format: 'uuid' } } },
+    response: {
+      200: {
+        type: 'object',
+        properties: {
+          userId: { type: 'string', format: 'uuid' },
+          password: { type: 'string', description: 'Shown once; never stored in plaintext.' },
+        },
+      },
+      403: forbidden,
+      404: notFound,
+      409: conflict,
+    },
+  },
   'GET /api/ops/health': { tag: 'Ops', summary: 'Instance health snapshot', response: { 200: ok, 403: forbidden } },
   'GET /api/ops/processing': { tag: 'Ops', summary: 'Queue depth and failed stages', response: { 200: ok, 403: forbidden } },
   'POST /api/ops/processing/:stageId/retry': {

@@ -19,11 +19,18 @@ export interface AdminUserDto {
 
 type Feedback = { scope: string; text: string; error: boolean };
 
-export function UserAdministration({ dict, locale, initialUsers, initialRegistrationEnabled }: {
+export function UserAdministration({
+  dict,
+  locale,
+  initialUsers,
+  initialRegistrationEnabled,
+  currentUserId,
+}: {
   dict: Dictionary;
   locale: UiLocale;
   initialUsers: AdminUserDto[];
   initialRegistrationEnabled: boolean;
+  currentUserId: string;
 }) {
   const [users, setUsers] = useState(initialUsers);
   const [registrationEnabled, setRegistrationEnabled] = useState(initialRegistrationEnabled);
@@ -34,6 +41,12 @@ export function UserAdministration({ dict, locale, initialUsers, initialRegistra
   const [status, setStatus] = useState('all');
   const [disableTarget, setDisableTarget] = useState<AdminUserDto | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [resetTarget, setResetTarget] = useState<AdminUserDto | null>(null);
+  const [resetPassword, setResetPassword] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const resetDialog = useRef<HTMLDialogElement>(null);
   const query = search.trim().toLocaleLowerCase();
   const visibleUsers = users.filter((user) =>
     `${user.displayName} ${user.email}`.toLocaleLowerCase().includes(query)
@@ -107,6 +120,51 @@ export function UserAdministration({ dict, locale, initialUsers, initialRegistra
       dialog.current?.close();
       setFeedback({ scope: 'users', text: `${user.displayName}: ${disabled ? dict.ops.userDisabled : dict.ops.userEnabled}`, error: false });
     });
+  }
+
+  function openReset(user: AdminUserDto): void {
+    setFeedback(null);
+    setResetError(null);
+    setResetPassword(null);
+    setCopied(false);
+    setResetTarget(user);
+    resetDialog.current?.showModal();
+  }
+
+  async function confirmReset(): Promise<void> {
+    if (!resetTarget || resetBusy) return;
+    setResetBusy(true);
+    setResetError(null);
+    try {
+      const response = await apiFetch(`/api/ops/users/${resetTarget.id}/password-reset`, {
+        method: 'POST',
+      });
+      if (!response.ok) {
+        setResetError(dict.errors.fallback);
+        return;
+      }
+      const body = (await response.json()) as { password: string };
+      setResetPassword(body.password);
+      setFeedback({
+        scope: 'users',
+        text: `${resetTarget.displayName}: ${dict.ops.resetDone}`,
+        error: false,
+      });
+    } catch {
+      setResetError(dict.errors.network);
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
+  async function copyResetPassword(): Promise<void> {
+    if (!resetPassword) return;
+    try {
+      await navigator.clipboard.writeText(resetPassword);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
   }
 
   return (
@@ -212,14 +270,24 @@ export function UserAdministration({ dict, locale, initialUsers, initialRegistra
               {user.isSystemAdmin ? <span className="field-hint">{dict.ops.systemAdmin}</span> : null}
             </div>
             <span className={`user-status ${user.disabledAt ? '' : 'is-active'}`}>{user.disabledAt ? dict.ops.disabled : dict.ops.active}</span>
-            {!user.isSystemAdmin ? <button type="button" className={`btn ${user.disabledAt ? 'btn-secondary' : 'btn-danger-quiet'}`}
-              disabled={pending !== null} aria-label={`${user.disabledAt ? dict.ops.enableUser : dict.ops.disableUser} ${user.displayName}`}
-              onClick={() => {
-                if (user.disabledAt) void toggleUser(user);
-                else { setFeedback(null); setDisableTarget(user); dialog.current?.showModal(); }
-              }}>
-              {pending === user.id ? dict.ops.saving : user.disabledAt ? dict.ops.enableUser : dict.ops.disableUser}
-            </button> : null}
+            <div className="user-row-actions">
+              {user.disabledAt === null && user.id !== currentUserId ? (
+                <button type="button" className="btn btn-secondary"
+                  disabled={pending !== null}
+                  aria-label={`${dict.ops.resetPassword} ${user.displayName}`}
+                  onClick={() => openReset(user)}>
+                  {dict.ops.resetPassword}
+                </button>
+              ) : null}
+              {!user.isSystemAdmin ? <button type="button" className={`btn ${user.disabledAt ? 'btn-secondary' : 'btn-danger-quiet'}`}
+                disabled={pending !== null} aria-label={`${user.disabledAt ? dict.ops.enableUser : dict.ops.disableUser} ${user.displayName}`}
+                onClick={() => {
+                  if (user.disabledAt) void toggleUser(user);
+                  else { setFeedback(null); setDisableTarget(user); dialog.current?.showModal(); }
+                }}>
+                {pending === user.id ? dict.ops.saving : user.disabledAt ? dict.ops.enableUser : dict.ops.disableUser}
+              </button> : null}
+            </div>
             {feedback?.scope === user.id && !disableTarget ? <div className="user-row-feedback">{message(user.id)}</div> : null}
           </li>)}
         </ul>}
@@ -236,6 +304,49 @@ export function UserAdministration({ dict, locale, initialUsers, initialRegistra
           <button type="button" className="btn btn-danger" disabled={pending !== null} onClick={() => { if (disableTarget) void toggleUser(disableTarget); }}>
             {pending !== null ? dict.ops.saving : dict.ops.disableUser}
           </button>
+        </div>
+      </dialog>
+
+      <dialog ref={resetDialog} className="user-confirm-dialog" aria-labelledby="reset-user-title" aria-describedby="reset-user-hint"
+        onCancel={(event) => { if (resetBusy) event.preventDefault(); }}
+        onClose={() => { setResetTarget(null); setResetPassword(null); setResetError(null); setCopied(false); }}>
+        <h2 id="reset-user-title" className="section-title">{resetPassword ? dict.ops.resetDone : dict.ops.resetTitle}</h2>
+        <p className="confirm-identity"><strong>{resetTarget?.displayName}</strong><br />{resetTarget?.email}</p>
+        {resetPassword ? (
+          <>
+            <p id="reset-user-hint" className="page-description">{dict.ops.resetSessions}</p>
+            <div className="field">
+              <label htmlFor="reset-user-password">{dict.ops.resetPasswordLabel}</label>
+              <div className="reset-password-row">
+                <input id="reset-user-password" type="text" readOnly value={resetPassword} className="mono"
+                  data-testid="reset-password-value" onFocus={(event) => event.currentTarget.select()} />
+                <button type="button" className="btn btn-secondary" onClick={() => void copyResetPassword()}
+                  data-testid="reset-password-copy">
+                  {copied ? dict.ops.resetCopied : dict.ops.resetCopy}
+                </button>
+              </div>
+              <p className="field-hint">{dict.ops.resetOnce}</p>
+            </div>
+          </>
+        ) : (
+          <p id="reset-user-hint" className="page-description">{dict.ops.resetHint}</p>
+        )}
+        {resetError ? <p className="error-banner" role="alert">{resetError}</p> : null}
+        <div className="form-actions">
+          {resetPassword ? (
+            <button type="button" className="btn btn-primary" autoFocus onClick={() => resetDialog.current?.close()}>
+              {dict.ops.resetClose}
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn btn-secondary" autoFocus disabled={resetBusy}
+                onClick={() => resetDialog.current?.close()}>{dict.ops.cancel}</button>
+              <button type="button" className="btn btn-primary" disabled={resetBusy}
+                onClick={() => void confirmReset()}>
+                {resetBusy ? dict.ops.resetting : dict.ops.resetConfirm}
+              </button>
+            </>
+          )}
         </div>
       </dialog>
     </section>

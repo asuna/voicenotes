@@ -1,11 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 test('System Administrator provisions Users and controls public registration', async ({ page, browser }) => {
-  await page.goto('/login');
-  await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
-  await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
-  await page.getByRole('button', { name: /登录|Sign in/ }).click();
-  await expect(page).toHaveURL(/\/home$/);
+  await signInOwner(page);
 
   const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'vn_csrf')?.value;
   expect(csrf).toBeTruthy();
@@ -74,10 +70,21 @@ test('System Administrator provisions Users and controls public registration', a
 });
 
 async function signInOwner(page: Page) {
-  await page.goto('/login');
-  await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
-  await page.getByLabel(/^密码$|^Password$/).fill('correct-horse-battery');
-  await page.getByRole('button', { name: /登录|Sign in/ }).click();
+  // Standalone runs start on a fresh database; initialize first, then sign in.
+  await page.goto('/init');
+  if (page.url().endsWith('/init')) {
+    await page.getByLabel(/显示名|Display name/).fill('Owner');
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码|Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /初始化实例|Initialize instance/ }).click();
+    await page.waitForURL(/\/home$/, { timeout: 15_000 }).catch(() => undefined);
+  }
+  if (!page.url().includes('/home')) {
+    await page.goto('/login');
+    await page.getByLabel(/邮箱|Email/).fill('owner@example.com');
+    await page.getByLabel(/^密码$|^Password$/).fill('correct-horse-battery');
+    await page.getByRole('button', { name: /登录|Sign in/ }).click();
+  }
   await expect(page).toHaveURL(/\/home$/);
 }
 
@@ -102,7 +109,7 @@ test('administration tabs deep-link and render one panel at a time', async ({ pa
   await expect(page.getByTestId('ops-tab-users')).toHaveAttribute('aria-selected', 'true');
 });
 
-test('User administration supports mobile filtering, recoverable errors and confirmed disable', async ({ page }, testInfo) => {
+test('User administration supports mobile filtering, recoverable errors and confirmed disable', async ({ page, browser }, testInfo) => {
   await page.context().addCookies([
     { name: 'vn_locale', value: 'en', url: testInfo.project.use.baseURL! },
     { name: 'vn_theme', value: 'dark', url: testInfo.project.use.baseURL! },
@@ -179,6 +186,42 @@ test('User administration supports mobile filtering, recoverable errors and conf
   await expectNoOverflow(page);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: testInfo.outputPath('users-desktop-light.png'), fullPage: true });
+
+  // Random password reset: confirmation dialog -> one-time secret -> login check.
+  await row.getByRole('button', { name: `Reset password ${longName}`, exact: true }).click();
+  const resetDialog = page.getByRole('dialog', { name: /Reset this User.s password/ });
+  await expect(resetDialog).toContainText('long-email-for-mobile-layout@example.com');
+  await resetDialog.getByRole('button', { name: 'Generate password', exact: true }).click();
+  const resultDialog = page.getByRole('dialog', { name: 'Password reset' });
+  await expect(resultDialog).toBeVisible();
+  const generatedPassword = await page.getByTestId('reset-password-value').inputValue();
+  expect(generatedPassword).toMatch(/^[A-Za-z0-9]{20}$/);
+  await expect(page.getByTestId('reset-password-copy')).toBeVisible();
+  await expect(resultDialog).toContainText('This password is shown only once');
+  await resultDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(resultDialog).toBeHidden();
+
+  // The returned secret replaces the old one end-to-end.
+  const memberContext = await browser.newContext();
+  try {
+    // Prime the CSRF cookie the same way the browser would.
+    await memberContext.request.get('/api/instance/status');
+    const csrf = (await memberContext.cookies()).find((cookie) => cookie.name === 'vn_csrf')?.value;
+    expect(csrf).toBeTruthy();
+    const headers = { 'x-csrf-token': csrf! };
+    const oldLogin = await memberContext.request.post('/api/auth/login', {
+      headers,
+      data: { email: 'long-email-for-mobile-layout@example.com', password: 'mobile-user-password' },
+    });
+    expect(oldLogin.status()).toBe(401);
+    const newLogin = await memberContext.request.post('/api/auth/login', {
+      headers,
+      data: { email: 'long-email-for-mobile-layout@example.com', password: generatedPassword },
+    });
+    expect(newLogin.status()).toBe(200);
+  } finally {
+    await memberContext.close();
+  }
 });
 
 test('Registration uses the current language and explains policy changes without losing form input', async ({ page, browser }, testInfo) => {

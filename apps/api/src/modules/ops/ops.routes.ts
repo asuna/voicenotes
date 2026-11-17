@@ -18,6 +18,8 @@ import { CreateUserInputSchema } from '@voicenotes/domain';
 import { parseBody } from '../../lib/parse.js';
 import { recordAudit } from '../../lib/audit.js';
 import { isOpenRegistrationEnabled, provisionUser } from '../instance/instance.service.js';
+import { resetUserPasswordById } from '../instance/password-reset.service.js';
+import { generateRandomPassword } from './password-generator.js';
 /**
  * Operations surface for the System Administrator. Everything here reports
  * IDs, counts, and safe summaries — never note/transcript/recording content.
@@ -110,6 +112,33 @@ export function registerOpsRoutes(app: FastifyInstance, deps: AppDeps): void {
     });
     return { userId, disabled };
   });
+
+  // Random-password reset. The plaintext is returned exactly once (never
+  // audited or stored); every active session for the target is revoked.
+  app.post(
+    '/api/ops/users/:userId/password-reset',
+    { preHandler: [app.requireAuth, requireAdmin] },
+    async (request, reply) => {
+      const { userId } = request.params as { userId: string };
+      if (userId === request.currentUser!.id) {
+        throw new AppError(
+          ErrorCode.Conflict,
+          'You cannot reset your own password here. Use the password-reset CLI.',
+        );
+      }
+      const password = generateRandomPassword();
+      await resetUserPasswordById(deps.db, deps.hasher, userId, password);
+      await recordAudit(deps.db, {
+        workspaceId: null,
+        actorUserId: request.currentUser!.id,
+        action: 'user.password_reset',
+        resourceKind: 'user',
+        resourceId: userId,
+      });
+      reply.header('cache-control', 'no-store');
+      return { userId, password };
+    },
+  );
   // Health summary (same checks as /health/ready, admin-scoped detail).
   app.get('/api/ops/health', { preHandler: [app.requireAuth, requireAdmin] }, async (_request, reply) => {
     const checks = { database: false, redis: false, mediaStore: false };

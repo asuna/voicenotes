@@ -64,12 +64,16 @@ export default async function OpsPage({
     ? ((await registrationRes.json()) as { enabled: boolean })
     : null;
 
-  const [usersRes, healthRes, processingRes, usageRes] = await Promise.all([
+  const [usersRes, meRes, healthRes, processingRes, usageRes] = await Promise.all([
     activeTab === 'users' ? apiFetch('/api/ops/users') : null,
+    activeTab === 'users' ? apiFetch('/api/auth/me') : null,
     activeTab === 'system' ? apiFetch('/api/ops/health') : null,
     activeTab === 'system' ? apiFetch('/api/ops/processing') : null,
     activeTab === 'system' ? apiFetch('/api/ops/usage') : null,
   ]);
+  const currentUserId = meRes?.ok
+    ? ((await meRes.json()) as { user: { id: string } }).user.id
+    : '';
   const users: AdminUserDto[] = usersRes?.ok
     ? ((await usersRes.json()) as { users: AdminUserDto[] }).users
     : [];
@@ -98,6 +102,7 @@ export default async function OpsPage({
               dict={dict}
               locale={locale}
               initialUsers={users}
+              currentUserId={currentUserId}
               initialRegistrationEnabled={registration.enabled}
             />
           ) : <p className="error-banner" role="alert">{dict.errors.fallback}</p>

@@ -383,6 +383,18 @@ interface Dict {
     cancel: string;
     userDisabled: string;
     userEnabled: string;
+    resetPassword: string;
+    resetTitle: string;
+    resetHint: string;
+    resetConfirm: string;
+    resetting: string;
+    resetDone: string;
+    resetPasswordLabel: string;
+    resetCopy: string;
+    resetCopied: string;
+    resetOnce: string;
+    resetSessions: string;
+    resetClose: string;
     system: string;
   };
   audit: {
@@ -899,6 +911,18 @@ const zh: Dict = {
     cancel: '取消',
     userDisabled: '用户已停用，登录会话已结束。',
     userEnabled: '用户已启用，可以重新登录。',
+    resetPassword: '重置密码',
+    resetTitle: '重置该用户的密码？',
+    resetHint: '将随机生成一个新密码，并立即撤销该用户的所有登录会话。新密码只会显示一次，请通过安全渠道转交。',
+    resetConfirm: '生成新密码',
+    resetting: '生成中…',
+    resetDone: '密码已重置',
+    resetPasswordLabel: '新密码',
+    resetCopy: '复制',
+    resetCopied: '已复制',
+    resetOnce: '此密码只显示一次，关闭后无法再次查看。',
+    resetSessions: '该用户的所有登录会话已被撤销。',
+    resetClose: '关闭',
     system: '系统状态',
   },
   audit: {
@@ -954,6 +978,7 @@ const zh: Dict = {
       'share.revoke': '撤销分享',
       'user.create': '创建用户',
       'user.register': '注册用户',
+      'user.password_reset': '重置用户密码',
       'instance.registration_policy': '更新注册策略',
     },
   },
@@ -1556,6 +1581,18 @@ const en: Dict = {
     cancel: 'Cancel',
     userDisabled: 'User disabled and sign-in sessions ended.',
     userEnabled: 'User enabled. They can sign in again.',
+    resetPassword: 'Reset password',
+    resetTitle: 'Reset this User’s password?',
+    resetHint: 'A random password will be generated and all active sessions for this User will be revoked. The new password is shown only once; hand it over through a secure channel.',
+    resetConfirm: 'Generate password',
+    resetting: 'Generating…',
+    resetDone: 'Password reset',
+    resetPasswordLabel: 'New password',
+    resetCopy: 'Copy',
+    resetCopied: 'Copied',
+    resetOnce: 'This password is shown only once and cannot be viewed again after closing.',
+    resetSessions: 'All sign-in sessions for this User have been revoked.',
+    resetClose: 'Close',
     system: 'System status',
   },
   audit: {
@@ -1611,6 +1648,7 @@ const en: Dict = {
       'share.revoke': 'Share revoked',
       'user.create': 'User created',
       'user.register': 'User registered',
+      'user.password_reset': 'User password reset',
       'instance.registration_policy': 'Registration policy updated',
     },
   },

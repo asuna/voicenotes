@@ -694,6 +694,9 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .user-status { justify-self: start; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.65rem; border-radius: 999px; background: var(--surface-muted); color: var(--text-muted); font-size: 0.75rem; }
 .user-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 .user-status.is-active { background: var(--accent-muted); color: var(--accent); }
+.user-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.4rem; }
+.reset-password-row { display: flex; align-items: stretch; gap: 0.5rem; }
+.reset-password-row input { flex: 1; min-width: 0; letter-spacing: 0.04em; }
 .user-row-feedback { grid-column: 1 / -1; }
 .success-banner { padding: 0.85rem 1rem; margin: 1rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--accent-muted); color: var(--accent); font-size: 0.85rem; overflow-wrap: anywhere; }
 .user-administration .error-banner { margin-top: 1rem; }
@@ -817,7 +820,8 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .user-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; }
   .user-row .user-avatar { display: none; }
   .user-details { grid-column: 1 / -1; }
-  .user-row > .btn { justify-self: end; min-height: 44px; }
+  .user-row-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .user-row-actions .btn { min-height: 44px; }
   .user-status { max-width: 100%; }
   .user-confirm-dialog .btn { min-height: 44px; }
 }
