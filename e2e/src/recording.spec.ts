@@ -124,6 +124,12 @@ test.describe('recorder card (录音)', () => {
     await page.reload();
     await expect(page.getByRole('heading', { name: /^浏览器录音$|Browser recording/ })).toBeVisible();
     await page.getByTestId('home-recorder-toggle').click();
+    await expect(page.getByTestId('home-recorder-panel')).toBeVisible();
+    // Clicking elsewhere collapses the recorder; only interactions inside the
+    // card (or its portaled popovers) keep it open.
+    await page.getByTestId('home-kpis').click();
+    await expect(page.getByTestId('home-recorder-panel')).toBeHidden();
+    await page.getByTestId('home-recorder-toggle').click();
     // Transcription and note language are set separately; the note follows the
     // transcript unless a language is picked.
     await page.getByTestId('recorder-options-button').click();

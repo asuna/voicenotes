@@ -79,6 +79,17 @@ test.describe('upload and first recording', () => {
     // The home page now advertises the provider and offers the upload action.
     await page.goto('/home');
     await expect(page.getByText(/将使用|Will use/)).toContainText(/openai/);
+    // Hovering the dropzone signals that the row is the upload target.
+    const dropzone = page.getByTestId('upload-dropzone');
+    const idleBackground = await dropzone.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    await dropzone.hover();
+    await page.waitForTimeout(250);
+    const hoverBackground = await dropzone.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    expect(hoverBackground).not.toBe(idleBackground);
 
     const wavPath = join(import.meta.dirname, '../fixtures/meeting-recording.wav');
     await page.getByLabel(/选择文件|Choose file/).setInputFiles(wavPath);

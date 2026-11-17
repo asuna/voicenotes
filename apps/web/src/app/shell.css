@@ -528,7 +528,7 @@ from { width: 0 !important; }
 @media (prefers-reduced-motion: reduce) {
 .ds-sb, .ds-sb .ds-sb-label, .ds-btn, .ds-lift, .ds-dropzone,
 .ds-tab::after, .ds-table tbody tr, .ds-progress > i,
-.ds-page-enter, .ds-list-card { animation: none !important; transition: none !important; }
+.ds-page-enter, .ds-list-card, .upload-dropzone-compact { animation: none !important; transition: none !important; }
 }
 
 @media (max-width: 480px) {

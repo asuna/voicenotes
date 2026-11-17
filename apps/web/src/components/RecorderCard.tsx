@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import type { Dictionary } from '@/lib/i18n';
@@ -19,9 +19,45 @@ export function RecorderCard({
   children: React.ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const cardRef = useRef<HTMLElement | null>(null);
+
+  // Clicking anywhere outside the expanded card (or pressing Escape) closes it,
+  // so the recorder does not stay open over the page. Radix popovers/selects
+  // launched from inside the recorder portal outside the card; those clicks are
+  // still part of the interaction and must not collapse it.
+  useEffect(() => {
+    if (!expanded) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (cardRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('.ds-popover')) return;
+      setExpanded(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      // Escape inside an open popover/select belongs to that layer; only an
+      // Escape with no popover focus collapses the recorder.
+      const target = event.target;
+      const active = document.activeElement;
+      if (
+        (target instanceof Element && target.closest('.ds-popover')) ||
+        (active instanceof Element && active.closest('.ds-popover'))
+      ) {
+        return;
+      }
+      setExpanded(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [expanded]);
   return (
     <Collapsible open={expanded} onOpenChange={setExpanded} asChild>
-      <section className="ds-card ds-lift home-strip-card home-capture-card px-6 py-4" data-testid="home-recorder">
+      <section ref={cardRef} className="ds-card ds-lift home-strip-card home-capture-card px-6 py-4" data-testid="home-recorder">
         <CollapsibleTrigger asChild>
           <button
             type="button"
