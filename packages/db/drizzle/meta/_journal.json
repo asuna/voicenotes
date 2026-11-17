@@ -155,6 +155,13 @@
       "when": 1794913086893,
       "tag": "0021_giant_puck",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794934666902,
+      "tag": "0022_add_api_tokens",
+      "breakpoints": true
     }
   ]
 }

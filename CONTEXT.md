@@ -30,6 +30,10 @@ _Avoid_: Organization, Team Account
 The relationship granting a user access and a role within a workspace.
 _Avoid_: Workspace User
 
+**API Token（个人访问令牌）**:
+A credential a user creates for non-browser clients. It acts as its owner — read-only or with full access — and is independent of any browser session: it carries an optional expiry, is rotated by issuing a new secret that kills the old one immediately, and is revoked rather than deleted. Only its hash is stored; the secret is shown once.
+_Avoid_: API Key, Session, Password
+
 **System Administrator（系统管理员）**:
 A user responsible for the whole deployed instance, including registration policy and instance-wide provider defaults. This authority is separate from workspace ownership.
 _Avoid_: Superuser, Workspace Owner

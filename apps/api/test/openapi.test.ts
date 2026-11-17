@@ -16,6 +16,7 @@ interface Document {
   openapi: string;
   info: { title: string; description: string };
   tags: Array<{ name: string }>;
+  components: { securitySchemes: Record<string, { type: string; scheme?: string }> };
   paths: Record<string, Record<string, Operation>>;
 }
 
@@ -91,14 +92,21 @@ describe('OpenAPI reference', () => {
     expect(documented.size).toBe(Object.keys(ROUTE_DOCS).length);
   });
 
-  it('groups operations by tag and marks which ones need a session', async () => {
+  it('groups operations by tag and marks how each one authenticates', async () => {
     const doc = await loadDocument();
     expect(doc.tags.map((tag) => tag.name)).toContain('Sessions');
 
     const list = doc.paths['/api/sessions'].get;
     expect(list?.tags).toEqual(['Sessions']);
     expect(list?.summary).toBe('List and search Voice Sessions');
-    expect(list?.security).toEqual([{ sessionCookie: [] }]);
+    // Secured routes accept the session cookie or a personal API token…
+    expect(list?.security).toEqual([{ sessionCookie: [] }, { bearerToken: [] }]);
+    // …except the account-security surfaces, which stay browser-only so a
+    // leaked token cannot mint its own replacement.
+    expect(doc.paths['/api/settings/api-tokens'].post?.security).toEqual([{ sessionCookie: [] }]);
+    expect(doc.paths['/api/settings/api-tokens/{id}'].delete?.security).toEqual([{ sessionCookie: [] }]);
+    expect(doc.components.securitySchemes.bearerToken).toMatchObject({ type: 'http', scheme: 'bearer' });
+    expect(Object.keys(doc.components.securitySchemes)).toEqual(['sessionCookie', 'bearerToken']);
     expect(list?.parameters?.map((parameter) => parameter.name)).toEqual(
       expect.arrayContaining(['q', 'tagId', 'status']),
     );

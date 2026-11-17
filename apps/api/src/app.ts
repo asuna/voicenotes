@@ -12,6 +12,7 @@ import {
   isAppError,
   newCsrfToken,
   newId,
+  apiTokenAllowsMethod,
 } from '@voicenotes/domain';
 import { isInstanceInitialized } from './modules/instance/instance.service.js';
 import { getUserWorkspaceContext } from './lib/workspace-context.js';
@@ -36,11 +37,21 @@ import { registerOpsRoutes } from './modules/ops/ops.routes.js';
 import { registerWorkspaceRoutes } from './modules/workspaces/workspace.routes.js';
 import { registerVersionRoutes } from './modules/versions/version.routes.js';
 import { registerAskRoutes } from './modules/ask/ask.routes.js';
+import { registerApiTokenRoutes } from './modules/api-tokens/api-token.routes.js';
 import { registerOpenApi, registerOpenApiRoute } from './openapi/openapi.js';
 import { resolveSession } from './modules/instance/instance.service.js';
+import { resolveApiToken } from './modules/api-tokens/api-token.service.js';
 import type { AppDeps } from './app-deps.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** Reads `Authorization: Bearer <secret>`; anything else is not a token. */
+function readBearerToken(header: string | string[] | undefined): string | null {
+  const value = Array.isArray(header) ? header[0] : header;
+  if (!value) return null;
+  const match = /^Bearer\s+(\S+)$/i.exec(value.trim());
+  return match?.[1] ?? null;
+}
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const { env, db } = deps;
@@ -81,6 +92,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.decorateRequest('currentUser', null);
   app.decorateRequest('workspaceContext', null);
   app.decorateRequest('sessionId', null);
+  /** How this request authenticated; null when the route is unauthenticated. */
+  app.decorateRequest('authKind', null);
 
   // Issue a CSRF token cookie on safe /api requests (double-submit pattern).
   app.addHook('onRequest', async (request, reply) => {
@@ -101,10 +114,30 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // rate limits still apply; this decorator only marks the route as public.
   app.decorate('requireAuthlessContext', async () => {});
 
+  // Two ways in: the browser session cookie, or a personal API token sent as
+  // `Authorization: Bearer <secret>`. A Bearer header is authoritative — an
+  // invalid token is a 401, never a silent fallback to the cookie.
   app.decorate('requireAuth', async (request: FastifyRequest) => {
-    const identity = await resolveSession(db, request.cookies[SESSION_COOKIE]);
-    if (!identity) {
-      throw new AppError(ErrorCode.Unauthorized, 'Sign in required.');
+    const bearer = readBearerToken(request.headers.authorization);
+    let user: CurrentUser;
+    if (bearer) {
+      const token = await resolveApiToken(db, bearer);
+      if (!token) {
+        throw new AppError(ErrorCode.Unauthorized, 'Invalid or expired API token.');
+      }
+      if (!apiTokenAllowsMethod(token.scope, request.method)) {
+        throw new AppError(ErrorCode.Forbidden, 'This API token is read-only.');
+      }
+      user = token.user;
+      request.authKind = 'api_token';
+    } else {
+      const identity = await resolveSession(db, request.cookies[SESSION_COOKIE]);
+      if (!identity) {
+        throw new AppError(ErrorCode.Unauthorized, 'Sign in required.');
+      }
+      user = identity.user;
+      request.sessionId = identity.sessionId;
+      request.authKind = 'session';
     }
     // The header is authoritative (client fetches set it). Media streams and
     // native form downloads cannot send headers, so the workspace cookie is the
@@ -120,7 +153,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       headerWorkspaceId === undefined
         ? (request.cookies[WORKSPACE_COOKIE] ?? undefined)
         : headerWorkspaceId || undefined;
-    const workspace = await getUserWorkspaceContext(db, identity.user.id, requestedWorkspaceId);
+    const workspace = await getUserWorkspaceContext(db, user.id, requestedWorkspaceId);
     if (!workspace) {
       throw new AppError(
         ErrorCode.Forbidden,
@@ -129,9 +162,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           : 'No workspace membership.',
       );
     }
-    request.currentUser = identity.user;
-    request.sessionId = identity.sessionId;
+    request.currentUser = user;
     request.workspaceContext = workspace;
+  });
+
+  // Account security surfaces (password, API tokens) are browser-only: a leaked
+  // token must not be able to mint its own replacement or lock the owner out.
+  app.decorate('requireUserSession', async (request: FastifyRequest) => {
+    if (request.authKind !== 'session') {
+      throw new AppError(ErrorCode.Forbidden, 'This endpoint requires a browser session.');
+    }
   });
 
   // Global guards: CSRF for state changes; uninitialized instances expose only
@@ -140,7 +180,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const url = request.raw.url ?? '';
     if (!url.startsWith('/api/')) return;
 
-    if (!SAFE_METHODS.has(request.method)) {
+    // API tokens are not sent automatically by a browser, so a Bearer request
+    // cannot be forged cross-site and needs no CSRF double-submit. A bogus
+    // Bearer header only skips this check; requireAuth still rejects it.
+    if (!SAFE_METHODS.has(request.method) && !readBearerToken(request.headers.authorization)) {
       const header = request.headers['x-csrf-token'];
       const headerValue = Array.isArray(header) ? header[0] : header;
       if (!csrfTokensMatch(request.cookies[CSRF_COOKIE], headerValue)) {
@@ -226,6 +269,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerWorkspaceRoutes(app, deps);
   registerVersionRoutes(app, deps);
   registerAskRoutes(app, deps);
+  registerApiTokenRoutes(app, deps);
   registerOpenApiRoute(app);
 
   return app;
@@ -237,9 +281,11 @@ declare module 'fastify' {
     currentUser: CurrentUser | null;
     workspaceContext: (WorkspaceContext & { workspaceName: string }) | null;
     sessionId: string | null;
+    authKind: 'session' | 'api_token' | null;
     csrfCookiePending?: string;
   }
   interface FastifyInstance {
     requireAuth: (request: FastifyRequest) => Promise<void>;
+    requireUserSession: (request: FastifyRequest) => Promise<void>;
   }
 }

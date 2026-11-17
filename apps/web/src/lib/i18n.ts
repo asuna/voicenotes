@@ -292,6 +292,40 @@ interface Dict {
     passwordChangedHint: string;
     changePassword: string;
     changingPassword: string;
+    apiTokens: {
+      title: string;
+      description: string;
+      name: string;
+      namePlaceholder: string;
+      scope: string;
+      scopeRead: string;
+      scopeFull: string;
+      scopeReadHint: string;
+      scopeFullHint: string;
+      expiry: string;
+      expiryHint: string;
+      create: string;
+      creating: string;
+      listEmpty: string;
+      created: string;
+      lastUsed: string;
+      neverUsed: string;
+      expires: string;
+      neverExpires: string;
+      rotate: string;
+      rotating: string;
+      revoke: string;
+      revoking: string;
+      confirmRevoke: string;
+      confirmCancel: string;
+      secretHint: string;
+      hideSecret: string;
+      copy: string;
+      copied: string;
+      usage: string;
+      actionFailed: string;
+      nameRequired: string;
+    };
     ask: {
       title: string;
       description: string;
@@ -989,6 +1023,9 @@ const zh: Dict = {
       'user.register': '注册用户',
       'user.password_reset': '重置用户密码',
       'user.password_change': '修改密码',
+      'api_token.create': '创建 API Token',
+      'api_token.rotate': '轮换 API Token',
+      'api_token.revoke': '撤销 API Token',
       'instance.registration_policy': '更新注册策略',
     },
   },
@@ -1081,6 +1118,41 @@ const zh: Dict = {
     passwordChangedHint: '其他设备上的登录会话已退出。',
     changePassword: '保存新密码',
     changingPassword: '保存中…',
+    apiTokens: {
+      title: 'API Token',
+      description:
+        '为脚本、命令行或其他外部程序创建专属凭据。每个 Token 只代表你自己的账号权限，可以随时轮换或撤销；密钥只在创建和轮换时显示一次。',
+      name: '名称',
+      namePlaceholder: '例如：备份脚本、监控看板',
+      scope: '权限',
+      scopeRead: '只读',
+      scopeFull: '完全访问',
+      scopeReadHint: '只能查询和下载（GET 请求），不能修改任何数据。',
+      scopeFullHint: '等同于你本人登录后的权限，可以按你的角色读写数据。',
+      expiry: '有效期',
+      expiryHint: '留空表示永不过期；到期后 Token 自动失效。',
+      create: '创建 Token',
+      creating: '创建中…',
+      listEmpty: '还没有 API Token。',
+      created: '创建于',
+      lastUsed: '最近使用',
+      neverUsed: '从未使用',
+      expires: '有效期至',
+      neverExpires: '永不过期',
+      rotate: '轮换',
+      rotating: '轮换中…',
+      revoke: '撤销',
+      revoking: '撤销中…',
+      confirmRevoke: '撤销后使用该 Token 的脚本会立即失效。',
+      confirmCancel: '取消',
+      secretHint: '请立即复制保存：这串密钥只显示这一次，关闭后无法再次查看。',
+      hideSecret: '已经保存，关闭',
+      copy: '复制',
+      copied: '已复制',
+      usage: '调用方式：在请求头加入 Authorization: Bearer <密钥>；用 x-workspace-id 指定工作空间（默认使用个人工作空间）。',
+      actionFailed: '操作失败，请重试。',
+      nameRequired: '请先给 Token 起个名字。',
+    },
     ask: {
       title: 'AI 问答知识库',
       description: '工作区问答可以查询整个工作区的内容。关键词检索开箱即用；向量检索语义召回更好，但需要 pgvector 数据库和嵌入供应商，并占用额外存储。',
@@ -1669,6 +1741,9 @@ const en: Dict = {
       'user.register': 'User registered',
       'user.password_reset': 'User password reset',
       'user.password_change': 'Password changed',
+      'api_token.create': 'API token created',
+      'api_token.rotate': 'API token rotated',
+      'api_token.revoke': 'API token revoked',
       'instance.registration_policy': 'Registration policy updated',
     },
   },
@@ -1761,6 +1836,41 @@ const en: Dict = {
     passwordChangedHint: 'Sign-in sessions on other devices have ended.',
     changePassword: 'Save new password',
     changingPassword: 'Saving…',
+    apiTokens: {
+      title: 'API tokens',
+      description:
+        'Credentials for scripts, the command line or any outside client. Each token carries your own account access and can be rotated or revoked at any time; the secret is shown once, when it is created or rotated.',
+      name: 'Name',
+      namePlaceholder: 'e.g. backup script, monitoring dashboard',
+      scope: 'Access',
+      scopeRead: 'Read-only',
+      scopeFull: 'Full access',
+      scopeReadHint: 'Can query and download (GET requests) but change nothing.',
+      scopeFullHint: 'Acts as you: it can read and write everything your role allows.',
+      expiry: 'Expires',
+      expiryHint: 'Leave empty to never expire; after the date the token stops working.',
+      create: 'Create token',
+      creating: 'Creating…',
+      listEmpty: 'No API tokens yet.',
+      created: 'Created',
+      lastUsed: 'Last used',
+      neverUsed: 'Never used',
+      expires: 'Expires',
+      neverExpires: 'Never',
+      rotate: 'Rotate',
+      rotating: 'Rotating…',
+      revoke: 'Revoke',
+      revoking: 'Revoking…',
+      confirmRevoke: 'Scripts using this token stop working immediately.',
+      confirmCancel: 'Cancel',
+      secretHint: 'Copy it now: the secret is shown once and cannot be viewed again.',
+      hideSecret: 'Saved it, close',
+      copy: 'Copy',
+      copied: 'Copied',
+      usage: 'Call with the Authorization: Bearer <secret> header; pick a workspace with x-workspace-id (Personal Workspace by default).',
+      actionFailed: 'That did not work. Try again.',
+      nameRequired: 'Give the token a name first.',
+    },
     ask: {
       title: 'Ask AI knowledge base',
       description: 'Workspace ask can query everything in the workspace. Keyword retrieval works with no extra setup; vector retrieval recalls semantically but needs a pgvector database and an embedding provider, plus extra storage.',

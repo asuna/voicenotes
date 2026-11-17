@@ -5,6 +5,7 @@ import { WorkspaceMembers } from '@/components/WorkspaceMembers';
 import { HotwordSettings } from '@/components/HotwordSettings';
 import { AskSettings } from '@/components/AskSettings';
 import { PasswordChangeForm } from '@/components/PasswordChangeForm';
+import { ApiTokens, type ApiTokenDto } from '@/components/ApiTokens';
 import { SettingsTabs, type SettingsTab } from '@/components/SettingsTabs';
 
 export const metadata = { title: 'Settings' };
@@ -66,6 +67,12 @@ export default async function SettingsPage({
   const embeddingConfigured = effectiveResponse?.ok
     ? ((await effectiveResponse.json()) as { embedding: unknown }).embedding !== null
     : false;
+  // Account-scoped: the server renders the token list, so a reload always shows
+  // the truth and the panel never has to guess what it may reveal.
+  const tokensResponse = session ? await apiFetch('/api/settings/api-tokens') : null;
+  const apiTokens = tokensResponse?.ok
+    ? ((await tokensResponse.json()) as { tokens: ApiTokenDto[] }).tokens
+    : [];
 
   return (
     <div className="settings-page">
@@ -93,6 +100,14 @@ export default async function SettingsPage({
             ) : null}
             <p className="page-description">{dict.identity.isolationHint}</p>
             <PasswordChangeForm dict={dict} />
+            {session ? (
+              <ApiTokens
+                key={`tokens-${session.user.id}`}
+                dict={dict}
+                locale={session.user.locale === 'en' ? 'en' : 'zh'}
+                initialTokens={apiTokens}
+              />
+            ) : null}
           </section>
         ) : null}
         {activeTab === 'workspace' && session ? (

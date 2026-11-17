@@ -3,6 +3,7 @@ export * from './ids.js';
 export * from './errors.js';
 export * from './identity.js';
 export * from './session.js';
+export * from './api-token.js';
 export * from './workspace-access.js';
 export * from './providers.js';
 export * from './media.js';

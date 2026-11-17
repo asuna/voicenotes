@@ -627,6 +627,25 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .account-password { grid-column: 1 / -1; padding-top: 1.25rem; border-top: 1px solid var(--border); }
 .account-password form { display: grid; gap: 0.75rem; max-width: 520px; }
 .account-password .form-actions { padding-top: 0; }
+.account-api-tokens { grid-column: 1 / -1; padding-top: 1.25rem; border-top: 1px solid var(--border); }
+.account-api-tokens .api-token-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 1rem; max-width: 760px; }
+.account-api-tokens .api-token-form .form-actions { grid-column: 1 / -1; }
+.api-token-secret { display: grid; gap: 0.5rem; padding: 0.9rem 1rem; margin: 1rem 0 1.25rem; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); border-radius: var(--radius); background: var(--accent-muted); }
+.api-token-secret .field-hint { margin: 0; color: inherit; }
+.api-token-secret-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.api-token-secret code { flex: 1 1 260px; min-width: 0; padding: 0.45rem 0.6rem; border-radius: 6px; background: var(--surface); font-size: 0.8rem; overflow-wrap: anywhere; user-select: all; }
+.api-token-list { display: grid; gap: 0.75rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.api-token-row { display: grid; gap: 0.6rem; padding: 0.9rem 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-muted); }
+.api-token-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.api-token-prefix { padding: 0.1rem 0.4rem; border-radius: 5px; background: var(--surface); color: var(--text-muted); font-size: 0.76rem; }
+.api-token-scope { padding: 0.1rem 0.5rem; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); font-size: 0.72rem; }
+.api-token-meta { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; margin: 0; }
+.api-token-meta div { display: flex; gap: 0.35rem; font-size: 0.78rem; }
+.api-token-meta dt { color: var(--text-muted); }
+.api-token-meta dd { margin: 0; }
+.api-token-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.api-token-actions .btn { min-height: 34px; padding: 0.3rem 0.6rem; font-size: 0.78rem; }
+.api-token-usage { margin: 1.25rem 0 0; }
 .providers-section > .hint { margin: 0.5rem 0 1.25rem; }
 .provider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; }
 .provider-capability { min-width: 0; padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--panel-radius); background: var(--surface); box-shadow: var(--shadow); }

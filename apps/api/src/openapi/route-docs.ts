@@ -52,6 +52,7 @@ export const API_TAGS: Array<{ name: string; description: string }> = [
   { name: 'Providers', description: 'Transcription and summary provider configuration.' },
   { name: 'Settings', description: 'Workspace-level settings outside provider configs.' },
   { name: 'Ask', description: 'Grounded question answering over one transcript or the whole workspace.' },
+  { name: 'Tokens', description: 'Personal API tokens for non-browser clients.' },
   { name: 'Ops', description: 'System Administrator surfaces: users, policy and health.' },
 ];
 
@@ -183,6 +184,89 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     response: { 201: ok, 403: failure('Public registration is closed.'), 409: failure('Email already in use.') },
   },
 
+
+  // ------------------------------------------------------------------ Tokens
+  'GET /api/settings/api-tokens': {
+    tag: 'Tokens',
+    summary: 'List API tokens',
+    description:
+      'The signed-in user’s live tokens. Revoked and expired tokens are omitted. The secret is never returned — only the readable prefix.',
+    response: {
+      200: {
+        type: 'object',
+        properties: { tokens: { type: 'array', items: { $ref: '#/components/schemas/ApiToken' } } },
+      },
+      401: unauthorized,
+    },
+  },
+  'POST /api/settings/api-tokens': {
+    tag: 'Tokens',
+    summary: 'Create an API token',
+    description:
+      'Browser sessions only. Returns the secret once; only its hash is stored. `scope: "read"` restricts the token to safe requests; `scope: "full"` acts as the user. `expiresAt` is optional — omit it for a token that never expires. At most 20 live tokens per user.',
+    body: {
+      type: 'object',
+      required: ['name', 'scope'],
+      properties: {
+        name: { type: 'string', maxLength: 60, description: 'Shown in the token list; pick something recognisable.' },
+        scope: { type: 'string', enum: ['read', 'full'] },
+        expiresAt: { type: 'string', format: 'date-time', description: 'Must be in the future.' },
+      },
+    },
+    response: {
+      201: {
+        type: 'object',
+        properties: {
+          secret: { type: 'string', description: 'The raw token. Shown once.' },
+          apiToken: { $ref: '#/components/schemas/ApiToken' },
+        },
+      },
+      403: failure('A browser session is required.'),
+      409: failure('The per-user token limit is reached.'),
+      400: validation,
+    },
+  },
+  'POST /api/settings/api-tokens/:id/rotate': {
+    tag: 'Tokens',
+    summary: 'Rotate an API token',
+    description:
+      'Browser sessions only. Issues a new secret for the same token and invalidates the old one immediately; name, scope and creation date stay. Omit `expiresAt` to keep the current expiry, send `null` for one that never expires.',
+    params: {
+      type: 'object',
+      required: ['id'],
+      properties: { id: { type: 'string', format: 'uuid' } },
+    },
+    body: {
+      type: 'object',
+      properties: {
+        expiresAt: { type: ['string', 'null'], format: 'date-time' },
+      },
+    },
+    response: {
+      200: {
+        type: 'object',
+        properties: {
+          secret: { type: 'string', description: 'The new raw token. Shown once.' },
+          apiToken: { $ref: '#/components/schemas/ApiToken' },
+        },
+      },
+      403: failure('A browser session is required.'),
+      404: failure('No such token belongs to the user.'),
+      400: validation,
+    },
+  },
+  'DELETE /api/settings/api-tokens/:id': {
+    tag: 'Tokens',
+    summary: 'Revoke an API token',
+    description:
+      'Browser sessions only. Revocation is immediate and permanent: the secret stops authenticating and the token leaves the list.',
+    params: {
+      type: 'object',
+      required: ['id'],
+      properties: { id: { type: 'string', format: 'uuid' } },
+    },
+    response: { 204: noContent, 403: failure('A browser session is required.'), 404: notFound },
+  },
   // -------------------------------------------------------------- Sessions
   'GET /api/sessions': {
     tag: 'Sessions',

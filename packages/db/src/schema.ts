@@ -76,6 +76,38 @@ export const authSessions = pgTable(
   ],
 );
 
+/** `read` tokens may only issue safe requests; `full` tokens act as the user. */
+export const apiTokenScopeEnum = pgEnum('api_token_scope', ['read', 'full']);
+
+/**
+ * Personal API tokens: the non-browser way to act as a user. Only the SHA-256
+ * hash of the secret is stored; `tokenPrefix` is the readable head of the raw
+ * secret, so the owner can tell tokens apart without holding the secret.
+ */
+export const apiTokens = pgTable(
+  'api_tokens',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    tokenPrefix: text('token_prefix').notNull(),
+    scope: apiTokenScopeEnum('scope').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    /** Null never expires. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    revokedReason: text('revoked_reason'),
+  },
+  (table) => [
+    uniqueIndex('api_tokens_token_hash_key').on(table.tokenHash),
+    index('api_tokens_user_id_idx').on(table.userId),
+  ],
+);
+
 export const workspaceKindEnum = pgEnum('workspace_kind', ['personal', 'team']);
 export const membershipRoleEnum = pgEnum('membership_role', ['owner', 'admin', 'member']);
 
@@ -714,6 +746,7 @@ export const askChunks = pgTable(
 export const usersRelations = relations(users, ({ many }) => ({
   identities: many(authIdentities),
   sessions: many(authSessions),
+  apiTokens: many(apiTokens),
   memberships: many(workspaceMemberships),
 }));
 

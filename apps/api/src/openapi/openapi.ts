@@ -16,9 +16,16 @@ export function undocumentedRoutes(): string[] {
   return [...undocumented].sort();
 }
 
-function isSecured(route: RouteOptions, app: FastifyInstance): boolean {
+/**
+ * Security requirements for a route: nothing when it is public, the session
+ * cookie plus the API-token Bearer scheme when it accepts either, and only the
+ * cookie for routes that additionally demand a browser session.
+ */
+function securityFor(route: RouteOptions, app: FastifyInstance): Array<Record<string, string[]>> {
   const handlers = Array.isArray(route.preHandler) ? route.preHandler : [route.preHandler];
-  return handlers.includes(app.requireAuth as never);
+  if (!handlers.includes(app.requireAuth as never)) return [];
+  if (handlers.includes(app.requireUserSession as never)) return [{ sessionCookie: [] }];
+  return [{ sessionCookie: [] }, { bearerToken: [] }];
 }
 
 /**
@@ -32,18 +39,18 @@ function operationFor(
   route: RouteOptions,
   app: FastifyInstance,
 ): FastifySchema {
-  const secured = isSecured(route, app);
+  const security = securityFor(route, app);
   if (!doc) {
     return {
       tags: [fallbackTag(url)],
-      security: secured ? [{ sessionCookie: [] }] : [],
+      security,
     } as FastifySchema;
   }
   return {
     tags: [doc.tag],
     summary: doc.summary,
     description: doc.description,
-    security: secured ? [{ sessionCookie: [] }] : [],
+    security,
     ...(doc.params ? { params: doc.params } : {}),
     ...(doc.query ? { querystring: doc.query } : {}),
     ...(doc.body ? { body: doc.body } : {}),
@@ -82,6 +89,10 @@ export async function registerOpenApi(app: FastifyInstance): Promise<void> {
           '(double-submit). Both cookies come from the web origin, so a browser never handles them',
           'directly.',
           '',
+          'Outside a browser, create a personal API token in Settings → Account and send it as',
+          '`Authorization: Bearer <secret>`. A `read` token can only issue safe requests. Bearer',
+          'requests skip the CSRF header; an invalid token is a 401, never a fallback to the cookie.',
+          '',
           '**Workspace.** Work is scoped to one workspace. Send `x-workspace-id` to choose one;',
           'without it the API uses the workspace from the `vn_ws` cookie, then the personal',
           'workspace. Media streams and file downloads rely on that cookie because they cannot',
@@ -100,6 +111,12 @@ export async function registerOpenApi(app: FastifyInstance): Promise<void> {
             name: SESSION_COOKIE,
             description: 'Session cookie set by `POST /api/auth/login`.',
           },
+          bearerToken: {
+            type: 'http',
+            scheme: 'bearer',
+            description:
+              'Personal API token created in Settings → Account. Send `Authorization: Bearer <secret>`. A `read` token may only issue safe requests. No `x-csrf-token` header is needed: the token is never sent automatically by a browser. Tokens cannot create, rotate or revoke tokens — those need a session.',
+          },
         },
         schemas: {
           Workspace: {
@@ -110,6 +127,18 @@ export async function registerOpenApi(app: FastifyInstance): Promise<void> {
               kind: { type: 'string', enum: ['personal', 'team'] },
               role: { type: 'string', enum: ['owner', 'admin', 'member'] },
               memberCount: { type: 'integer' },
+            },
+          },
+          ApiToken: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', format: 'uuid' },
+              name: { type: 'string' },
+              prefix: { type: 'string', description: 'Readable start of the secret, e.g. `vn_4fA8d2Qp`.' },
+              scope: { type: 'string', enum: ['read', 'full'] },
+              createdAt: { type: 'string', format: 'date-time' },
+              lastUsedAt: { type: 'string', format: 'date-time', nullable: true },
+              expiresAt: { type: 'string', format: 'date-time', nullable: true },
             },
           },
         },

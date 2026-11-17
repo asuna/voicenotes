@@ -32,6 +32,9 @@ import { WaveformIcon } from '@phosphor-icons/react/dist/ssr/Waveform';
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X';
 import { CornersOutIcon } from '@phosphor-icons/react/dist/ssr/CornersOut';
 import { BookOpenIcon } from '@phosphor-icons/react/dist/ssr/BookOpen';
+import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy';
+import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash';
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowsClockwise';
 const icons = {
   back: ArrowLeftIcon,
   forward: ArrowRightIcon,
@@ -67,6 +70,9 @@ const icons = {
   close: XIcon,
   expand: CornersOutIcon,
   docs: BookOpenIcon,
+  copy: CopyIcon,
+  delete: TrashIcon,
+  rotate: ArrowsClockwiseIcon,
 } as const;
 
 /** Decorative icons only: the enclosing control owns its accessible label. */
