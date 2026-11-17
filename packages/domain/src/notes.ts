@@ -15,8 +15,8 @@ export interface NoteDraft {
 
 /** Recursive outline node for the auto-generated mind map. `tMs` anchors the
  * node in the recording (see attachMindMapTimestamps): the earliest transcript
- * segment containing the label, the most similar one, or the nearest earlier
- * anchor. */
+ * window containing the label, the most similar one, or — when nothing
+ * matches — a real segment start interpolated between the anchors around it. */
 export interface MindMapNode {
   label: string;
   tMs?: number;
@@ -31,17 +31,30 @@ export interface MindMapTimestampSource {
 /** Bigram-containment score at or above which a paraphrased label anchors. */
 const FUZZY_ANCHOR_THRESHOLD = 0.5;
 
+/** A label may cover this many consecutive segments, so a phrase the speaker
+ * spread over two or three utterances still anchors. */
+const MAX_MATCH_WINDOW = 4;
+
+/** Extra share of the label a window must contain per additional segment: a
+ * wider window overlaps a label by accident more easily, so it has to carry
+ * more of it (0.5 for one segment, 0.65 for two, 0.8 for three, 0.95 for four). */
+const WINDOW_STRICTNESS = 0.15;
+
 /**
  * Anchors outline nodes to the recording with a tiered, purely mechanical
  * matcher (no LLM guesswork), so every timestamp is a real segment start:
- * 1. exact — the earliest transcript segment whose normalized text contains
- *    the normalized label;
- * 2. fuzzy — the segment with the highest character-bigram containment of the
- *    label (ties break to the earliest segment), which anchors paraphrased
- *    labels like "季度路线图" against "…过一下季度的路线图安排";
- * 3. inherit — the nearest earlier anchor (previous sibling, else the parent;
- *    the root falls back to the first segment), so when the transcript has
- *    segments every node links somewhere.
+ * 1. exact — the label appears verbatim (after normalization) in a window of
+ *    one to MAX_MATCH_WINDOW consecutive segments, so a phrase that crosses an
+ *    utterance boundary still matches;
+ * 2. fuzzy — the largest character-bigram containment of the label across
+ *    those windows, above a bar that rises with the window width (see
+ *    WINDOW_STRICTNESS); ties break to the earliest window, then to the
+ *    tightest one. This anchors paraphrased labels like "季度路线图" against
+ *    "…过一下季度的路线图安排";
+ * 3. interpolate — nodes nothing matched are spread over the real segments
+ *    between the anchored nodes around them in outline order, so a run of
+ *    unmatched siblings keeps distinct, increasing times instead of collapsing
+ *    onto one timestamp.
  * Normalization strips whitespace/punctuation/symbols and lowercases, so
  * "Q4 路线图" matches "q4路线图?".
  */
@@ -54,15 +67,13 @@ export function attachMindMapTimestamps(
       .normalize('NFKC')
       .toLowerCase()
       .replace(/[\s\p{P}\p{S}]+/gu, '');
-  const flat = segments.map((segment) => ({ startMs: segment.startMs, norm: normalize(segment.text) }));
   /** Unique character bigrams — the similarity unit for fuzzy anchoring. */
   const bigrams = (value: string): Set<string> => {
     const grams = new Set<string>();
     for (let index = 0; index < value.length - 1; index += 1) grams.add(value.slice(index, index + 2));
     return grams;
   };
-
-  /** Share of the label's bigrams present in a segment; segment-length-insensitive. */
+  /** Share of the label's bigrams present in a window; window-length-insensitive. */
   const containment = (labelGrams: Set<string>, into: Set<string>): number => {
     if (labelGrams.size === 0) return 0;
     let hits = 0;
@@ -70,55 +81,95 @@ export function attachMindMapTimestamps(
     return hits / labelGrams.size;
   };
 
-  const segmentGrams = flat.map((segment) => bigrams(segment.norm));
-  const match = (label: string): number | undefined => {
-    const norm = normalize(label);
-    if (norm.length < 2) return undefined;
-    const grams = bigrams(norm);
-    let exactBest: number | undefined;
-    let fuzzyBest: number | undefined;
-    let fuzzyBestScore = 0;
-    for (let index = 0; index < flat.length; index += 1) {
-      const segment = flat[index]!;
-      if (segment.norm.includes(norm) && (exactBest === undefined || segment.startMs < exactBest)) {
-        exactBest = segment.startMs;
-      }
-      // Higher bigram containment wins; the strict > keeps the earliest
-      // segment among equal scores.
-      const score = containment(grams, segmentGrams[index]!);
-      if (score >= FUZZY_ANCHOR_THRESHOLD && score > fuzzyBestScore) {
-        fuzzyBest = segment.startMs;
-        fuzzyBestScore = score;
+  // Timeline order: interpolation steps through these indexes, so an index has
+  // to be a point in time.
+  const flat = [...segments]
+    .sort((left, right) => left.startMs - right.startMs)
+    .map((segment) => ({ startMs: segment.startMs, norm: normalize(segment.text) }));
+
+  // Outline (pre-)order decides where an unanchored node lands: it is a point
+  // between the resolved nodes around it in the outline, not in time.
+  const nodes: MindMapNode[] = [];
+  const collect = (current: MindMapNode): void => {
+    nodes.push(current);
+    current.children?.forEach(collect);
+  };
+  collect(node);
+  const labels = nodes.map((current) => {
+    const norm = normalize(current.label);
+    return { norm, grams: bigrams(norm) };
+  });
+  const best = nodes.map(() => ({ score: 0, index: -1 }));
+
+  // One pass over every window instead of one pass per label: the window text
+  // is built once and each label only pays for its containment lookup.
+  for (let start = 0; start < flat.length; start += 1) {
+    let text = '';
+    for (let width = 1; width <= MAX_MATCH_WINDOW && start + width <= flat.length; width += 1) {
+      text += flat[start + width - 1]!.norm;
+      const windowGrams = bigrams(text);
+      for (let label = 0; label < labels.length; label += 1) {
+        const { norm, grams } = labels[label]!;
+        // A one-character label is too weak a signal to anchor anywhere.
+        if (grams.size === 0) continue;
+        // Widen the window only as far as the evidence justifies: the score is the
+        // label share above that width's bar, so a tight window beats a wide one
+        // that merely reaches the same overlap.
+        const margin = (text.includes(norm) ? 1 : containment(grams, windowGrams))
+          - (FUZZY_ANCHOR_THRESHOLD + WINDOW_STRICTNESS * (width - 1));
+        if (margin < 0) continue;
+        // Strictly greater keeps the earliest start, and within one start the
+        // tightest window, because starts then widths are visited in that order.
+        if (margin > best[label]!.score) {
+          best[label]!.score = margin;
+          best[label]!.index = start;
+        }
       }
     }
-    return exactBest ?? fuzzyBest;
-  };
+  }
 
-  // Depth-first walk: every node resolves to exact → fuzzy → nearest earlier
-  // anchor (previous sibling, else the parent; the root falls back to the
-  // first segment), so the whole outline links into the recording.
-  const walk = (
-    current: MindMapNode,
-    fallbackMs: number | undefined,
-  ): { node: MindMapNode; tMs: number | undefined } => {
-    const tMs = match(current.label) ?? fallbackMs;
-    let childFallback = tMs;
-    const children = current.children?.map((child) => {
-      const result = walk(child, childFallback);
-      childFallback = result.tMs;
-      return result.node;
-    });
-    return {
-      node: {
-        label: current.label,
-        ...(tMs !== undefined ? { tMs } : {}),
-        ...(children ? { children } : {}),
-      },
-      tMs,
-    };
+  const positions = best.map((entry) => entry.index);
+  const lastIndex = flat.length - 1;
+  let cursor = 0;
+  while (cursor < positions.length) {
+    if (positions[cursor]! >= 0) {
+      cursor += 1;
+      continue;
+    }
+    let end = cursor;
+    while (end < positions.length && positions[end]! < 0) end += 1;
+    const previous = cursor > 0 ? positions[cursor - 1]! : -1;
+    const next = end < positions.length ? positions[end]! : flat.length;
+    // Stay strictly inside the neighbours wherever the segments leave room;
+    // otherwise the gap is genuinely too small and the whole run shares a start.
+    const lower = Math.max(0, previous + 1);
+    const upper = Math.min(lastIndex, next - 1);
+    const count = end - cursor;
+    for (let offset = 0; offset < count; offset += 1) {
+      if (lower > upper) {
+        positions[cursor + offset] = Math.min(Math.max(previous, 0), lastIndex);
+      } else if (count === 1) {
+        positions[cursor + offset] = lower + Math.round((upper - lower) / 2);
+      } else {
+        positions[cursor + offset] = lower + Math.round(((upper - lower) * offset) / (count - 1));
+      }
+    }
+    cursor = end;
+  }
+
+  // Clone in the same pre-order the positions were collected in.
+  let visited = 0;
+  const build = (current: MindMapNode): MindMapNode => {
+    const position = positions[visited]!;
+    visited += 1;
+    const children = current.children?.map(build);
+    const anchored: MindMapNode = { label: current.label };
+    const segment = flat[position];
+    if (segment) anchored.tMs = segment.startMs;
+    if (children) anchored.children = children;
+    return anchored;
   };
-  const rootFallback = flat.length > 0 ? Math.min(...flat.map((segment) => segment.startMs)) : undefined;
-  return walk(node, rootFallback).node;
+  return build(node);
 }
 
 export interface MindMapDraft {

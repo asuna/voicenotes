@@ -293,10 +293,10 @@ describe('attachMindMapTimestamps (pure matcher)', () => {
     expect(tree.children![0]!.tMs).toBe(2000);
     expect(tree.children![1]!.tMs).toBe(4000);
     expect(tree.children![2]!.tMs).toBe(0);
-    // A one-character label is too weak a signal; unmatched labels inherit the
-    // nearest earlier anchor (previous sibling), so every node stays linked.
-    expect(tree.children![3]!.tMs).toBe(0);
-    expect(tree.children![4]!.tMs).toBe(0);
+    // A one-character label is too weak a signal; unmatched nodes are spread
+    // over the segments after the last anchor, so they stay linked and apart.
+    expect(tree.children![3]!.tMs).toBe(2000);
+    expect(tree.children![4]!.tMs).toBe(4000);
   });
 
   it('picks the earliest segment when several contain the label', () => {
@@ -332,18 +332,77 @@ describe('attachMindMapTimestamps (pure matcher)', () => {
     expect(tree.tMs).toBe(3000);
   });
 
-  it('inherits the nearest earlier anchor when nothing matches', () => {
+  it('anchors a label that spans two segments', () => {
+    const tree = attachMindMapTimestamps(
+      { label: '季度的路线图和重点目标' },
+      [
+        { text: '我们先看一下本季度的', startMs: 3000 },
+        { text: '路线图和重点目标。', startMs: 8000 },
+        { text: '然后是其他内容。', startMs: 12000 },
+      ],
+    );
+    // Neither segment contains the phrase on its own; the two-segment window does.
+    expect(tree.tMs).toBe(3000);
+  });
+
+  it('spreads unanchored siblings over the segments after the last anchor', () => {
     const tree = attachMindMapTimestamps(
       {
         label: 'alpha',
         children: [{ label: 'alpha details' }, { label: 'totally unrelated' }, { label: 'also unrelated' }],
       },
-      [{ text: 'alpha alpha alpha', startMs: 5000 }],
+      [
+        { text: 'alpha alpha alpha', startMs: 5000 },
+        { text: 'beta', startMs: 9000 },
+        { text: 'gamma', startMs: 13000 },
+        { text: 'delta', startMs: 17000 },
+      ],
     );
     expect(tree.tMs).toBe(5000);
-    expect(tree.children![0]!.tMs).toBe(5000);
-    expect(tree.children![1]!.tMs).toBe(5000);
-    expect(tree.children![2]!.tMs).toBe(5000);
+    // Distinct, increasing times instead of three copies of the parent's anchor.
+    expect(tree.children!.map((child) => child.tMs)).toEqual([9000, 13000, 17000]);
+  });
+
+  it('interpolates a run of unmatched nodes between the anchors around it', () => {
+    const tree = attachMindMapTimestamps(
+      {
+        label: 'alpha',
+        children: [{ label: 'gamma' }, { label: 'unrelated one' }, { label: 'unrelated two' }],
+      },
+      [
+        { text: 'alpha alpha', startMs: 1000 },
+        { text: 'beta beta', startMs: 3000 },
+        { text: 'gamma gamma', startMs: 5000 },
+        { text: 'delta delta', startMs: 7000 },
+        { text: 'epsilon epsilon', startMs: 9000 },
+        { text: 'zeta zeta', startMs: 11000 },
+      ],
+    );
+    // The anchored sibling pins both ends: the run lands strictly between it and
+    // the last segment, never on a time another node already owns.
+    expect(tree.children!.map((child) => child.tMs)).toEqual([5000, 7000, 11000]);
+  });
+
+  it('never leaves a long unmatched outline collapsed onto one timestamp', () => {
+    const segments = [
+      { text: '完全无关的开场白', startMs: 1000 },
+      { text: '第二段录音内容', startMs: 2000 },
+      { text: '第三段录音内容', startMs: 3000 },
+      { text: '第四段录音内容', startMs: 4000 },
+      { text: '第五段录音内容', startMs: 5000 },
+    ];
+    const tree = attachMindMapTimestamps(
+      {
+        label: '主题',
+        children: [{ label: '要点一' }, { label: '要点二' }, { label: '要点三' }, { label: '要点四' }],
+      },
+      segments,
+    );
+    const times = [tree, ...tree.children!].map((node) => node.tMs);
+    // One node per segment, in outline order: nothing collapses onto a copy of
+    // the node before it while the transcript has room to spread them out.
+    expect(times).toEqual([1000, 2000, 3000, 4000, 5000]);
+    expect(new Set(times).size).toBeGreaterThan(1);
   });
 
   it('falls back to the first segment for an unanchored root; no segments means no anchors', () => {
