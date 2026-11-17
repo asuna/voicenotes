@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Dictionary, ThemePreference } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
@@ -22,14 +23,25 @@ export function ShellTopBar({
   locale: string;
   theme: ThemePreference;
 }) {
+  const pathname = usePathname();
   return (
-    <header className="flex-none flex items-center gap-2 max-[480px]:gap-1.5 px-6 max-[480px]:px-3 h-[54px] border-b border-border bg-surface">
+    <header className="shell-topbar flex-none flex items-center gap-2 max-[480px]:gap-1.5 px-6 max-[480px]:px-3 h-[54px] border-b border-border bg-surface">
       <SidebarTrigger label={dict.shell.expand} />
       <span className="workspace-caption inline-flex items-center gap-2 text-sm font-semibold max-[480px]:hidden">
         <Icon name="recording" size={18} />
         {dict.appName}
       </span>
       <div className="ml-auto flex items-center gap-2">
+        <Link
+          href="/docs"
+          className="btn btn-icon"
+          aria-label={dict.docs.title}
+          aria-current={pathname.startsWith('/docs') ? 'page' : undefined}
+          title={dict.docs.title}
+          data-testid="api-reference-link"
+        >
+          <Icon name="docs" size={18} />
+        </Link>
         <NotificationCenter dict={dict} />
         <LanguageSwitch dict={dict} current={locale} />
         <ThemeSwitch dict={dict} current={theme} />

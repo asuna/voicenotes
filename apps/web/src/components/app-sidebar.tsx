@@ -159,15 +159,6 @@ export function AppSidebar({
         </nav>
 
         <div className="mt-auto flex flex-col gap-1">
-          <Link
-            href="/docs"
-            className="ds-sb-link"
-            title={dict.docs.title}
-            onClick={() => setMobileOpen(false)}
-          >
-            <Icon name="note" size={17} />
-            <span className="ds-sb-label">{dict.docs.title}</span>
-          </Link>
           {user.isSystemAdmin ? (
             <Link
               href="/ops"

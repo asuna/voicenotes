@@ -37,7 +37,7 @@ test('API reference renders the generated document for signed-in users', async (
   // The document is fetched behind the session cookie.
   const spec = page.waitForResponse((response) => response.url().endsWith('/api/openapi.json'));
 
-  // The sidebar entry is how a user finds it.
+  // The top-right header icon is how a user finds it.
   await page.getByRole('link', { name: /API 参考|API reference/ }).click();
   await expect(page).toHaveURL(/\/docs$/);
   expect((await spec).status()).toBe(200);
