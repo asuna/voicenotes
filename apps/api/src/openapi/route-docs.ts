@@ -947,6 +947,21 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     },
     response: { 200: ok, 400: validation },
   },
+  'PUT /api/settings/password': {
+    tag: 'Settings',
+    summary: 'Change your own password',
+    description:
+      'Requires the current password. Keeps the session that made the change signed in and revokes every other active session for the user. The new secret is never stored in plaintext or written to the audit trail.',
+    body: {
+      type: 'object',
+      required: ['currentPassword', 'newPassword'],
+      properties: {
+        currentPassword: { type: 'string', maxLength: 200 },
+        newPassword: { type: 'string', minLength: 10, maxLength: 200 },
+      },
+    },
+    response: { 200: ok, 400: validation, 401: unauthorized },
+  },
   'POST /api/settings/rebuild-search': {
     tag: 'Settings',
     summary: 'Rebuild the search projection',

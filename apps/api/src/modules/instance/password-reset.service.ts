@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import {
   AppError,
   EmailSchema,
@@ -83,5 +83,64 @@ export async function resetUserPasswordById(
       .limit(1);
     if (!rows[0]) throw new AppError(ErrorCode.NotFound, 'User not found.');
     await installPassword(tx, userId, secretHash, now);
+  });
+}
+
+/**
+ * Self-service change: verify the current secret, swap the hash, and revoke
+ * every other session. The session that performed the change stays signed in.
+ */
+export async function changeOwnPassword(
+  db: Db,
+  hasher: PasswordHasher,
+  userId: string,
+  currentSessionId: string | null,
+  currentPassword: string,
+  newPassword: string,
+  now: Date = new Date(),
+): Promise<void> {
+  const nextPassword = PasswordSchema.parse(newPassword);
+  if (nextPassword === currentPassword) {
+    throw new AppError(
+      ErrorCode.ValidationError,
+      'The new password must differ from the current password.',
+    );
+  }
+
+  const rows = await db
+    .select({ id: authIdentities.id, secretHash: authIdentities.secretHash })
+    .from(authIdentities)
+    .where(and(eq(authIdentities.userId, userId), eq(authIdentities.method, 'password')))
+    .limit(1);
+  const identity = rows[0];
+  if (!identity) {
+    throw new AppError(ErrorCode.Conflict, 'This User has no password identity.');
+  }
+  if (!(await hasher.verify(identity.secretHash, currentPassword))) {
+    throw new AppError(ErrorCode.InvalidCredentials, 'Current password is incorrect.');
+  }
+  const secretHash = await hasher.hash(nextPassword);
+
+  await db.transaction(async (tx) => {
+    // Compare-and-swap on the old hash: a concurrent change wins cleanly.
+    const updated = await tx
+      .update(authIdentities)
+      .set({ secretHash, updatedAt: now })
+      .where(and(eq(authIdentities.id, identity.id), eq(authIdentities.secretHash, identity.secretHash)))
+      .returning({ id: authIdentities.id });
+    if (!updated[0]) {
+      throw new AppError(ErrorCode.Conflict, 'Password changed concurrently; try again.');
+    }
+    const activeElsewhere = currentSessionId
+      ? and(
+          eq(authSessions.userId, userId),
+          ne(authSessions.id, currentSessionId),
+          isNull(authSessions.revokedAt),
+        )
+      : and(eq(authSessions.userId, userId), isNull(authSessions.revokedAt));
+    await tx
+      .update(authSessions)
+      .set({ revokedAt: now, revokedReason: 'password_change' })
+      .where(activeElsewhere);
   });
 }

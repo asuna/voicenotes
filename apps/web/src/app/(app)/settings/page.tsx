@@ -4,6 +4,7 @@ import { ProviderSettings, type ProviderConfigMetaDto } from '@/components/Provi
 import { WorkspaceMembers } from '@/components/WorkspaceMembers';
 import { HotwordSettings } from '@/components/HotwordSettings';
 import { AskSettings } from '@/components/AskSettings';
+import { PasswordChangeForm } from '@/components/PasswordChangeForm';
 import { SettingsTabs, type SettingsTab } from '@/components/SettingsTabs';
 
 export const metadata = { title: 'Settings' };
@@ -91,6 +92,7 @@ export default async function SettingsPage({
               </dl>
             ) : null}
             <p className="page-description">{dict.identity.isolationHint}</p>
+            <PasswordChangeForm dict={dict} />
           </section>
         ) : null}
         {activeTab === 'workspace' && session ? (

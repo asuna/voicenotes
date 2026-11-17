@@ -35,3 +35,10 @@ export const LoginInputSchema = z.object({
   password: z.string().min(1).max(200),
 });
 export type LoginInput = z.infer<typeof LoginInputSchema>;
+
+/** Self-service password change: prove the current secret, then pick a new one. */
+export const ChangePasswordInputSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: PasswordSchema,
+});
+export type ChangePasswordInput = z.infer<typeof ChangePasswordInputSchema>;

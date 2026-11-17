@@ -15,6 +15,7 @@ export const RATE_LIMITS = {
   authedWrite: { name: 'authed_write', limit: 120, windowSeconds: 60 },
   uploadCreate: { name: 'upload_create', limit: 30, windowSeconds: 3600 },
   askQuestion: { name: 'ask_question', limit: 30, windowSeconds: 300 },
+  passwordChange: { name: 'password_change', limit: 10, windowSeconds: 900 },
 } satisfies Record<string, RateLimitRule>;
 
 /**

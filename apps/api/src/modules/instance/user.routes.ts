@@ -1,9 +1,17 @@
 import type { FastifyInstance } from 'fastify';
-import { CreateUserInputSchema, ErrorCode, AppError, SESSION_COOKIE, SESSION_IDLE_TTL_MS } from '@voicenotes/domain';
+import {
+  ChangePasswordInputSchema,
+  CreateUserInputSchema,
+  ErrorCode,
+  AppError,
+  SESSION_COOKIE,
+  SESSION_IDLE_TTL_MS,
+} from '@voicenotes/domain';
 import { parseBody } from '../../lib/parse.js';
 import { enforceRateLimit, RATE_LIMITS } from '../../lib/rate-limit.js';
 import { clientKeyOf } from './instance.routes.js';
 import { isOpenRegistrationEnabled, loginWithPassword, provisionUser } from './instance.service.js';
+import { changeOwnPassword } from './password-reset.service.js';
 import { getUserWorkspaceContext } from '../../lib/workspace-context.js';
 import type { AppDeps } from '../../app-deps.js';
 import { recordAudit } from '../../lib/audit.js';
@@ -46,5 +54,29 @@ export function registerUserRoutes(app: FastifyInstance, deps: AppDeps): void {
         role: workspace.role,
       },
     };
+  });
+
+  // Self-service password change: current secret required, other sessions end.
+  app.put('/api/settings/password', { preHandler: app.requireAuth }, async (request, reply) => {
+    const userId = request.currentUser!.id;
+    const input = parseBody(request.body, ChangePasswordInputSchema);
+    await enforceRateLimit(deps.redis, RATE_LIMITS.passwordChange, userId);
+    await changeOwnPassword(
+      deps.db,
+      deps.hasher,
+      userId,
+      request.sessionId,
+      input.currentPassword,
+      input.newPassword,
+    );
+    await recordAudit(deps.db, {
+      workspaceId: null,
+      actorUserId: userId,
+      action: 'user.password_change',
+      resourceKind: 'user',
+      resourceId: userId,
+    });
+    reply.header('cache-control', 'no-store');
+    return { changed: true };
   });
 }

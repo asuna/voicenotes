@@ -283,6 +283,15 @@ interface Dict {
     tabAccount: string;
     tabWorkspace: string;
     tabProviders: string;
+    changePasswordTitle: string;
+    changePasswordHint: string;
+    confirmPassword: string;
+    passwordMismatch: string;
+    currentPasswordWrong: string;
+    passwordChanged: string;
+    passwordChangedHint: string;
+    changePassword: string;
+    changingPassword: string;
     ask: {
       title: string;
       description: string;
@@ -979,6 +988,7 @@ const zh: Dict = {
       'user.create': '创建用户',
       'user.register': '注册用户',
       'user.password_reset': '重置用户密码',
+      'user.password_change': '修改密码',
       'instance.registration_policy': '更新注册策略',
     },
   },
@@ -1062,6 +1072,15 @@ const zh: Dict = {
     tabAccount: '账号',
     tabWorkspace: '工作区',
     tabProviders: '供应商',
+    changePasswordTitle: '修改密码',
+    changePasswordHint: '修改后当前设备保持登录，其他设备上的登录会话会立即失效。',
+    confirmPassword: '确认新密码',
+    passwordMismatch: '两次输入的新密码不一致。',
+    currentPasswordWrong: '当前密码不正确。',
+    passwordChanged: '密码已修改。',
+    passwordChangedHint: '其他设备上的登录会话已退出。',
+    changePassword: '保存新密码',
+    changingPassword: '保存中…',
     ask: {
       title: 'AI 问答知识库',
       description: '工作区问答可以查询整个工作区的内容。关键词检索开箱即用；向量检索语义召回更好，但需要 pgvector 数据库和嵌入供应商，并占用额外存储。',
@@ -1649,6 +1668,7 @@ const en: Dict = {
       'user.create': 'User created',
       'user.register': 'User registered',
       'user.password_reset': 'User password reset',
+      'user.password_change': 'Password changed',
       'instance.registration_policy': 'Registration policy updated',
     },
   },
@@ -1732,6 +1752,15 @@ const en: Dict = {
     tabAccount: 'Account',
     tabWorkspace: 'Workspace',
     tabProviders: 'Providers',
+    changePasswordTitle: 'Change password',
+    changePasswordHint: 'This device stays signed in; sign-in sessions on other devices end immediately.',
+    confirmPassword: 'Confirm new password',
+    passwordMismatch: 'The two new passwords do not match.',
+    currentPasswordWrong: 'Current password is incorrect.',
+    passwordChanged: 'Password changed.',
+    passwordChangedHint: 'Sign-in sessions on other devices have ended.',
+    changePassword: 'Save new password',
+    changingPassword: 'Saving…',
     ask: {
       title: 'Ask AI knowledge base',
       description: 'Workspace ask can query everything in the workspace. Keyword retrieval works with no extra setup; vector retrieval recalls semantically but needs a pgvector database and an embedding provider, plus extra storage.',
