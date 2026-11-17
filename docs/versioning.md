@@ -103,6 +103,10 @@ Each changeset must contain:
 
 - The correct release level.
 - A concise user-facing description.
+- The description in both UI languages: a `zh:` line followed by an indented
+  `en:` line. The changelog panel shows the variant matching the UI language,
+  so an English-only entry leaks English into the Chinese interface (untagged
+  entries deliberately show in both).
 - Relevant compatibility or migration information.
 
 ## Voice Notes specifics

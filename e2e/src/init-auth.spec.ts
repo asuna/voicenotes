@@ -170,13 +170,16 @@ test.describe('initialization, login, and workspace shell', () => {
     await expect(panel.getByTestId('release-commit').first()).toHaveText(/^[0-9a-f]{7,}$/);
     await expect(panel).toContainText(/Changelog|更新记录/);
 
-    // Changelog entries follow the UI language; untagged entries show in both.
+    const zhEntry = await panel.getByTestId('release-entry').first().innerText();
+    // Changelog entries follow the UI language: bilingual releases must change
+    // text when the locale switches (a regression that showed English in zh).
     await page.context().addCookies([{ name: 'vn_locale', value: 'en', url: baseURL! }]);
     await page.reload();
     await trigger.click();
     await expect(panel).toBeVisible();
     await expect(panel.getByTestId('release-entry').first()).toBeVisible();
-
+    const enEntry = await panel.getByTestId('release-entry').first().innerText();
+    expect(enEntry).not.toBe(zhEntry);
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
   });

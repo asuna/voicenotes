@@ -4,32 +4,15 @@
 
 ### Minor Changes
 
-- dfd2658: Add Ask AI: grounded, cited question answering for a single voice session and
-  for the whole workspace.
-  
-  - Session **Ask AI** tab answers from that session's transcript and note; source
-    chips seek the shared player.
-  - New `/ask` workspace page treats every transcript and note as a knowledge
-    base. Retrieval defaults to keyword search; Settings → Workspace can switch to
-    vector retrieval (new Embeddings provider capability, pgvector-backed index,
-    lazy indexing, rebuild action).
-  - Both endpoints stream server-sent events (`status`, `sources`, `delta`,
-    `done`/`error`) and cite numbered passages; answers are never persisted.
-  
-  Compose now uses the `pgvector/pgvector:pg17` image (same PostgreSQL 17 major).
-  Stock PostgreSQL deployments still migrate and run keyword mode; vector mode
-  reports that the extension is unavailable.
+- dfd2658: zh: 新增 Ask AI：针对单个语音会话和整个工作区提供有依据、带引用的问答。会话详情的「问答」页签只依据该会话的转录稿和摘要回答，引用来源可直接跳转播放器；新增 `/ask` 工作区页面，把全部转录稿和摘要作为知识库，默认使用关键词检索，可在设置中切换为向量检索（新增 Embeddings 供应商能力、基于 pgvector 的索引、懒加载建索引与手动重建）。两个接口均以 SSE 流式返回，回答引用编号来源且不会持久化。Docker Compose 改用 `pgvector/pgvector:pg17` 镜像（同为 PostgreSQL 17 主版本，数据卷兼容）；原版 PostgreSQL 部署仍可迁移并使用关键词模式，向量模式会提示扩展不可用。
+  en: Add Ask AI: grounded, cited question answering for a single voice session and the whole workspace. The session Ask AI tab answers from that session's transcript and note, with source chips that seek the player; the new `/ask` workspace page uses every transcript and note as a knowledge base, defaults to keyword retrieval and can switch to vector retrieval in Settings (new Embeddings provider capability, pgvector-backed index, lazy indexing and a rebuild action). Both endpoints stream server-sent events and cite numbered passages; answers are never persisted. Compose now uses the `pgvector/pgvector:pg17` image (same PostgreSQL 17 major), while stock PostgreSQL deployments still migrate and run keyword mode; vector mode reports that the extension is unavailable.
 
 ### Patch Changes
 
-- fb84304: Add a bottom-right floating notification dock using shadcn Toast (Radix):
-  unread server notifications stack with the newest at the bottom, each can be
-  dismissed or opened, and a "dismiss all" control appears when several are
-  unread. The dock and the top-right bell now share one notification store, so
-  either surface keeps the other in sync.
-- 680c708: Collapse the expanded browser-recorder card when clicking outside it or pressing
-  Escape (popover interactions stay inside), and give the compact upload dropzone
-  a hover border/background effect.
+- fb84304: zh: 新增右下角悬浮通知：未读服务通知以 shadcn Toast（Radix）叠加显示，最新通知位于最下方，最多同时展示 4 条；每条可单独忽略或打开，未读多于 1 条时提供「全部忽略」。右上角铃铛与右下角 Dock 共享同一通知状态，任意一侧的操作会同步到另一侧，并只保留一个 30 秒轮询。
+  en: Add a bottom-right floating notification dock using shadcn Toast (Radix): unread server notifications stack with the newest at the bottom, each can be dismissed or opened, and a "dismiss all" control appears when several are unread. The dock and the top-right bell now share one notification store, so either surface keeps the other in sync.
+- 680c708: zh: 展开的浏览器录音卡在点击其他区域或按 Escape 时自动收起，录音卡内的弹出层/下拉选择不会误触发收起；首页与会话页的上传区域增加悬停时的边框、背景和轻微上浮动效（未配置供应商时禁用），并遵循系统减少动效设置。
+  en: Collapse the expanded browser-recorder card when clicking outside it or pressing Escape (popover interactions stay inside), and give the compact upload dropzone a hover border/background effect; disabled while uploads are unavailable and respecting reduced motion.
 
 ## 0.3.4
 
