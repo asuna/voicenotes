@@ -1,16 +1,20 @@
 import { z } from 'zod';
 
 /** Capabilities are resolved independently; never merge into one implicit choice. */
-export const CAPABILITIES = ['transcription', 'summary'] as const;
+export const CAPABILITIES = ['transcription', 'summary', 'embedding'] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 export const TRANSCRIPTION_PROVIDERS = ['openai', 'elevenlabs', 'microsoft'] as const;
 export const SUMMARY_PROVIDERS = ['openai', 'openai-compatible'] as const;
+export const EMBEDDING_PROVIDERS = ['openai', 'openai-compatible'] as const;
 export type TranscriptionProviderName = (typeof TRANSCRIPTION_PROVIDERS)[number];
 export type SummaryProviderName = (typeof SUMMARY_PROVIDERS)[number];
+export type EmbeddingProviderName = (typeof EMBEDDING_PROVIDERS)[number];
 
 export function providersForCapability(capability: Capability): readonly string[] {
-  return capability === 'transcription' ? TRANSCRIPTION_PROVIDERS : SUMMARY_PROVIDERS;
+  if (capability === 'transcription') return TRANSCRIPTION_PROVIDERS;
+  if (capability === 'embedding') return EMBEDDING_PROVIDERS;
+  return SUMMARY_PROVIDERS;
 }
 
 export const CONFIG_SCOPE_INSTANCE = 'instance';

@@ -476,6 +476,17 @@ export async function moveVoiceSessionBetweenWorkspaces(
       .update(voiceSessionSearch)
       .set(setWorkspace)
       .where(eq(voiceSessionSearch.voiceSessionId, session.id));
+    // Ask AI vectors follow the session so the old workspace cannot retrieve
+    // the moved content. The table is optional (stock PostgreSQL has no
+    // pgvector), so only touch it when it exists.
+    const askChunksTable = await tx.execute(
+      sql`select to_regclass('public.ask_chunks') as name`,
+    );
+    if ((askChunksTable[0] as unknown as { name: string | null } | undefined)?.name) {
+      await tx.execute(
+        sql`update ask_chunks set workspace_id = ${input.targetWorkspaceId} where voice_session_id = ${session.id}`,
+      );
+    }
 
     // Re-link tags to same-name tags in the target workspace. The (workspace,
     // name) unique index makes find-or-create deterministic.

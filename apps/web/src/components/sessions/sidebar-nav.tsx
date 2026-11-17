@@ -30,6 +30,7 @@ export function SessionsSidebarNav({
   const nav = [
     { href: '/home', label: dict.nav.home, icon: 'home' as const, active: pathname.startsWith('/home') },
     { href: '/sessions', label: dict.nav.sessions, icon: 'recording' as const, active: true },
+    { href: '/ask', label: dict.nav.ask, icon: 'sparkles' as const, active: false },
     { href: '/settings', label: dict.nav.settings, icon: 'settings' as const, active: pathname.startsWith('/settings') },
   ];
 

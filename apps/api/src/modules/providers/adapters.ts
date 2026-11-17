@@ -229,10 +229,10 @@ export function microsoftAdapter(): ProviderAdapter {
   };
 }
 
-export function openAiCompatibleAdapter(): ProviderAdapter {
+export function openAiCompatibleAdapter(capability: 'summary' | 'embedding' = 'summary'): ProviderAdapter {
   return {
     provider: 'openai-compatible',
-    capability: 'summary',
+    capability,
     async validate(config) {
       if (!config.baseUrl) {
         return {
@@ -252,9 +252,11 @@ export function openAiCompatibleAdapter(): ProviderAdapter {
 const ADAPTERS: ProviderAdapter[] = [
   openAiAdapter('transcription'),
   openAiAdapter('summary'),
+  openAiAdapter('embedding'),
   elevenLabsAdapter(),
   microsoftAdapter(),
-  openAiCompatibleAdapter(),
+  openAiCompatibleAdapter('summary'),
+  openAiCompatibleAdapter('embedding'),
 ];
 
 export function getAdapter(provider: string, capability: Capability): ProviderAdapter | null {

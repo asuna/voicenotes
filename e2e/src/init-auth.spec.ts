@@ -23,10 +23,11 @@ test.describe('initialization, login, and workspace shell', () => {
     await page.getByRole('button', { name: /初始化实例|Initialize instance/ }).click();
     await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByTestId('current-user')).toHaveText('Owner');
-    // Shell nav contains home, sessions, and settings, with no standalone todos area.
+    // Shell nav contains home, sessions, ask and settings, with no standalone todos area.
     const nav = page.getByRole('navigation');
-    await expect(nav.getByRole('link')).toHaveCount(3);
+    await expect(nav.getByRole('link')).toHaveCount(4);
     await expect(nav.getByRole('link', { name: '首页' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: /问答|Ask AI/ })).toBeVisible();
   });
 
   test('initialization cannot run twice', async ({ page }) => {

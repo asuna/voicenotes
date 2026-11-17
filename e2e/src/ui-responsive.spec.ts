@@ -179,7 +179,7 @@ test('workspace pages and notifications fit desktop, tablet and narrow mobile in
       // Narrow viewports hide the sidebar behind a hamburger drawer.
       const mobile = view.width < 768;
       if (mobile) await page.getByTestId('sidebar-menu-button').click();
-      await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(3);
+      await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(4);
       await expectNoOverflow(page);
       await page.screenshot({ path: testInfo.outputPath(`${route.slice(1).replace(/[/?=]/g, '-')}-${view.width}-${view.theme}.png`), fullPage: true });
       if (mobile) {

@@ -20,7 +20,7 @@ import {
   validateProviderConfig,
 } from './provider.service.js';
 
-const CapabilitySchema = z.enum(['transcription', 'summary']);
+const CapabilitySchema = z.enum(['transcription', 'summary', 'embedding']);
 const ScopeSchema = z.enum(['instance', 'workspace']);
 
 export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps): void {
@@ -41,22 +41,25 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
       scope === 'workspace' ? request.workspaceContext!.workspaceId : null,
     );
 
-    const [transcription, summary] = await Promise.all([
+    const [transcription, summary, embedding] = await Promise.all([
       getProviderConfigMeta(db, configKey, 'transcription'),
       getProviderConfigMeta(db, configKey, 'summary'),
+      getProviderConfigMeta(db, configKey, 'embedding'),
     ]);
-    return { scope, transcription, summary };
+    return { scope, transcription, summary, embedding };
   });
 
   app.get('/api/settings/effective', { preHandler: app.requireAuth }, async (request) => {
     const workspaceId = request.workspaceContext!.workspaceId;
-    const [transcription, summary] = await Promise.all([
+    const [transcription, summary, embedding] = await Promise.all([
       resolveProviderConfig(db, cipher, workspaceId, 'transcription'),
       resolveProviderConfig(db, cipher, workspaceId, 'summary'),
+      resolveProviderConfig(db, cipher, workspaceId, 'embedding'),
     ]);
     return {
       transcription: transcription?.meta ?? null,
       summary: summary?.meta ?? null,
+      embedding: embedding?.meta ?? null,
     };
   });
 

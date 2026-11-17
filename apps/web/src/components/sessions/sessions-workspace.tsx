@@ -25,7 +25,7 @@ interface SessionListItem {
 }
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-const TAB_KEYS: ReadingTab[] = ['transcript', 'note', 'mindmap', 'share'];
+const TAB_KEYS: ReadingTab[] = ['transcript', 'note', 'mindmap', 'ask', 'share'];
 
 function formatHours(ms: number, hoursUnit: string): string {
   const hours = Math.round((ms / 3_600_000) * 10) / 10;

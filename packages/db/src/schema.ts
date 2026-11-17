@@ -2,6 +2,7 @@ import { relations, sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
+  customType,
   index,
   integer,
   jsonb,
@@ -119,7 +120,7 @@ export const workspaceMemberships = pgTable(
 );
 
 export const configScopeEnum = pgEnum('provider_config_scope', ['instance', 'workspace']);
-export const capabilityEnum = pgEnum('provider_capability', ['transcription', 'summary']);
+export const capabilityEnum = pgEnum('provider_capability', ['transcription', 'summary', 'embedding']);
 
 /**
  * Capability-specific provider configuration. `configKey` is 'instance' for
@@ -643,8 +644,72 @@ export const workspaceSettings = pgTable('workspace_settings', {
     .primaryKey()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
   hotwords: text('hotwords').notNull().default(''),
+  /**
+   * Knowledge-base retrieval for workspace Ask AI: keyword over the search
+   * projection (default, no extra infrastructure) or vector over ask_chunks
+   * (requires the pgvector extension and an embedding provider).
+   */
+  askRetrievalMode: text('ask_retrieval_mode').notNull().default('keyword'),
+  /**
+   * Embedding provider/model that produced the current vector index. A change
+   * drops all chunks so results never mix two vector spaces; the next ask
+   * rebuilds the index with the new model.
+   */
+  askEmbeddingKey: text('ask_embedding_key').notNull().default(''),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * pgvector column. The extension is optional: the migration creates this table
+ * only when `vector` is available, so keyword-mode instances on a stock
+ * PostgreSQL image keep working (vector mode then reports `vector_unavailable`).
+ */
+const vector = customType<{ data: number[]; driverData: string }>({
+  dataType() {
+    return 'vector';
+  },
+  toDriver(value) {
+    return `[${value.join(',')}]`;
+  },
+  fromDriver(value) {
+    return JSON.parse(value as string) as number[];
+  },
+});
+
+/**
+ * Retrieval chunks for workspace Ask AI in vector mode. One row per note or
+ * transcript window, embedded through the workspace's effective embedding
+ * provider. `fingerprint` covers the source revision plus the embedding
+ * provider/model, so a changed transcript, note or model rebuilds the chunks.
+ */
+export const askChunks = pgTable(
+  'ask_chunks',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    sourceKind: text('source_kind').notNull(),
+    ord: integer('ord').notNull(),
+    text: text('text').notNull(),
+    startMs: integer('start_ms'),
+    endMs: integer('end_ms'),
+    fingerprint: text('fingerprint').notNull(),
+    embedding: vector('embedding').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('ask_chunks_workspace_idx').on(table.workspaceId),
+    uniqueIndex('ask_chunks_session_source_ord_key').on(
+      table.voiceSessionId,
+      table.sourceKind,
+      table.ord,
+    ),
+  ],
+);
 
 export const usersRelations = relations(users, ({ many }) => ({
   identities: many(authIdentities),

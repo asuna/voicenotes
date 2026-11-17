@@ -96,6 +96,24 @@ _Avoid_: Folder, Project
 A revocable read-only publication outside normal workspace membership containing a note and, when explicitly selected, its transcript. Each share has independent password, expiry, and revocation settings.
 _Avoid_: Public Note, Shared Session
 
+### Ask AI
+
+**Ask AI（问答）**:
+A grounded answer generated from numbered transcript and note passages the asker can already read. Session ask reads one voice session; workspace ask reads the whole workspace knowledge base. Answers are never saved as domain content.
+_Avoid_: Chatbot, Assistant
+
+**Knowledge Base（知识库）**:
+The workspace-scoped, derived retrieval view of transcripts and notes used by workspace Ask AI. It is rebuildable and never authoritative: content tables stay the source of truth.
+_Avoid_: Vector Store, Index
+
+**Retrieval Mode（检索方式）**:
+A workspace setting choosing how workspace Ask AI finds passages: keyword over the search projection (default) or vector over embedded chunks.
+_Avoid_: Search Engine
+
+**Embedding Provider（嵌入供应商）**:
+A model service that turns text into vectors for vector retrieval. It is resolved independently and only needed when the workspace selects vector retrieval.
+_Avoid_: LLM, Summary Provider
+
 ### Processing and lifecycle
 
 **Transcription Provider（转录供应商）**:

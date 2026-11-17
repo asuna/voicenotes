@@ -82,6 +82,7 @@ export function AppSidebar({
   const nav = [
     { href: '/home', label: dict.nav.home, icon: 'home' as const, active: pathname.startsWith('/home') },
     { href: '/sessions', label: dict.nav.sessions, icon: 'recording' as const, active: pathname.startsWith('/sessions') },
+    { href: '/ask', label: dict.nav.ask, icon: 'sparkles' as const, active: pathname.startsWith('/ask') },
     { href: '/settings', label: dict.nav.settings, icon: 'settings' as const, active: pathname.startsWith('/settings') },
   ];
 

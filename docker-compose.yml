@@ -2,7 +2,9 @@ name: voicenotes
 
 services:
   postgres:
-    image: postgres:17-alpine
+    # pgvector adds the optional extension behind Workspace Ask AI's vector
+    # retrieval mode; keyword mode needs nothing from it.
+    image: pgvector/pgvector:pg17
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-voicenotes}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-voicenotes}

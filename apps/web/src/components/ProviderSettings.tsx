@@ -8,7 +8,7 @@ import { SelectCombobox } from '@/components/ui/select-combobox';
 
 export interface ProviderConfigMetaDto {
   scope: string;
-  capability: 'transcription' | 'summary';
+  capability: 'transcription' | 'summary' | 'embedding';
   provider: string;
   model: string;
   baseUrl: string | null;
@@ -17,7 +17,10 @@ export interface ProviderConfigMetaDto {
   updatedAt: string;
 }
 
-const PROVIDERS_BY_CAPABILITY: Record<'transcription' | 'summary', Array<{ value: string; label: string }>> = {
+const PROVIDERS_BY_CAPABILITY: Record<
+  'transcription' | 'summary' | 'embedding',
+  Array<{ value: string; label: string }>
+> = {
   transcription: [
     { value: 'openai', label: 'OpenAI' },
     { value: 'elevenlabs', label: 'ElevenLabs' },
@@ -27,8 +30,20 @@ const PROVIDERS_BY_CAPABILITY: Record<'transcription' | 'summary', Array<{ value
     { value: 'openai', label: 'OpenAI' },
     { value: 'openai-compatible', label: 'OpenAI-compatible' },
   ],
+  embedding: [
+    { value: 'openai', label: 'OpenAI' },
+    { value: 'openai-compatible', label: 'OpenAI-compatible' },
+  ],
 };
 
+function capabilityLabel(
+  dict: Dictionary,
+  capability: 'transcription' | 'summary' | 'embedding',
+): string {
+  if (capability === 'transcription') return dict.providers.transcription;
+  if (capability === 'embedding') return dict.providers.embedding;
+  return dict.providers.summary;
+}
 function outcomeMessage(dict: Dictionary, reason?: string): string {
   switch (reason) {
     case 'provider_auth_failed':
@@ -47,7 +62,7 @@ function CapabilityForm({
   onCleared,
 }: {
   dict: Dictionary;
-  capability: 'transcription' | 'summary';
+  capability: 'transcription' | 'summary' | 'embedding';
   initial: ProviderConfigMetaDto | null;
   onCleared: () => void;
 }) {
@@ -120,14 +135,14 @@ function CapabilityForm({
   return (
     <form
       className="provider-capability"
-      aria-label={capability === 'transcription' ? dict.providers.transcription : dict.providers.summary}
+      aria-label={capabilityLabel(dict, capability)}
       onSubmit={(event) => {
         event.preventDefault();
         void handle('save');
       }}
     >
       <h3 className="section-title">
-        {capability === 'transcription' ? dict.providers.transcription : dict.providers.summary}
+        {capabilityLabel(dict, capability)}
         <span
           className="config-state"
           data-state={initial ? 'configured' : 'unset'}
@@ -182,11 +197,11 @@ function CapabilityForm({
           placeholder={
             provider === 'microsoft'
               ? 'https://<resource>.cognitiveservices.azure.com'
-              : capability === 'summary' && provider === 'openai-compatible'
+              : capability !== 'transcription' && provider === 'openai-compatible'
                 ? 'https://'
                 : ''
           }
-          required={provider === 'microsoft' || (capability === 'summary' && provider === 'openai-compatible')}
+          required={provider === 'microsoft' || (capability !== 'transcription' && provider === 'openai-compatible')}
           onChange={(event) => setBaseUrl(event.target.value)}
         />
       </div>
@@ -229,7 +244,11 @@ export function ProviderSettings({
   initial,
 }: {
   dict: Dictionary;
-  initial: { transcription: ProviderConfigMetaDto | null; summary: ProviderConfigMetaDto | null };
+  initial: {
+    transcription: ProviderConfigMetaDto | null;
+    summary: ProviderConfigMetaDto | null;
+    embedding: ProviderConfigMetaDto | null;
+  };
 }) {
   const router = useRouter();
   const [configs, setConfigs] = useState(initial);
@@ -256,6 +275,15 @@ export function ProviderSettings({
           initial={configs.summary}
           onCleared={() => {
             setConfigs((current) => ({ ...current, summary: null }));
+            router.refresh();
+          }}
+        />
+        <CapabilityForm
+          dict={dict}
+          capability="embedding"
+          initial={configs.embedding}
+          onCleared={() => {
+            setConfigs((current) => ({ ...current, embedding: null }));
             router.refresh();
           }}
         />

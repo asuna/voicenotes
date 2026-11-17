@@ -7,7 +7,7 @@ export type ThemePreference = 'light' | 'dark' | 'system';
 interface Dict {
   appName: string;
   tagline: string;
-  nav: { home: string; sessions: string; settings: string };
+  nav: { home: string; sessions: string; ask: string; settings: string };
   a11y: { skipToContent: string };
   shell: {
     collapse: string;
@@ -250,6 +250,30 @@ interface Dict {
     hint: string;
     jumpTo: string;
   };
+  ask: {
+    tab: string;
+    title: string;
+    sessionTitle: string;
+    sessionHint: string;
+    workspaceTitle: string;
+    workspaceHint: string;
+    placeholder: string;
+    send: string;
+    stop: string;
+    thinking: string;
+    retrieving: string;
+    indexing: string;
+    sources: string;
+    sourceTranscript: string;
+    sourceNote: string;
+    emptySession: string;
+    emptyWorkspace: string;
+    error: string;
+    notConfigured: string;
+    suggestionsSession: string[];
+    suggestionsWorkspace: string[];
+    disclaimer: string;
+  };
   settings: {
     title: string;
     account: string;
@@ -259,12 +283,30 @@ interface Dict {
     tabAccount: string;
     tabWorkspace: string;
     tabProviders: string;
+    ask: {
+      title: string;
+      description: string;
+      mode: string;
+      keyword: string;
+      keywordHint: string;
+      vector: string;
+      vectorHint: string;
+      save: string;
+      saving: string;
+      saved: string;
+      reindex: string;
+      reindexing: string;
+      reindexed: string;
+      embeddingMissing: string;
+      adminOnly: string;
+    };
   };
   providers: {
     title: string;
     description: string;
     transcription: string;
     summary: string;
+    embedding: string;
     provider: string;
     model: string;
     baseUrl: string;
@@ -539,7 +581,7 @@ interface Dict {
 const zh: Dict = {
   appName: '语音摘要',
   tagline: '把录音变成可检索、可修订、可分享的文字成果',
-  nav: { home: '首页', sessions: '语音会话', settings: '设置' },
+  nav: { home: '首页', sessions: '语音会话', ask: '问答', settings: '设置' },
   shell: {
     collapse: '收起侧边栏',
     expand: '展开侧边栏',
@@ -900,6 +942,8 @@ const zh: Dict = {
       'workspace.create': '创建工作空间',
       'workspace.rename': '重命名工作空间',
       'workspace.hotwords': '更新术语与热词',
+      'workspace.ask_settings': '更新问答检索方式',
+      'workspace.ask_reindex': '重建问答索引',
       'workspace.retention_policy': '更新保留策略',
       'workspace.member.add': '添加成员',
       'workspace.member.remove': '移除成员',
@@ -956,6 +1000,30 @@ const zh: Dict = {
     hint: '点击节点可折叠或展开分支；点击时间标记跳转到录音中的位置。',
     jumpTo: '跳转到录音 {time}',
   },
+  ask: {
+    tab: '问答',
+    title: 'AI 问答',
+    sessionTitle: '问这段录音',
+    sessionHint: '回答只依据当前会话的转录稿和摘要，并标注来源。',
+    workspaceTitle: '问整个工作区',
+    workspaceHint: '把工作区里的转录稿和摘要当作知识库，回答会标注来源会话。',
+    placeholder: '输入问题，例如：这次会议决定了什么？',
+    send: '提问',
+    stop: '停止',
+    thinking: '思考中…',
+    retrieving: '正在检索相关内容…',
+    indexing: '首次使用，正在建立知识库索引…',
+    sources: '引用来源',
+    sourceTranscript: '转录',
+    sourceNote: '摘要',
+    emptySession: '还没有转录稿或摘要，完成转写后再来提问。',
+    emptyWorkspace: '工作区里还没有可检索的转录稿。',
+    error: '问答失败',
+    notConfigured: '尚未配置可用的摘要供应商，无法生成回答。',
+    suggestionsSession: ['这次会议的关键决定是什么？', '有哪些待办事项和负责人？', '用三句话总结这段录音。'],
+    suggestionsWorkspace: ['最近讨论了哪些主题？', '哪些会话提到了预算？', '汇总近期的决定和待办。'],
+    disclaimer: '回答由 AI 生成，请核对引用来源。',
+  },
   settings: {
     title: '设置',
     account: '用户信息',
@@ -965,12 +1033,30 @@ const zh: Dict = {
     tabAccount: '账号',
     tabWorkspace: '工作区',
     tabProviders: '供应商',
+    ask: {
+      title: 'AI 问答知识库',
+      description: '工作区问答可以查询整个工作区的内容。关键词检索开箱即用；向量检索语义召回更好，但需要 pgvector 数据库和嵌入供应商，并占用额外存储。',
+      mode: '检索方式',
+      keyword: '关键词检索（默认）',
+      keywordHint: '使用现有搜索投影，无需额外配置或存储。',
+      vector: '向量检索',
+      vectorHint: '需要 pgvector 数据库和嵌入供应商；首次提问会建立索引。',
+      save: '保存',
+      saving: '保存中…',
+      saved: '已保存。',
+      reindex: '重建索引',
+      reindexing: '重建中…',
+      reindexed: '索引已清除，下次提问会重新建立。',
+      embeddingMissing: '尚未配置嵌入供应商，向量检索会失败。',
+      adminOnly: '只有工作区所有者或管理员可以修改。',
+    },
   },
   providers: {
     title: '处理供应商',
     description: '分别为转录与摘要选择默认供应商。凭证加密保存，且不会再次显示。',
     transcription: '转录（Transcription）',
     summary: '摘要生成（Summary）',
+    embedding: '嵌入（Embeddings）',
     provider: '供应商',
     model: '模型',
     baseUrl: '服务地址',
@@ -1150,7 +1236,7 @@ const zh: Dict = {
 const en: Dict = {
   appName: 'Voice Notes',
   tagline: 'Turn spoken recordings into searchable, editable, shareable text',
-  nav: { home: 'Home', sessions: 'Voice Sessions', settings: 'Settings' },
+  nav: { home: 'Home', sessions: 'Voice Sessions', ask: 'Ask AI', settings: 'Settings' },
   shell: {
     collapse: 'Collapse sidebar',
     expand: 'Expand sidebar',
@@ -1511,6 +1597,8 @@ const en: Dict = {
       'workspace.create': 'Workspace created',
       'workspace.rename': 'Workspace renamed',
       'workspace.hotwords': 'Terms & hotwords updated',
+      'workspace.ask_settings': 'Ask AI retrieval mode updated',
+      'workspace.ask_reindex': 'Ask AI index rebuilt',
       'workspace.retention_policy': 'Retention policy updated',
       'workspace.member.add': 'Member added',
       'workspace.member.remove': 'Member removed',
@@ -1567,6 +1655,30 @@ const en: Dict = {
     hint: 'Click a node to collapse or expand its branch; click a time chip to jump to that point in the recording.',
     jumpTo: 'Jump to {time} in the recording',
   },
+  ask: {
+    tab: 'Ask AI',
+    title: 'Ask AI',
+    sessionTitle: 'Ask about this session',
+    sessionHint: 'Answers use only this session’s transcript and note, with numbered sources.',
+    workspaceTitle: 'Ask the whole workspace',
+    workspaceHint: 'The workspace’s transcripts and notes become a knowledge base; answers cite sessions.',
+    placeholder: 'Ask a question, e.g. what did this meeting decide?',
+    send: 'Ask',
+    stop: 'Stop',
+    thinking: 'Thinking…',
+    retrieving: 'Retrieving relevant passages…',
+    indexing: 'First run: building the knowledge index…',
+    sources: 'Sources',
+    sourceTranscript: 'Transcript',
+    sourceNote: 'Note',
+    emptySession: 'No transcript or note yet. Ask again once transcription completes.',
+    emptyWorkspace: 'This workspace has no transcripts to search yet.',
+    error: 'Ask AI failed',
+    notConfigured: 'No summary provider is configured, so answers cannot be generated.',
+    suggestionsSession: ['What were the key decisions?', 'What action items and owners came up?', 'Summarize this recording in three sentences.'],
+    suggestionsWorkspace: ['What topics came up recently?', 'Which sessions mention the budget?', 'Summarize recent decisions and follow-ups.'],
+    disclaimer: 'AI-generated; check the cited sources.',
+  },
   settings: {
     title: 'Settings',
     account: 'User profile',
@@ -1576,6 +1688,23 @@ const en: Dict = {
     tabAccount: 'Account',
     tabWorkspace: 'Workspace',
     tabProviders: 'Providers',
+    ask: {
+      title: 'Ask AI knowledge base',
+      description: 'Workspace ask can query everything in the workspace. Keyword retrieval works with no extra setup; vector retrieval recalls semantically but needs a pgvector database and an embedding provider, plus extra storage.',
+      mode: 'Retrieval',
+      keyword: 'Keyword (default)',
+      keywordHint: 'Uses the existing search projection; no extra configuration or storage.',
+      vector: 'Vector',
+      vectorHint: 'Needs a pgvector database and an embedding provider; the first question builds the index.',
+      save: 'Save',
+      saving: 'Saving…',
+      saved: 'Saved.',
+      reindex: 'Rebuild index',
+      reindexing: 'Rebuilding…',
+      reindexed: 'Index cleared; the next question rebuilds it.',
+      embeddingMissing: 'No embedding provider is configured, so vector retrieval will fail.',
+      adminOnly: 'Only a workspace owner or administrator can change this.',
+    },
   },
   providers: {
     title: 'Processing providers',
@@ -1583,6 +1712,7 @@ const en: Dict = {
       'Choose the default provider for transcription and note generation separately. Credentials are encrypted and never shown again.',
     transcription: 'Transcription',
     summary: 'Summary',
+    embedding: 'Embeddings',
     provider: 'Provider',
     model: 'Model',
     baseUrl: 'Service URL',

@@ -51,6 +51,7 @@ export const API_TAGS: Array<{ name: string; description: string }> = [
   { name: 'Notifications', description: 'In-app notifications for failed or expiring work.' },
   { name: 'Providers', description: 'Transcription and summary provider configuration.' },
   { name: 'Settings', description: 'Workspace-level settings outside provider configs.' },
+  { name: 'Ask', description: 'Grounded question answering over one transcript or the whole workspace.' },
   { name: 'Ops', description: 'System Administrator surfaces: users, policy and health.' },
 ];
 
@@ -863,6 +864,75 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     response: { 200: ok, 403: forbidden },
   },
 
+  // ------------------------------------------------------------------- Ask
+  'POST /api/sessions/:id/ask': {
+    tag: 'Ask',
+    summary: 'Ask AI about one voice session',
+    description:
+      'Server-sent events: `status` (retrieving), `sources` (numbered transcript/note passages), `delta` (answer text), then `done`, or `error` with a stable code. Answers cite sources as `[n]`; nothing outside the session is used.',
+    params: sessionId,
+    body: {
+      type: 'object',
+      required: ['question'],
+      properties: {
+        question: { type: 'string', minLength: 1, maxLength: 2000 },
+        history: {
+          type: 'array',
+          maxItems: 12,
+          description: 'Earlier turns for follow-up questions; never persisted.',
+          items: {
+            type: 'object',
+            required: ['role', 'content'],
+            properties: {
+              role: { type: 'string', enum: ['user', 'assistant'] },
+              content: { type: 'string', maxLength: 4000 },
+            },
+          },
+        },
+      },
+    },
+    produces: ['text/event-stream'],
+    response: { 200: { description: 'SSE stream', content: { 'text/event-stream': { schema: { type: 'string' } } } }, 404: notFound, 409: conflict },
+  },
+  'POST /api/ask': {
+    tag: 'Ask',
+    summary: 'Ask AI across the workspace',
+    description:
+      'Same SSE contract as the session endpoint. Retrieval follows the workspace setting: keyword over the search projection, or vector over the indexed knowledge base.',
+    body: {
+      type: 'object',
+      required: ['question'],
+      properties: {
+        question: { type: 'string', minLength: 1, maxLength: 2000 },
+        history: { type: 'array', maxItems: 12, items: { type: 'object' } },
+      },
+    },
+    produces: ['text/event-stream'],
+    response: { 200: { description: 'SSE stream', content: { 'text/event-stream': { schema: { type: 'string' } } } }, 409: conflict },
+  },
+  'GET /api/workspace/ask-settings': {
+    tag: 'Ask',
+    summary: 'Workspace Ask AI settings',
+    response: { 200: ok },
+  },
+  'PUT /api/workspace/ask-settings': {
+    tag: 'Ask',
+    summary: 'Save the retrieval mode',
+    description: '`keyword` needs no extra infrastructure; `vector` requires a pgvector database and an embedding provider.',
+    body: {
+      type: 'object',
+      required: ['retrievalMode'],
+      properties: { retrievalMode: { type: 'string', enum: ['keyword', 'vector'] } },
+    },
+    response: { 200: ok, 403: forbidden },
+  },
+  'POST /api/workspace/ask-reindex': {
+    tag: 'Ask',
+    summary: 'Drop the workspace vector index',
+    description: 'The next workspace ask rebuilds it with the current embedding provider and model.',
+    response: { 200: ok, 403: forbidden, 409: conflict },
+  },
+
   // --------------------------------------------------------- Notifications
   'GET /api/notifications': { tag: 'Notifications', summary: 'Unread notifications', response: { 200: ok, 401: unauthorized } },
   'POST /api/notifications/:id/read': { tag: 'Notifications', summary: 'Mark one notification read', params: sessionId, response: { 200: ok, 404: notFound } },
@@ -904,7 +974,7 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     body: {
       type: 'object',
       properties: {
-        purpose: { type: 'string', enum: ['transcription', 'summary'] },
+        capability: { type: 'string', enum: ['transcription', 'summary', 'embedding'] },
         provider: { type: 'string' },
         model: { type: 'string' },
         baseUrl: { type: 'string' },
@@ -916,13 +986,13 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
   'PUT /api/settings/provider-configs': {
     tag: 'Providers',
     summary: 'Save provider configuration',
-    body: { type: 'object', properties: { purpose: { type: 'string', enum: ['transcription', 'summary'] }, provider: { type: 'string' }, model: { type: 'string' }, baseUrl: { type: 'string' }, credential: { type: 'string' } } },
+    body: { type: 'object', properties: { capability: { type: 'string', enum: ['transcription', 'summary', 'embedding'] }, provider: { type: 'string' }, model: { type: 'string' }, baseUrl: { type: 'string' }, credential: { type: 'string' }, scope: { type: 'string', enum: ['instance', 'workspace'] } } },
     response: { 200: ok, 403: forbidden, 400: validation },
   },
   'DELETE /api/settings/provider-configs': {
     tag: 'Providers',
     summary: 'Remove provider configuration',
-    query: { type: 'object', required: ['purpose'], properties: { purpose: { type: 'string', enum: ['transcription', 'summary'] }, scope: { type: 'string', enum: ['instance', 'workspace'] } } },
+    query: { type: 'object', required: ['capability'], properties: { capability: { type: 'string', enum: ['transcription', 'summary', 'embedding'] }, scope: { type: 'string', enum: ['instance', 'workspace'] } } },
     response: { 200: ok, 403: forbidden },
   },
 

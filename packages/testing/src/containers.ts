@@ -21,7 +21,9 @@ export function startBackendContainers(): Promise<BackendContainers> {
   if (!shared) {
     shared = (async () => {
       const [pg, redisC] = await Promise.all([
-        new PostgreSqlContainer('postgres:17-alpine').start(),
+        // pgvector image (same PostgreSQL 17 major) so Workspace Ask AI's
+        // optional vector retrieval has the extension available in tests.
+        new PostgreSqlContainer('pgvector/pgvector:pg17').start(),
         new RedisContainer('redis:7-alpine').start(),
       ]);
       const databaseUrl = pg.getConnectionUri();

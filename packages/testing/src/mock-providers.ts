@@ -60,6 +60,25 @@ const MICROSOFT_TRANSCRIPTION_OK = {
 };
 
 /**
+ * Deterministic 16-dimension bag-of-tokens vector. Texts that share tokens
+ * score higher cosine similarity, which is enough to prove retrieval ranking
+ * without shipping a real embedding model to tests.
+ */
+function mockEmbedding(text: string): number[] {
+  const vector = new Array<number>(16).fill(0);
+  const tokens = text.toLowerCase().match(/[a-z0-9]+|[\u3400-\u9fff]{1,2}/g) ?? [];
+  for (const token of tokens) {
+    let hash = 0;
+    for (const char of token) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
+    const bucket = hash % 16;
+    vector[bucket] = (vector[bucket] ?? 0) + 1;
+  }
+  if (tokens.length === 0) vector[0] = 1;
+  const norm = Math.sqrt(vector.reduce((sum, value) => sum + value * value, 0)) || 1;
+  return vector.map((value) => Number((value / norm).toFixed(6)));
+}
+
+/**
  * Controlled provider endpoints for contract tests. Scenario prefixes
  * (/slowtx/, /slow/, /ratelimited/, /malformed/, /wrongshape/) compose with
  * provider paths; auth is accepted only for the literal key "good-key".
@@ -67,6 +86,8 @@ const MICROSOFT_TRANSCRIPTION_OK = {
  * Provider paths:
  *   POST|GET …/v1/models                    Bearer auth; model list
  *   POST …/v1/audio/transcriptions          OpenAI verbose_json (EN segments)
+ *   POST …/v1/chat/completions (stream)     SSE deltas for Ask AI
+ *   POST …/v1/embeddings                    deterministic 16-dim vectors
  *   POST …/v1/speech-to-text/convert        ElevenLabs scribe JSON (ZH segments)
  *   GET|POST …/v1/user                      ElevenLabs account probe
  *   POST …/sts/v1.0/issueToken             Microsoft Speech key probe
@@ -148,6 +169,55 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
         return;
       }
       return respondLater(200, TRANSCRIPTION_OK);
+    }
+
+    // OpenAI chat completions streamed as SSE (Ask AI). The real client asks
+    // with `accept: text/event-stream`; the summary pipeline never does.
+    if (url.endsWith('/chat/completions') && request.headers.accept === 'text/event-stream') {
+      if (!authorized) return respond(401, { error: { message: 'bad key' } });
+      if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
+      if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      response.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-cache',
+        connection: 'keep-alive',
+      });
+      for (const text of ['This is the ', 'mock answer. ', '[1]']) {
+        response.write(
+          `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`,
+        );
+      }
+      response.write('data: [DONE]\n\n');
+      response.end();
+      return;
+    }
+
+    // OpenAI embeddings (Workspace Ask AI vector retrieval). Deterministic
+    // 16-dimension bag-of-tokens vectors so cosine ranking is meaningful in
+    // tests: texts sharing tokens land close together.
+    if (url.endsWith('/embeddings')) {
+      if (!authorized) return respond(401, { error: { message: 'bad key' } });
+      if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
+      if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
+      if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
+      request.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+            input?: string | string[];
+          };
+          const texts = Array.isArray(body.input) ? body.input : [body.input ?? ''];
+          respond(200, {
+            object: 'list',
+            model: 'mock-embedding',
+            data: texts.map((text, index) => ({ index, embedding: mockEmbedding(text) })),
+          });
+        } catch {
+          respond(400, { error: { message: 'bad request' } });
+        }
+      });
+      return;
     }
 
     // OpenAI chat completions (summary providers).

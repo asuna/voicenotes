@@ -615,7 +615,7 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .account-panel { display: grid; grid-template-columns: minmax(140px, 0.5fr) minmax(0, 1fr); gap: 1.5rem; }
 .account-panel .section-title { display: flex; align-items: center; gap: 0.6rem; }
 .providers-section > .hint { margin: 0.5rem 0 1.25rem; }
-.provider-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.provider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; }
 .provider-capability { min-width: 0; padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--panel-radius); background: var(--surface); box-shadow: var(--shadow); }
 .provider-capability > .section-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.65rem; padding-bottom: 1.25rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border); font-size: 0.95rem; }
 .ops-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }

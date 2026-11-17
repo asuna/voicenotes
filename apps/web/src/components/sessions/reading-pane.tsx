@@ -13,6 +13,7 @@ import { SessionDetailHeader } from '@/components/sessions/SessionDetailHeader';
 import { MoveSessionButton } from '@/components/MoveSessionButton';
 import { SessionMobileMenu } from '@/components/SessionMobileMenu';
 import { MindMap, type MindMapRoot } from '@/components/MindMap';
+import { SessionAskChat } from '@/components/AskChat';
 import { TranscriptEditBar } from '@/components/TranscriptEdit';
 import { TabLinks } from '@/components/ui/tab-links';
 import { Icon } from '@/components/Icon';
@@ -89,7 +90,7 @@ export interface SessionDetail {
   };
 }
 
-const TAB_KEYS = ['transcript', 'note', 'mindmap', 'share'] as const;
+const TAB_KEYS = ['transcript', 'note', 'mindmap', 'ask', 'share'] as const;
 export type ReadingTab = (typeof TAB_KEYS)[number];
 
 function formatTime(ms: number): string {
@@ -152,7 +153,9 @@ export function SessionReadingPane({
           ? dict.note.title
           : key === 'mindmap'
             ? dict.mindmap.title
-            : dict.share.title,
+            : key === 'ask'
+              ? dict.ask.tab
+              : dict.share.title,
   }));
 
   return (
@@ -200,7 +203,9 @@ export function SessionReadingPane({
               ? // The transcript panel scrolls on its own: metadata card on top,
                 // segment list filling the rest.
                 'flex flex-1 min-h-0 flex-col gap-3 px-4 pt-3 sm:px-6 sm:pt-4 ds-page-enter'
-              : 'flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 ds-page-enter'
+              : tab === 'ask'
+                ? 'flex flex-1 min-h-0 flex-col px-4 pt-3 sm:px-6 sm:pt-4 ds-page-enter'
+                : 'flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 ds-page-enter'
           }
         >
         {tab === 'transcript' ? (
@@ -226,6 +231,16 @@ export function SessionReadingPane({
               </p>
             )}
           </div>
+        ) : null}
+
+        {tab === 'ask' ? (
+          detail.transcript ? (
+            <SessionAskChat dict={dict} sessionId={detail.session.id} />
+          ) : (
+            <div className="ds-card p-5" data-testid="ask-empty">
+              <p className="empty-state">{dict.ask.emptySession}</p>
+            </div>
+          )
         ) : null}
 
         {tab === 'note' ? (
