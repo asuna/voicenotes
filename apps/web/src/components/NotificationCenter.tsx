@@ -1,42 +1,23 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api-client';
-import type { Dictionary } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
+import type { Dictionary } from '@/lib/i18n';
+import {
+  markNotificationRead,
+  subscribeNotifications,
+  type NotificationDto,
+} from '@/lib/notifications';
 
-interface NotificationDto {
-  id: string;
-  kind: string;
-  title: string;
-  summary: string;
-  read: boolean;
-  createdAt: string;
-  voiceSessionId: string | null;
-}
-
+/**
+ * Top-right unread bell. Shares the notification store with the bottom-right
+ * toast dock, so either surface can dismiss an item and both update.
+ */
 export function NotificationCenter({ dict }: { dict: Dictionary }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationDto[]>([]);
 
-  async function load() {
-    const response = await apiFetch('/api/notifications?unread=true');
-    if (response?.ok) {
-      const body = (await response.json()) as { notifications: NotificationDto[] };
-      setItems(body.notifications);
-    }
-  }
-
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-
-  async function markRead(id: string) {
-    await apiFetch(`/api/notifications/${id}/read`, { method: 'POST' });
-    setItems((current) => current.filter((item) => item.id !== id));
-  }
+  useEffect(() => subscribeNotifications(setItems), []);
 
   return (
     <div className="notification-center">
@@ -79,7 +60,7 @@ export function NotificationCenter({ dict }: { dict: Dictionary }) {
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => void markRead(item.id)}
+                    onClick={() => void markNotificationRead(item.id)}
                   >
                     {dict.notifications.markRead}
                   </button>

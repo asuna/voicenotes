@@ -417,6 +417,8 @@ interface Dict {
     title: string;
     empty: string;
     markRead: string;
+    dismiss: string;
+    dismissAll: string;
   };
   transcriptEdit: {
     edit: string;
@@ -966,6 +968,8 @@ const zh: Dict = {
     title: '通知',
     empty: '暂无未读通知。',
     markRead: '标为已读',
+    dismiss: '忽略',
+    dismissAll: '全部忽略',
   },
   hotwords: {
     title: '术语与热词',
@@ -1621,6 +1625,8 @@ const en: Dict = {
     title: 'Notifications',
     empty: 'No unread notifications.',
     markRead: 'Mark read',
+    dismiss: 'Dismiss',
+    dismissAll: 'Dismiss all',
   },
   hotwords: {
     title: 'Terms & hotwords',
