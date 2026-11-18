@@ -248,6 +248,9 @@ export function SessionReadingPane({
         {tab === 'note' ? (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,320px)] items-start">
             <div className="ds-card p-5 min-w-0" data-testid="note-disclosure">
+              {/* Regenerating is an action on the note, so it sits above it: the
+                  note itself can be long and the button was below the fold. */}
+              {detail.transcript ? <NotePreviewControls dict={dict} sessionId={detail.session.id} /> : null}
               {detail.note ? (
                 // Keyed by version: a restore (or any outside write) bumps it, so the
                 // editor remounts with the new note instead of keeping its own state.
@@ -264,7 +267,6 @@ export function SessionReadingPane({
                     : dict.note.empty}
                 </p>
               )}
-              {detail.transcript ? <NotePreviewControls dict={dict} sessionId={detail.session.id} /> : null}
             </div>
 
             <div className="space-y-4 min-w-0">
