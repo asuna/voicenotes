@@ -3,13 +3,14 @@ import { apiFetch } from '@/lib/api-server';
 import { getDictionary, getLocale } from '@/lib/prefs';
 import { UserAdministration, type AdminUserDto } from '@/components/UserAdministration';
 import { AuditLog } from '@/components/AuditLog';
+import { ProviderSettings, type ProviderConfigMetaDto } from '@/components/ProviderSettings';
 import { PageTabs } from '@/components/PageTabs';
 
 export const metadata = { title: 'System administration' };
 
 /** Keep the tab ids on the server: a 'use client' module's exports are client
  *  references here, not usable values. */
-const OPS_TAB_IDS = ['users', 'audit', 'system'] as const;
+const OPS_TAB_IDS = ['users', 'providers', 'audit', 'system'] as const;
 type OpsTab = (typeof OPS_TAB_IDS)[number];
 
 interface OpsHealth {
@@ -38,10 +39,18 @@ interface OpsUsage {
   audioSeconds: number;
 }
 
+interface ProviderConfigs {
+  transcription: ProviderConfigMetaDto | null;
+  summary: ProviderConfigMetaDto | null;
+  embedding: ProviderConfigMetaDto | null;
+}
+
 /**
- * Instance administration, grouped into three tabs (users / audit / system) so
- * the page stops stacking every panel at once. The active tab lives in ?tab=,
- * and only that tab's panels are fetched and rendered.
+ * Instance administration, grouped into tabs (users / providers / audit /
+ * system) so the page stops stacking every panel at once. Processing providers
+ * live here rather than in Settings: they are instance-wide configuration that
+ * belongs to the System Administrator. The active tab lives in ?tab=, and only
+ * that tab's panels are fetched and rendered.
  */
 export default async function OpsPage({
   searchParams,
@@ -64,12 +73,13 @@ export default async function OpsPage({
     ? ((await registrationRes.json()) as { enabled: boolean })
     : null;
 
-  const [usersRes, meRes, healthRes, processingRes, usageRes] = await Promise.all([
+  const [usersRes, meRes, healthRes, processingRes, usageRes, configsRes] = await Promise.all([
     activeTab === 'users' ? apiFetch('/api/ops/users') : null,
     activeTab === 'users' ? apiFetch('/api/auth/me') : null,
     activeTab === 'system' ? apiFetch('/api/ops/health') : null,
     activeTab === 'system' ? apiFetch('/api/ops/processing') : null,
     activeTab === 'system' ? apiFetch('/api/ops/usage') : null,
+    activeTab === 'providers' ? apiFetch('/api/settings/provider-configs?scope=instance') : null,
   ]);
   const currentUserId = meRes?.ok
     ? ((await meRes.json()) as { user: { id: string } }).user.id
@@ -82,6 +92,9 @@ export default async function OpsPage({
     ? ((await processingRes.json()) as OpsProcessing)
     : null;
   const usage: OpsUsage | null = usageRes?.ok ? ((await usageRes.json()) as OpsUsage) : null;
+  const configs: ProviderConfigs = configsRes?.ok
+    ? ((await configsRes.json()) as ProviderConfigs)
+    : { transcription: null, summary: null, embedding: null };
 
   return (
     <div className="ops-page">
@@ -92,6 +105,7 @@ export default async function OpsPage({
         testIdPrefix="ops"
         tabs={[
           { id: 'users', label: dict.ops.users },
+          { id: 'providers', label: dict.providers.title },
           { id: 'audit', label: dict.audit.title },
           { id: 'system', label: dict.ops.system },
         ]}
@@ -106,6 +120,13 @@ export default async function OpsPage({
               initialRegistrationEnabled={registration.enabled}
             />
           ) : <p className="error-banner" role="alert">{dict.errors.fallback}</p>
+        ) : null}
+        {activeTab === 'providers' ? (
+          configsRes?.ok ? (
+            <ProviderSettings dict={dict} initial={configs} />
+          ) : (
+            <p className="error-banner" role="alert">{dict.errors.fallback}</p>
+          )
         ) : null}
         {activeTab === 'audit' ? <AuditLog dict={dict} locale={locale} /> : null}
         {activeTab === 'system' ? (

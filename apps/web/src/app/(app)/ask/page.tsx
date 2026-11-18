@@ -12,9 +12,10 @@ export const metadata = { title: 'Ask AI' };
  */
 export default async function AskPage() {
   const dict = await getDictionary();
-  const [askResponse, effectiveResponse] = await Promise.all([
+  const [askResponse, effectiveResponse, meResponse] = await Promise.all([
     apiFetch('/api/workspace/ask-settings'),
     apiFetch('/api/settings/effective'),
+    apiFetch('/api/auth/me'),
   ]);
   const retrievalMode =
     askResponse?.ok && ((await askResponse.json()) as { retrievalMode?: string }).retrievalMode === 'vector'
@@ -22,6 +23,11 @@ export default async function AskPage() {
       : 'keyword';
   const embeddingConfigured = effectiveResponse?.ok
     ? ((await effectiveResponse.json()) as { embedding: unknown }).embedding !== null
+    : false;
+  // Providers are instance configuration, so only the System Administrator can
+  // act on the missing embedding provider; everyone else is pointed at them.
+  const isSystemAdmin = meResponse?.ok
+    ? ((await meResponse.json()) as { user: { isSystemAdmin: boolean } }).user.isSystemAdmin
     : false;
 
   return (
@@ -41,7 +47,11 @@ export default async function AskPage() {
       {retrievalMode === 'vector' && !embeddingConfigured ? (
         <div className="error-banner mb-3" role="status" data-testid="ask-embedding-hint">
           {dict.settings.ask.embeddingMissing}{' '}
-          <a href="/settings?tab=providers">{dict.nav.settings}</a>
+          {isSystemAdmin ? (
+            <a href="/ops?tab=providers">{dict.settings.admin}</a>
+          ) : (
+            dict.identity.providerHint
+          )}
         </div>
       ) : null}
       <AskChat dict={dict} endpoint="/api/ask" scope="workspace" />

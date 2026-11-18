@@ -67,8 +67,8 @@ async function expectNoOverflow(page: Page) {
 test('pages scroll at narrow viewports (settings and home)', async ({ page }) => {
   await login(page);
   await preferences(page, viewports[3]); // 390x844
-  // Provider forms are the tallest settings tab, so they exercise the scroll guard.
-  for (const path of ['/home', '/settings?tab=providers']) {
+  // Provider forms are the tallest administration tab, so they exercise the scroll guard.
+  for (const path of ['/home', '/ops?tab=providers']) {
     await page.goto(path);
     const scrolled = await page.evaluate(() => {
       const root = document.getElementById('main-content');

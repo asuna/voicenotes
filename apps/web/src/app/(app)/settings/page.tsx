@@ -1,6 +1,5 @@
 import { apiFetch } from '@/lib/api-server';
 import { getDictionary } from '@/lib/prefs';
-import { ProviderSettings, type ProviderConfigMetaDto } from '@/components/ProviderSettings';
 import { WorkspaceMembers } from '@/components/WorkspaceMembers';
 import { HotwordSettings } from '@/components/HotwordSettings';
 import { AskSettings } from '@/components/AskSettings';
@@ -12,13 +11,7 @@ export const metadata = { title: 'Settings' };
 
 /** Keep the tab ids on the server: a 'use client' module's exports are client
  *  references here, not usable values. */
-const SETTINGS_TAB_IDS: SettingsTab[] = ['account', 'workspace', 'providers'];
-
-interface SettingsPayload {
-  transcription: ProviderConfigMetaDto | null;
-  summary: ProviderConfigMetaDto | null;
-  embedding: ProviderConfigMetaDto | null;
-}
+const SETTINGS_TAB_IDS: SettingsTab[] = ['account', 'workspace'];
 
 interface SessionPayload {
   user: { id: string; email: string; displayName: string; locale: string; isSystemAdmin: boolean };
@@ -26,9 +19,10 @@ interface SessionPayload {
 }
 
 /**
- * Settings are grouped into three tabs (account / workspace / providers) so the
- * page stops stacking every panel at once. The active tab lives in ?tab=, and
- * only that tab's panels are rendered.
+ * Settings are the signed-in user's own surfaces plus the active workspace's:
+ * account and workspace. Instance-wide configuration (processing providers,
+ * users, policy, health) lives in System administration, where it belongs.
+ * The active tab lives in ?tab=, and only that tab's panels are rendered.
  */
 export default async function SettingsPage({
   searchParams,
@@ -42,12 +36,6 @@ export default async function SettingsPage({
     : 'account';
   const meResponse = await apiFetch('/api/auth/me');
   const session = meResponse?.ok ? ((await meResponse.json()) as SessionPayload) : null;
-  const configsResponse = session?.user.isSystemAdmin
-    ? await apiFetch('/api/settings/provider-configs?scope=instance')
-    : null;
-  const configs: SettingsPayload = configsResponse?.ok
-    ? ((await configsResponse.json()) as SettingsPayload)
-    : { transcription: null, summary: null, embedding: null };
   // Workspace-scoped: read the active workspace's list on the server so a
   // workspace switch cannot leave the panel showing (or saving) another
   // workspace's terms.
@@ -82,7 +70,6 @@ export default async function SettingsPage({
         tabs={[
           { id: 'account', label: dict.settings.tabAccount },
           { id: 'workspace', label: dict.settings.tabWorkspace },
-          { id: 'providers', label: dict.settings.tabProviders },
         ]}
       >
         {activeTab === 'account' ? (
@@ -133,16 +120,6 @@ export default async function SettingsPage({
               canManage={session.workspace.role === 'owner' || session.workspace.role === 'admin'}
             />
           </>
-        ) : null}
-        {activeTab === 'providers' ? (
-          session?.user.isSystemAdmin ? (
-            <ProviderSettings dict={dict} initial={configs} />
-          ) : (
-            <section className="content-panel" aria-labelledby="provider-info-title">
-              <h2 id="provider-info-title" className="section-title">{dict.providers.title}</h2>
-              <p className="page-description">{dict.identity.providerHint}</p>
-            </section>
-          )
         ) : null}
       </SettingsTabs>
     </div>

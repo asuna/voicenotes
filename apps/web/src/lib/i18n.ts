@@ -282,7 +282,6 @@ interface Dict {
     workspace: string;
     tabAccount: string;
     tabWorkspace: string;
-    tabProviders: string;
     changePasswordTitle: string;
     changePasswordHint: string;
     confirmPassword: string;
@@ -1123,7 +1122,6 @@ const zh: Dict = {
     workspace: '工作空间',
     tabAccount: '账号',
     tabWorkspace: '工作区',
-    tabProviders: '供应商',
     changePasswordTitle: '修改密码',
     changePasswordHint: '修改后当前设备保持登录，其他设备上的登录会话会立即失效。',
     confirmPassword: '确认新密码',
@@ -1856,7 +1854,6 @@ const en: Dict = {
     workspace: 'Workspace',
     tabAccount: 'Account',
     tabWorkspace: 'Workspace',
-    tabProviders: 'Providers',
     changePasswordTitle: 'Change password',
     changePasswordHint: 'This device stays signed in; sign-in sessions on other devices end immediately.',
     confirmPassword: 'Confirm new password',

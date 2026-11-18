@@ -37,11 +37,13 @@ test('System Administrator provisions Users and controls public registration', a
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByTestId('current-user')).toHaveText('Self Registered');
 
-  await page.goto('/settings?tab=providers');
-  await expect(page.getByText(/请联系系统管理员|Contact a System Administrator/)).toBeVisible();
+  // Processing providers are instance configuration: they are not in Settings
+  // at all, and the administration page stays closed to a plain member.
+  await page.goto('/settings');
+  await expect(page.getByRole('tab', { name: /处理供应商|Processing providers/ })).toHaveCount(0);
   await expect(page.locator('.provider-capability')).toHaveCount(0);
   await expect(page.getByRole('link', { name: /实例管理|System administration/i })).toHaveCount(0);
-  await page.goto('/ops');
+  await page.goto('/ops?tab=providers');
   await expect(page).toHaveURL(/\/home$/);
   const secondUsersTags = await page.request.get('/api/tags');
   expect((await secondUsersTags.json() as { tags: unknown[] }).tags).toHaveLength(0);
@@ -99,6 +101,12 @@ test('administration tabs deep-link and render one panel at a time', async ({ pa
   await page.goto('/ops?tab=system');
   await expect(page.getByTestId('ops-tab-system')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: /服务健康|Service health/ })).toBeVisible();
+  await expect(page.locator('.user-administration')).toHaveCount(0);
+
+  // Processing providers moved here from Settings: they deep-link like the rest.
+  await page.goto('/ops?tab=providers');
+  await expect(page.getByTestId('ops-tab-providers')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.provider-capability').first()).toBeVisible();
   await expect(page.locator('.user-administration')).toHaveCount(0);
 
   // Switching tabs rewrites the URL, and an unknown tab falls back to users.
