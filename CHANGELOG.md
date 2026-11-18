@@ -1,5 +1,25 @@
 # voicenotes
 
+## 0.4.4
+
+### Patch Changes
+
+- 10305e3: zh: API 参考入口从侧边栏移到顶栏右上角，改为书本图标；窄屏下压缩顶栏控件，保持一行显示。
+  en: Move the API reference entry from the sidebar to a book icon in the top-right header controls, and compact the header controls on narrow screens so the row still fits.
+- 514916a: zh: 用户设置新增 API Token：可为脚本或外部程序创建专属凭据，创建时选择只读或完全访问、可选有效期；支持一键轮换（旧密钥立即失效）和撤销，密钥只在创建与轮换时显示一次。调用时使用 `Authorization: Bearer <密钥>`，无需 CSRF 头。
+  en: User settings gain personal API tokens: create credentials for scripts and outside clients with read-only or full access and an optional expiry; rotate them to kill the old secret immediately, or revoke them. The secret is shown once, at creation and rotation. Call with `Authorization: Bearer <secret>` and no CSRF header.
+- 8f5c4ea: zh: 思维导图的时间锚点不再整段塌成同一个时间（如全是 0:00 或 7:37）。匹配器现在可以跨相邻转录片段匹配标签，并且匹配不到原句的节点会在前后已锚定节点之间按真实录音片段均匀铺开，时间互不相同且递增。
+  
+  en: Mind-map time anchors no longer collapse onto one timestamp (such as every node at 0:00 or 7:37). Labels now match across adjacent transcript segments, and nodes that match nothing are spread over the real segments between the anchors around them, so their times stay distinct and increasing.
+- 1db751a: zh: 处理供应商配置从「设置」移到「系统管理」：设置页现在只包含账号与工作区两类内容，供应商表单改在管理页的「处理供应商」标签里，仍只有系统管理员可见可改；问答页提示缺少嵌入供应商时，管理员会直接跳到该标签，其他成员则看到联系系统管理员的说明。
+  en: Processing provider configuration moved from Settings to System administration. Settings now holds only account and workspace content; the provider forms live on the new Providers tab of the administration page and stay System Administrator only. When Ask AI lacks an embedding provider, administrators are linked straight to that tab and everyone else is told to contact one.
+- 9b5a016: zh: 「重新生成摘要」按钮移到摘要卡片顶部（标题与正文之上），长摘要不再需要滚到底部才能重新生成；生成中的提示与候选摘要预览也跟随出现在顶部。
+  en: The “Regenerate note” button now sits at the top of the note card, above the title and body, so a long note no longer has to be scrolled to its end to regenerate it. The generating state and the candidate preview follow it there.
+- 86e3a31: zh: 分享链接现在可以随时再次查看和复制：分享表格里的每条链接都能点「显示链接」展开完整地址并一键复制，默认保持收起（链接很长）。链接令牌以加密形式随分享保存，公开访问时仍只按哈希校验，任何公开响应都不会返回令牌；本次之前创建的分享无法反查链接，可新建一条。
+  en: Share links can now be shown and copied again at any time: each row in the share table expands its full address with “Show link” and copies it with one click, collapsed by default because the link is long. The token is stored encrypted with the share while access still validates against its hash, and no public response returns it. Shares created before this change have no recoverable link — create a new one.
+- aa6abbc: zh: 会话的「分享」页改为先显示创建按钮，点击后才展开密码、有效期和音频选项；已创建的分享链接改用数据表格展示，列出链接、创建时间、有效期、访问次数、是否包含音频（可直接勾选修改）以及删除按钮。
+  en: The session Share tab now shows a create button first and reveals the password, expiry and audio options only when it is pressed. Existing links are listed in a data table with their link, creation time, expiry, view count, an editable audio toggle, and a delete button.
+
 ## 0.4.3
 
 ### Patch Changes
