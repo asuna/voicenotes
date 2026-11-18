@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+/** Compose renders unset variables as empty strings; treat those as absent. */
+function emptyToUndefined<T extends z.ZodType>(schema: T) {
+  return z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? undefined : value), schema);
+}
+
 export const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
@@ -29,6 +34,14 @@ export const envSchema = z.object({
   VN_UPLOAD_CHUNK_BYTES: z.coerce.number().int().min(1024).default(8 * 1024 * 1024),
   /** Login attempts per IP per 5-minute window (RATE_LIMITS.login default). */
   VN_LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(20),
+  /**
+   * Google sign-in defaults. A System Administrator can override all three from
+   * the operations page; these values apply until they do.
+   */
+  VN_GOOGLE_CLIENT_ID: emptyToUndefined(z.string().trim().min(1).optional()),
+  VN_GOOGLE_CLIENT_SECRET: emptyToUndefined(z.string().trim().min(1).optional()),
+  /** Must match the Google console redirect URI; derived from the request when unset. */
+  VN_GOOGLE_REDIRECT_URI: emptyToUndefined(z.string().url().optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;

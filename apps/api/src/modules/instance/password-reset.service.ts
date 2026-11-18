@@ -4,6 +4,7 @@ import {
   EmailSchema,
   ErrorCode,
   PasswordSchema,
+  newId,
   normalizeEmail,
   type PasswordHasher,
 } from '@voicenotes/domain';
@@ -18,6 +19,7 @@ import { authIdentities, authSessions, users } from '@voicenotes/db';
 async function installPassword(
   tx: Parameters<Parameters<Db['transaction']>[0]>[0],
   userId: string,
+  email: string,
   secretHash: string,
   now: Date,
 ): Promise<void> {
@@ -26,13 +28,24 @@ async function installPassword(
     .from(authIdentities)
     .where(and(eq(authIdentities.userId, userId), eq(authIdentities.method, 'password')))
     .limit(1);
-  if (!identity[0]) {
-    throw new AppError(ErrorCode.Conflict, 'This User has no password identity.');
+  if (identity[0]) {
+    await tx
+      .update(authIdentities)
+      .set({ secretHash, updatedAt: now })
+      .where(eq(authIdentities.id, identity[0].id));
+  } else {
+    // A User created through Google has no password yet; a reset is how one is
+    // installed, so the identity is created rather than refused.
+    await tx.insert(authIdentities).values({
+      id: newId(),
+      userId,
+      method: 'password',
+      identifier: email,
+      secretHash,
+      createdAt: now,
+      updatedAt: now,
+    });
   }
-  await tx
-    .update(authIdentities)
-    .set({ secretHash, updatedAt: now })
-    .where(eq(authIdentities.id, identity[0].id));
   await tx
     .update(authSessions)
     .set({ revokedAt: now, revokedReason: 'password_reset' })
@@ -53,14 +66,13 @@ export async function resetUserPassword(
 
   await db.transaction(async (tx) => {
     const rows = await tx
-      .select({ userId: users.id })
+      .select({ userId: users.id, email: users.email })
       .from(users)
-      .innerJoin(authIdentities, eq(authIdentities.userId, users.id))
-      .where(and(eq(users.email, normalizeEmail(email)), eq(authIdentities.method, 'password')))
+      .where(eq(users.email, normalizeEmail(email)))
       .limit(1);
     const user = rows[0];
     if (!user) throw new AppError(ErrorCode.NotFound, 'User with that email was not found.');
-    await installPassword(tx, user.userId, secretHash, now);
+    await installPassword(tx, user.userId, user.email, secretHash, now);
   });
 }
 
@@ -77,12 +89,13 @@ export async function resetUserPasswordById(
 
   await db.transaction(async (tx) => {
     const rows = await tx
-      .select({ id: users.id })
+      .select({ id: users.id, email: users.email })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
-    if (!rows[0]) throw new AppError(ErrorCode.NotFound, 'User not found.');
-    await installPassword(tx, userId, secretHash, now);
+    const user = rows[0];
+    if (!user) throw new AppError(ErrorCode.NotFound, 'User not found.');
+    await installPassword(tx, user.id, user.email, secretHash, now);
   });
 }
 
@@ -113,10 +126,12 @@ export async function changeOwnPassword(
     .where(and(eq(authIdentities.userId, userId), eq(authIdentities.method, 'password')))
     .limit(1);
   const identity = rows[0];
-  if (!identity) {
+  // Google-only Users have no password identity until they set one.
+  if (!identity || identity.secretHash === null) {
     throw new AppError(ErrorCode.Conflict, 'This User has no password identity.');
   }
-  if (!(await hasher.verify(identity.secretHash, currentPassword))) {
+  const currentHash = identity.secretHash;
+  if (!(await hasher.verify(currentHash, currentPassword))) {
     throw new AppError(ErrorCode.InvalidCredentials, 'Current password is incorrect.');
   }
   const secretHash = await hasher.hash(nextPassword);
@@ -126,7 +141,7 @@ export async function changeOwnPassword(
     const updated = await tx
       .update(authIdentities)
       .set({ secretHash, updatedAt: now })
-      .where(and(eq(authIdentities.id, identity.id), eq(authIdentities.secretHash, identity.secretHash)))
+      .where(and(eq(authIdentities.id, identity.id), eq(authIdentities.secretHash, currentHash)))
       .returning({ id: authIdentities.id });
     if (!updated[0]) {
       throw new AppError(ErrorCode.Conflict, 'Password changed concurrently; try again.');

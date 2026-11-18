@@ -4,6 +4,7 @@ import { getDictionary, getLocale } from '@/lib/prefs';
 import { UserAdministration, type AdminUserDto } from '@/components/UserAdministration';
 import { AuditLog } from '@/components/AuditLog';
 import { ProviderSettings, type ProviderConfigMetaDto } from '@/components/ProviderSettings';
+import { GoogleOAuthSettings, type GoogleOAuthDto } from '@/components/GoogleOAuthSettings';
 import { PageTabs } from '@/components/PageTabs';
 
 export const metadata = { title: 'System administration' };
@@ -73,9 +74,10 @@ export default async function OpsPage({
     ? ((await registrationRes.json()) as { enabled: boolean })
     : null;
 
-  const [usersRes, meRes, healthRes, processingRes, usageRes, configsRes] = await Promise.all([
+  const [usersRes, meRes, googleRes, healthRes, processingRes, usageRes, configsRes] = await Promise.all([
     activeTab === 'users' ? apiFetch('/api/ops/users') : null,
     activeTab === 'users' ? apiFetch('/api/auth/me') : null,
+    activeTab === 'users' ? apiFetch('/api/ops/google-oauth') : null,
     activeTab === 'system' ? apiFetch('/api/ops/health') : null,
     activeTab === 'system' ? apiFetch('/api/ops/processing') : null,
     activeTab === 'system' ? apiFetch('/api/ops/usage') : null,
@@ -87,6 +89,9 @@ export default async function OpsPage({
   const users: AdminUserDto[] = usersRes?.ok
     ? ((await usersRes.json()) as { users: AdminUserDto[] }).users
     : [];
+  const google: GoogleOAuthDto | null = googleRes?.ok
+    ? ((await googleRes.json()) as GoogleOAuthDto)
+    : null;
   const health: OpsHealth | null = healthRes?.ok ? ((await healthRes.json()) as OpsHealth) : null;
   const processing: OpsProcessing | null = processingRes?.ok
     ? ((await processingRes.json()) as OpsProcessing)
@@ -112,13 +117,16 @@ export default async function OpsPage({
       >
         {activeTab === 'users' ? (
           registration && usersRes?.ok ? (
-            <UserAdministration
-              dict={dict}
-              locale={locale}
-              initialUsers={users}
-              currentUserId={currentUserId}
-              initialRegistrationEnabled={registration.enabled}
-            />
+            <div className="ops-tab-stack">
+              <UserAdministration
+                dict={dict}
+                locale={locale}
+                initialUsers={users}
+                currentUserId={currentUserId}
+                initialRegistrationEnabled={registration.enabled}
+              />
+              {google ? <GoogleOAuthSettings dict={dict} initial={google} /> : null}
+            </div>
           ) : <p className="error-banner" role="alert">{dict.errors.fallback}</p>
         ) : null}
         {activeTab === 'providers' ? (

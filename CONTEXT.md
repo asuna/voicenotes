@@ -34,6 +34,10 @@ _Avoid_: Workspace User
 A credential a user creates for non-browser clients. It acts as its owner — read-only or with full access — and is independent of any browser session: it carries an optional expiry, is rotated by issuing a new secret that kills the old one immediately, and is revoked rather than deleted. Only its hash is stored; the secret is shown once.
 _Avoid_: API Key, Session, Password
 
+**Auth Identity（登录身份）**:
+One way a User proves who they are: a local password, or a linked Google account. A Google identity is keyed by the provider's stable subject (`sub`) rather than the email address, and stores no local secret; one User may hold both.
+_Avoid_: Login Method, Account
+
 **System Administrator（系统管理员）**:
 A user responsible for the whole deployed instance, including registration policy and instance-wide provider defaults. This authority is separate from workspace ownership.
 _Avoid_: Superuser, Workspace Owner

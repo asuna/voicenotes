@@ -27,10 +27,21 @@ export interface InitResult {
   workspaceId: string;
 }
 
+/** How a new User proves who they are; Provider identities carry no secret. */
+type IdentitySeed =
+  | { method: 'password'; identifier: string; secretHash: string }
+  | { method: 'google'; identifier: string };
+
+interface ProvisioningProfile {
+  email: string;
+  displayName: string;
+  locale: InstanceInitInput['locale'];
+}
+
 async function createUserWithPersonalWorkspace(
   tx: Pick<Db, 'insert'>,
-  hasher: PasswordHasher,
-  input: InstanceInitInput,
+  input: ProvisioningProfile,
+  identity: IdentitySeed,
   isSystemAdmin: boolean,
   now: Date,
 ): Promise<InitResult> {
@@ -47,9 +58,9 @@ async function createUserWithPersonalWorkspace(
   await tx.insert(authIdentities).values({
     id: newId(),
     userId,
-    method: 'password',
-    identifier: input.email,
-    secretHash: await hasher.hash(input.password),
+    method: identity.method,
+    identifier: identity.identifier,
+    secretHash: identity.method === 'password' ? identity.secretHash : null,
     createdAt: now,
     updatedAt: now,
   });
@@ -72,6 +83,18 @@ async function createUserWithPersonalWorkspace(
   return { userId, workspaceId };
 }
 
+/** Maps the unique-email violation an existing account produces to a stable error. */
+function rethrowDuplicateEmail(error: unknown): never {
+  let cause: unknown = error;
+  while (typeof cause === 'object' && cause !== null) {
+    if ('code' in cause && cause.code === '23505') {
+      throw new AppError(ErrorCode.Conflict, 'A User with this email already exists.');
+    }
+    cause = 'cause' in cause ? cause.cause : null;
+  }
+  throw error;
+}
+
 /** Creates a User, password identity, Personal Workspace and owner Membership atomically. */
 export async function provisionUser(
   db: Db,
@@ -79,20 +102,44 @@ export async function provisionUser(
   input: InstanceInitInput,
   now: Date = new Date(),
 ): Promise<InitResult> {
+  const secretHash = await hasher.hash(input.password);
   try {
-    return await db.transaction((tx) => createUserWithPersonalWorkspace(tx, hasher, input, false, now));
+    return await db.transaction((tx) =>
+      createUserWithPersonalWorkspace(
+        tx,
+        { email: input.email, displayName: input.displayName, locale: input.locale },
+        { method: 'password', identifier: input.email, secretHash },
+        false,
+        now,
+      ),
+    );
   } catch (error) {
-    let cause: unknown = error;
-    while (typeof cause === 'object' && cause !== null) {
-      if ('code' in cause && cause.code === '23505') {
-        throw new AppError(ErrorCode.Conflict, 'A User with this email already exists.');
-      }
-      cause = 'cause' in cause ? cause.cause : null;
-    }
-    throw error;
+    rethrowDuplicateEmail(error);
   }
 }
-
+/**
+ * Creates the User a first-time Google sign-in implies. The caller has already
+ * established that the address is unclaimed and that registration is open.
+ */
+export async function provisionUserFromGoogle(
+  db: Db,
+  profile: { subject: string; email: string; displayName: string },
+  now: Date = new Date(),
+): Promise<InitResult> {
+  try {
+    return await db.transaction((tx) =>
+      createUserWithPersonalWorkspace(
+        tx,
+        { email: profile.email, displayName: profile.displayName, locale: 'zh' },
+        { method: 'google', identifier: profile.subject },
+        false,
+        now,
+      ),
+    );
+  } catch (error) {
+    rethrowDuplicateEmail(error);
+  }
+}
 /**
  * One-time instance initialization. The singleton `instance_settings` row is
  * claimed first inside the transaction; a conflict rolls everything back so a
@@ -104,6 +151,7 @@ export async function initializeInstance(
   input: InstanceInitInput,
   now: Date = new Date(),
 ): Promise<InitResult> {
+  const secretHash = await hasher.hash(input.password);
   return db.transaction(async (tx) => {
     const claimed = await tx
       .insert(instanceSettings)
@@ -114,7 +162,13 @@ export async function initializeInstance(
       throw new AppError(ErrorCode.InstanceAlreadyInitialized, 'Instance is already initialized.');
     }
 
-    return createUserWithPersonalWorkspace(tx, hasher, input, true, now);
+    return createUserWithPersonalWorkspace(
+      tx,
+      { email: input.email, displayName: input.displayName, locale: input.locale },
+      { method: 'password', identifier: input.email, secretHash },
+      true,
+      now,
+    );
   });
 }
 
@@ -141,6 +195,32 @@ export interface AuthenticatedIdentity {
   sessionId: string;
 }
 
+/**
+ * Writes the browser session row for a signed-in User. Both entry points —
+ * password and Google — go through here so the cookie they set has identical
+ * lifetime and storage rules.
+ */
+export async function issueBrowserSession(
+  db: Pick<Db, 'insert'>,
+  userId: string,
+  now: Date,
+): Promise<{ token: string; sessionId: string }> {
+  const token = newSessionToken();
+  const expiry = newSessionExpiry(now);
+  const sessionId = newId();
+  await db.insert(authSessions).values({
+    id: sessionId,
+    userId,
+    tokenHash: hashSessionToken(token),
+    purpose: 'browser',
+    createdAt: now,
+    lastUsedAt: now,
+    idleExpiresAt: expiry.idleExpiresAt,
+    absoluteExpiresAt: expiry.absoluteExpiresAt,
+  });
+  return { token, sessionId };
+}
+
 export async function loginWithPassword(
   db: Db,
   hasher: PasswordHasher,
@@ -164,7 +244,7 @@ export async function loginWithPassword(
 
   const row = rows[0];
   // Uniform failure for unknown email, wrong password, and disabled user.
-  if (!row || row.disabledAt !== null) {
+  if (!row || row.disabledAt !== null || row.secretHash === null) {
     // Still burn hash time to keep timing uniform.
     await hasher.verify(
       '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$GFrbGCzM6KEMzsE13ccBsDamZyyNnANCw0jLmtY2NS4',
@@ -177,20 +257,7 @@ export async function loginWithPassword(
   if (!passwordOk) {
     throw new AppError(ErrorCode.InvalidCredentials, 'Email or password is incorrect.');
   }
-
-  const token = newSessionToken();
-  const expiry = newSessionExpiry(now);
-  const sessionId = newId();
-  await db.insert(authSessions).values({
-    id: sessionId,
-    userId: row.userId,
-    tokenHash: hashSessionToken(token),
-    purpose: 'browser',
-    createdAt: now,
-    lastUsedAt: now,
-    idleExpiresAt: expiry.idleExpiresAt,
-    absoluteExpiresAt: expiry.absoluteExpiresAt,
-  });
+  const { token, sessionId } = await issueBrowserSession(db, row.userId, now);
 
   return {
     token,

@@ -19,6 +19,15 @@ export const instanceSettings = pgTable('instance_settings', {
   id: integer('id').primaryKey(),
   initializedAt: timestamp('initialized_at', { withTimezone: true }).notNull().defaultNow(),
   registrationEnabled: boolean('registration_enabled').notNull().default(false),
+  /**
+   * Google sign-in. `null` means "on exactly when credentials resolve", so an
+   * operator can supply credentials purely through the environment and the
+   * login button appears without an administrator saving anything.
+   */
+  googleOAuthEnabled: boolean('google_oauth_enabled'),
+  googleClientId: text('google_client_id'),
+  /** AES-256-GCM ciphertext of the OAuth client secret; null when unset. */
+  googleClientSecretCiphertext: text('google_client_secret_ciphertext'),
 });
 
 export const users = pgTable(
@@ -36,7 +45,11 @@ export const users = pgTable(
   (table) => [uniqueIndex('users_email_key').on(table.email)],
 );
 
-export const authMethodEnum = pgEnum('auth_method', ['password']);
+/**
+ * `google` identities are keyed by the provider subject (`sub`), not the email:
+ * a Google account can change its address without becoming a different person.
+ */
+export const authMethodEnum = pgEnum('auth_method', ['password', 'google']);
 
 export const authIdentities = pgTable(
   'auth_identities',
@@ -47,7 +60,8 @@ export const authIdentities = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     method: authMethodEnum('method').notNull(),
     identifier: text('identifier').notNull(),
-    secretHash: text('secret_hash').notNull(),
+    /** Argon2id hash for `password`; null for provider identities. */
+    secretHash: text('secret_hash'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

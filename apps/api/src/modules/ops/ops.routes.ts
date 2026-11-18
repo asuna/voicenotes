@@ -19,6 +19,7 @@ import { parseBody } from '../../lib/parse.js';
 import { recordAudit } from '../../lib/audit.js';
 import { isOpenRegistrationEnabled, provisionUser } from '../instance/instance.service.js';
 import { resetUserPasswordById } from '../instance/password-reset.service.js';
+import { googleRedirectUri, resolveGoogleOAuthSettings } from '../instance/google-oauth.service.js';
 import { generateRandomPassword } from './password-generator.js';
 /**
  * Operations surface for the System Administrator. Everything here reports
@@ -67,6 +68,69 @@ export function registerOpsRoutes(app: FastifyInstance, deps: AppDeps): void {
       summary: `registrationEnabled=${enabled}`,
     });
     return { enabled };
+  });
+
+  // Google sign-in configuration. The secret is write-only over the API: reads
+  // report whether one exists, never its value.
+  const googleOAuthState = async (request: FastifyRequest) => {
+    const settings = await resolveGoogleOAuthSettings(deps.db, deps.env, deps.cipher);
+    return {
+      enabled: settings.config.enabled,
+      source: settings.config.source,
+      clientId: settings.config.clientId ?? '',
+      hasClientSecret: Boolean(settings.config.clientSecret),
+      enabledOverride: settings.enabledOverride,
+      environmentConfigured: settings.environmentConfigured,
+      redirectUri: googleRedirectUri(deps.env, request),
+    };
+  };
+
+  app.get('/api/ops/google-oauth', { preHandler: [app.requireAuth, requireAdmin] }, googleOAuthState);
+
+  app.put('/api/ops/google-oauth', { preHandler: [app.requireAuth, requireAdmin] }, async (request) => {
+    const input = parseBody(
+      request.body,
+      z.object({
+        /** `null` returns the switch to "follow credential presence". */
+        enabled: z.boolean().nullable().optional(),
+        clientId: z.string().trim().max(200).optional(),
+        clientSecret: z.string().trim().max(500).optional(),
+      }),
+    );
+
+    const patch: {
+      googleOAuthEnabled?: boolean | null;
+      googleClientId?: string | null;
+      googleClientSecretCiphertext?: string | null;
+    } = {};
+    if (input.enabled !== undefined) patch.googleOAuthEnabled = input.enabled;
+    if (input.clientId !== undefined) patch.googleClientId = input.clientId || null;
+    if (input.clientSecret !== undefined) {
+      patch.googleClientSecretCiphertext = input.clientSecret ? deps.cipher.encrypt(input.clientSecret) : null;
+    }
+    if (Object.keys(patch).length > 0) {
+      await deps.db.update(instanceSettings).set(patch).where(eq(instanceSettings.id, 1));
+    }
+
+    await recordAudit(deps.db, {
+      workspaceId: null,
+      actorUserId: request.currentUser!.id,
+      action: 'instance.google_oauth',
+      resourceKind: 'instance_settings',
+      resourceId: '1',
+      // Deliberately never the secret: only whether it was replaced or cleared.
+      summary: [
+        patch.googleOAuthEnabled !== undefined ? `enabled=${patch.googleOAuthEnabled ?? 'auto'}` : null,
+        patch.googleClientId !== undefined ? `clientId=${patch.googleClientId ? 'set' : 'cleared'}` : null,
+        patch.googleClientSecretCiphertext !== undefined
+          ? `clientSecret=${patch.googleClientSecretCiphertext ? 'set' : 'cleared'}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    });
+
+    return googleOAuthState(request);
   });
 
   app.put('/api/ops/users/:userId/disabled', { preHandler: [app.requireAuth, requireAdmin] }, async (request) => {

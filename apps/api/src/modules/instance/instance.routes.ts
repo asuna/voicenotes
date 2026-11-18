@@ -18,6 +18,7 @@ import {
   loginWithPassword,
   revokeSession,
 } from './instance.service.js';
+import { resolveGoogleOAuthConfig } from './google-oauth.service.js';
 import type { AppDeps } from '../../app-deps.js';
 
 export function clientKeyOf(request: { ip: string }): string {
@@ -25,7 +26,7 @@ export function clientKeyOf(request: { ip: string }): string {
   return request.ip;
 }
 
-function sessionCookieOptions(env: AppDeps['env']) {
+export function sessionCookieOptions(env: AppDeps['env']) {
   return {
     httpOnly: true,
     sameSite: 'lax',
@@ -38,9 +39,13 @@ export function registerInstanceRoutes(app: FastifyInstance, deps: AppDeps): voi
   const { db, redis, env, hasher } = deps;
 
   app.get('/api/instance/status', async () => {
+    const google = await resolveGoogleOAuthConfig(db, env, deps.cipher);
     return {
       initialized: await isInstanceInitialized(db),
       registrationEnabled: await isOpenRegistrationEnabled(db),
+      // The login page decides whether to offer Google; a disabled or
+      // unconfigured deployment simply omits the button.
+      googleOAuthEnabled: google.enabled,
     };
   });
 

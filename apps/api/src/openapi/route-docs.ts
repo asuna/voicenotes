@@ -106,13 +106,15 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
   'GET /api/instance/status': {
     tag: 'Auth',
     summary: 'Is the instance initialized?',
-    description: 'Public. The only call an uninitialized instance answers besides `/api/instance/init` and health.',
+    description:
+      'Public. The only call an uninitialized instance answers besides `/api/instance/init` and health. `googleOAuthEnabled` lets the login page decide whether to offer Google sign-in.',
     response: {
       200: {
         type: 'object',
         properties: {
           initialized: { type: 'boolean' },
           registrationEnabled: { type: 'boolean' },
+          googleOAuthEnabled: { type: 'boolean' },
         },
       },
     },
@@ -182,6 +184,24 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
       },
     },
     response: { 201: ok, 403: failure('Public registration is closed.'), 409: failure('Email already in use.') },
+  },
+  'GET /api/auth/google/start': {
+    tag: 'Auth',
+    summary: 'Start Google sign-in',
+    description:
+      'Public browser redirect. Sets the short-lived OAuth state and PKCE cookies and answers `302` to Google. When Google sign-in is not configured, redirects to `/login?error=google_not_configured` instead.',
+    response: { 302: { type: 'object', description: 'Redirect to Google or back to the login page.' } },
+  },
+  'GET /api/auth/google/callback': {
+    tag: 'Auth',
+    summary: 'Finish Google sign-in',
+    description:
+      'Public browser redirect from Google. Verifies the state cookie, exchanges the code, and sets `vn_session` before redirecting to `/home`. Failures redirect to `/login?error=<code>` (`google_state_invalid`, `google_exchange_failed`, `google_email_unverified`, `google_registration_disabled`, `google_account_disabled`).',
+    query: {
+      type: 'object',
+      properties: { code: { type: 'string' }, state: { type: 'string' }, error: { type: 'string' } },
+    },
+    response: { 302: { type: 'object', description: 'Redirect to `/home`, or back to the login page with an error code.' } },
   },
 
 
@@ -1127,6 +1147,42 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     summary: 'Open or close public registration',
     body: { type: 'object', required: ['enabled'], properties: { enabled: { type: 'boolean' } } },
     response: { 200: ok, 403: forbidden },
+  },
+  'GET /api/ops/google-oauth': {
+    tag: 'Ops',
+    summary: 'Google sign-in configuration',
+    description:
+      'Effective configuration, where it came from (`database`, `environment`, or `none`), whether a client secret exists, and the redirect URI to register in the Google console. The secret itself is never returned.',
+    response: {
+      200: {
+        type: 'object',
+        properties: {
+          enabled: { type: 'boolean' },
+          source: { type: 'string', enum: ['database', 'environment', 'none'] },
+          clientId: { type: 'string' },
+          hasClientSecret: { type: 'boolean' },
+          enabledOverride: { type: ['boolean', 'null'] },
+          environmentConfigured: { type: 'boolean' },
+          redirectUri: { type: 'string' },
+        },
+      },
+      403: forbidden,
+    },
+  },
+  'PUT /api/ops/google-oauth': {
+    tag: 'Ops',
+    summary: 'Configure Google sign-in',
+    description:
+      'Saves an override; omitted fields keep their current value and an empty string clears one. `enabled: null` follows credential presence. The secret is encrypted before storage.',
+    body: {
+      type: 'object',
+      properties: {
+        enabled: { type: ['boolean', 'null'] },
+        clientId: { type: 'string' },
+        clientSecret: { type: 'string' },
+      },
+    },
+    response: { 200: ok, 400: validation, 403: forbidden },
   },
   'PUT /api/ops/users/:userId/disabled': {
     tag: 'Ops',

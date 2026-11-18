@@ -36,7 +36,11 @@ describe('instance initialization (full-app seam)', () => {
     const client = harness.newClient();
     const status = await client.get('/api/instance/status');
     expect(status.status).toBe(200);
-    expect(await status.json()).toEqual({ initialized: false, registrationEnabled: false });
+    expect(await status.json()).toEqual({
+      initialized: false,
+      registrationEnabled: false,
+      googleOAuthEnabled: false,
+    });
 
     // Login and current-user surfaces are unavailable before initialization.
     const me = await client.get('/api/auth/me');
@@ -100,7 +104,11 @@ describe('instance initialization (full-app seam)', () => {
     expect(membershipRows[0]).toMatchObject({ role: 'owner' });
 
     const status = await client.get('/api/instance/status');
-    expect(await status.json()).toEqual({ initialized: true, registrationEnabled: false });
+    expect(await status.json()).toEqual({
+      initialized: true,
+      registrationEnabled: false,
+      googleOAuthEnabled: false,
+    });
   });
 
   it('fails a second initialization stably without creating duplicate data', async () => {

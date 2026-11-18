@@ -15,7 +15,12 @@ import {
   type Env,
   type PasswordHasher,
 } from '@voicenotes/api';
-import { startMockProviderServer, type MockProviderServer } from '@voicenotes/testing';
+import {
+  startMockGoogleServer,
+  startMockProviderServer,
+  type MockGoogleServer,
+  type MockProviderServer,
+} from '@voicenotes/testing';
 import { LocalMediaStore } from '../src/lib/media/local-media-store.js';
 import { createProcessingQueue, type ProcessingQueue } from '@voicenotes/queue';
 import { createProcessingWorker } from '../src/modules/processing/worker-entry.js';
@@ -29,6 +34,7 @@ export interface ApiHarness extends BackendContainers {
   hasher: PasswordHasher;
   cipher: ReturnType<typeof createCredentialCipher>;
   mockProviders: MockProviderServer;
+  mockGoogle: MockGoogleServer;
   mediaStore: LocalMediaStore;
   processingQueue: ProcessingQueue;
   processingWorker: ReturnType<typeof createProcessingWorker>;
@@ -66,6 +72,7 @@ export function startApiHarness(): Promise<ApiHarness> {
       const hasher = createPasswordHasher();
       const cipher = createCredentialCipher('1:fn3zAEUw6AcVxzPOyuUrCa0NK444Qr6x5EZE9YHElIA=') // deterministic per run; test-only; // test-only key
       const mockProviders = await startMockProviderServer();
+      const mockGoogle = await startMockGoogleServer();
       const mediaStore = new LocalMediaStore(mediaRoot);
       const processingQueue = createProcessingQueue(backend.redisUrl);
       const processingWorker = createProcessingWorker(
@@ -80,6 +87,7 @@ export function startApiHarness(): Promise<ApiHarness> {
         cipher,
         mediaStore,
         processingQueue,
+        googleOAuthEndpoints: mockGoogle.endpoints,
       };
       const app = await buildApp(deps);
       await app.listen({ port: 0, host: '127.0.0.1' });
@@ -92,6 +100,7 @@ export function startApiHarness(): Promise<ApiHarness> {
         await processingWorker.close();
         await processingQueue.close();
         await closeRedis(redis);
+        await mockGoogle.close();
         await mockProviders.close();
         await rm(mediaRoot, { recursive: true, force: true });
         await backend.stop();
@@ -106,6 +115,7 @@ export function startApiHarness(): Promise<ApiHarness> {
         hasher,
         cipher,
         mockProviders,
+        mockGoogle,
         mediaStore,
         processingQueue,
         processingWorker,

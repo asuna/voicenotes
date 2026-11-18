@@ -58,6 +58,10 @@ services:
       VN_COOKIE_SECURE: ${VN_COOKIE_SECURE:-false}
       VN_TRUST_PROXY: ${VN_TRUST_PROXY:-false}
       VN_CREDENTIAL_MASTER_KEYS: ${VN_CREDENTIAL_MASTER_KEYS:-}
+      # Google sign-in defaults; a System Administrator can override them in /ops.
+      VN_GOOGLE_CLIENT_ID: ${VN_GOOGLE_CLIENT_ID:-}
+      VN_GOOGLE_CLIENT_SECRET: ${VN_GOOGLE_CLIENT_SECRET:-}
+      VN_GOOGLE_REDIRECT_URI: ${VN_GOOGLE_REDIRECT_URI:-}
       PORT: '8080'
     depends_on:
       migrate:

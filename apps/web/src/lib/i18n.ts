@@ -31,7 +31,7 @@ interface Dict {
     submitting: string;
     alreadyInitialized: string;
   };
-  login: { title: string; email: string; password: string; submit: string; submitting: string; createAccount: string };
+  login: { title: string; email: string; password: string; submit: string; submitting: string; createAccount: string; google: string; divider: string };
   register: { title: string; description: string; displayName: string; email: string; password: string; passwordHint: string; submit: string; submitting: string; backToLogin: string; closed: string; showPassword: string; hidePassword: string; privacyHint: string };
   identity: { personalWorkspace: string; isolationHint: string; providerHint: string };
   workspaces: {
@@ -83,6 +83,12 @@ interface Dict {
     rate_limited: string;
     network: string;
     fallback: string;
+    google_not_configured: string;
+    google_state_invalid: string;
+    google_exchange_failed: string;
+    google_email_unverified: string;
+    google_registration_disabled: string;
+    google_account_disabled: string;
   };
   home: {
     title: string;
@@ -438,6 +444,28 @@ interface Dict {
     resetSessions: string;
     resetClose: string;
     system: string;
+    google: {
+      title: string;
+      hint: string;
+      clientId: string;
+      clientSecret: string;
+      secretSaved: string;
+      secretEmpty: string;
+      enabled: string;
+      save: string;
+      saving: string;
+      saved: string;
+      clear: string;
+      cleared: string;
+      redirectUri: string;
+      copy: string;
+      copied: string;
+      sourceEnvironment: string;
+      sourceDatabase: string;
+      sourceNone: string;
+      envHint: string;
+      writeOnlyHint: string;
+    };
   };
   audit: {
     title: string;
@@ -690,6 +718,8 @@ const zh: Dict = {
     submit: '登录',
     submitting: '正在登录…',
     createAccount: '注册用户',
+    google: '使用 Google 账号登录',
+    divider: '或',
   },
   register: {
     title: '注册用户',
@@ -760,6 +790,12 @@ const zh: Dict = {
     rate_limited: '尝试过于频繁，请稍后再试。',
     network: '网络错误，请重试。',
     fallback: '操作失败，请重试。',
+    google_not_configured: 'Google 登录尚未配置。',
+    google_state_invalid: 'Google 登录已过期，请重试。',
+    google_exchange_failed: 'Google 登录未完成，请重试。',
+    google_email_unverified: '该 Google 邮箱尚未验证，无法登录。',
+    google_registration_disabled: '该 Google 邮箱没有账号，且公开注册已关闭。',
+    google_account_disabled: '该账号已被停用，请联系系统管理员。',
   },
   home: {
     title: '首页',
@@ -983,6 +1019,29 @@ const zh: Dict = {
     resetSessions: '该用户的所有登录会话已被撤销。',
     resetClose: '关闭',
     system: '系统状态',
+    google: {
+      title: 'Google 登录',
+      hint: '允许用户使用 Google 账号登录。已验证邮箱与现有账号一致时自动绑定；没有匹配账号时仅在公开注册开启时创建新用户与个人工作空间。',
+      clientId: 'Client ID',
+      clientSecret: 'Client Secret',
+      secretSaved: '已保存（留空则不修改）',
+      secretEmpty: '尚未设置',
+      enabled: '启用 Google 登录',
+      save: '保存',
+      saving: '正在保存…',
+      saved: '已保存，登录页已更新。',
+      clear: '清除此处配置',
+      cleared: '已清除，恢复到环境变量默认值。',
+      redirectUri: '授权重定向 URI（填入 Google 控制台）',
+      copy: '复制',
+      copied: '已复制',
+      sourceEnvironment: '当前生效的凭证来自环境变量。',
+      sourceDatabase: '当前生效的凭证已保存在此实例中。',
+      sourceNone: '尚未配置凭证，登录页不会显示 Google 登录。',
+      envHint:
+        '环境变量 VN_GOOGLE_CLIENT_ID / VN_GOOGLE_CLIENT_SECRET 提供默认值；此处保存的值会覆盖它们。清除后回落到环境变量。',
+      writeOnlyHint: 'Client Secret 保存后不会再显示，只能替换或清除。',
+    },
   },
   audit: {
     title: '操作审计',
@@ -1424,6 +1483,8 @@ const en: Dict = {
     submit: 'Sign in',
     submitting: 'Signing in…',
     createAccount: 'Register User',
+    google: 'Sign in with Google',
+    divider: 'or',
   },
   register: {
     title: 'Register User',
@@ -1494,6 +1555,12 @@ const en: Dict = {
     rate_limited: 'Too many attempts. Try again later.',
     network: 'Network error. Please try again.',
     fallback: 'Something went wrong. Please try again.',
+    google_not_configured: 'Google sign-in is not configured.',
+    google_state_invalid: 'That Google sign-in attempt expired. Please try again.',
+    google_exchange_failed: 'Google sign-in did not complete. Please try again.',
+    google_email_unverified: 'That Google email address is not verified.',
+    google_registration_disabled: 'No account uses that Google email, and public registration is closed.',
+    google_account_disabled: 'This account is disabled. Contact the System Administrator.',
   },
   home: {
     title: 'Home',
@@ -1717,6 +1784,29 @@ const en: Dict = {
     resetSessions: 'All sign-in sessions for this User have been revoked.',
     resetClose: 'Close',
     system: 'System status',
+    google: {
+      title: 'Google sign-in',
+      hint: 'Lets users sign in with a Google account. A verified address that matches an existing User is linked automatically; an unknown address creates a new User and Personal Workspace only while public registration is open.',
+      clientId: 'Client ID',
+      clientSecret: 'Client secret',
+      secretSaved: 'Saved (leave blank to keep it)',
+      secretEmpty: 'Not set',
+      enabled: 'Enable Google sign-in',
+      save: 'Save',
+      saving: 'Saving…',
+      saved: 'Saved. The login page is updated.',
+      clear: 'Clear these settings',
+      cleared: 'Cleared; the environment defaults apply again.',
+      redirectUri: 'Authorized redirect URI (add it in the Google console)',
+      copy: 'Copy',
+      copied: 'Copied',
+      sourceEnvironment: 'The active credentials come from the environment.',
+      sourceDatabase: 'The active credentials are saved on this instance.',
+      sourceNone: 'No credentials are configured, so the login page hides Google.',
+      envHint:
+        'VN_GOOGLE_CLIENT_ID / VN_GOOGLE_CLIENT_SECRET provide the defaults; anything saved here overrides them. Clearing falls back to the environment.',
+      writeOnlyHint: 'The client secret is never shown again; it can only be replaced or cleared.',
+    },
   },
   audit: {
     title: 'Audit log',

@@ -60,6 +60,15 @@ of the Personal Workspace. Later visits go straight to login.
 When serving over HTTPS (e.g. behind Caddy), set `VN_COOKIE_SECURE=true` and
 `VN_TRUST_PROXY=true` in `.env`.
 
+## Google sign-in (optional)
+
+Set `VN_GOOGLE_CLIENT_ID` / `VN_GOOGLE_CLIENT_SECRET` in `.env`, or save the same
+pair in **System administration → Users**, where the page also shows the redirect
+URI to register in the Google console. A saved pair overrides the environment;
+clearing it falls back again. The login page only shows the Google button once
+credentials resolve. See `docs/google-sign-in.md` for the console steps, the
+account-linking rules and the failure codes.
+
 ## Reset a User password
 
 Run the reset from the API container. The new password is read from stdin (not a command-line argument), and all of the user's active sessions are revoked:
