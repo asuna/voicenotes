@@ -555,6 +555,8 @@ interface Dict {
     passwordProtected: string;
     existingShares: string;
     linkColumn: string;
+    showLink: string;
+    hideLink: string;
     createdColumn: string;
     expiresColumn: string;
     audioColumn: string;
@@ -1306,6 +1308,8 @@ const zh: Dict = {
     passwordProtected: '需要密码访问',
     existingShares: '已创建的分享链接',
     linkColumn: '分享链接',
+    showLink: '显示链接',
+    hideLink: '收起链接',
     createdColumn: '创建时间',
     expiresColumn: '有效期',
     audioColumn: '包含音频',
@@ -2039,6 +2043,8 @@ const en: Dict = {
     passwordProtected: 'Password protected',
     existingShares: 'Existing links',
     linkColumn: 'Link',
+    showLink: 'Show link',
+    hideLink: 'Hide link',
     createdColumn: 'Created',
     expiresColumn: 'Expires',
     audioColumn: 'Audio',

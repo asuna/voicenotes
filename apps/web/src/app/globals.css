@@ -882,9 +882,14 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .share-form-toggle { display: flex; align-items: center; gap: 0.5rem; }
 .share-form-toggle > span { margin: 0; }
 .share-existing { margin: 1.25rem 0 0; }
-.share-link-cell { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; }
+.share-link-cell { display: grid; gap: 0.45rem; min-width: 0; }
+.share-link-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; }
 .share-link-id { padding: 0.1rem 0.4rem; border-radius: 5px; background: var(--surface-muted); color: var(--text-muted); font-size: 0.78rem; }
 .share-link-lock { font-size: 0.82rem; }
+.btn-link { padding: 0.1rem 0.25rem; border: 0; background: transparent; color: var(--accent); font-size: 0.76rem; text-decoration: underline; }
+.btn-link:hover:not(:disabled) { background: transparent; border: 0; color: var(--accent-hover); }
+.share-link-reveal { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
+.share-link-reveal input { flex: 1 1 220px; min-width: 0; font-size: 0.76rem; }
 .share-audio-toggle { display: inline-flex; align-items: center; cursor: pointer; }
 /* Public shares preserve the workspace tokens, with a narrower reading measure.
    Design dials: variance 3, motion 2, density 4. No media or decorative animation. */

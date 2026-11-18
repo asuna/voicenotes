@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { shares } from '@voicenotes/db';
 import { errorOf } from '@voicenotes/testing';
 import { startApiHarness, type ApiHarness } from './harness.js';
 
@@ -135,6 +137,31 @@ describe('controlled shares (full-app seam)', () => {
     expect(listBody.shares.every((share) => !share.hasPassword)).toBe(true);
     // Access counted.
     expect(listBody.shares.some((share) => share.accessCount >= 1)).toBe(true);
+  });
+
+  it('lets the owner copy a share link again from the session share list', async () => {
+    const { client, voiceSessionId } = await authedWithSessionAndNote();
+    const share = await createShare(client, voiceSessionId, {});
+
+    const list = await client.get(`/api/sessions/${voiceSessionId}/shares`);
+    const body = (await list.json()) as { shares: Array<{ id: string; urlToken: string | null }> };
+    const row = body.shares.find((item) => item.id === share.shareId)!;
+    // Same composite token the creation response returned, so the copied link
+    // opens the share exactly like the one shown once at creation.
+    expect(row.urlToken).toBe(share.urlToken);
+    expect((await readShare(share.shareId, row.urlToken!)).status).toBe(200);
+
+    // A share from before links were re-displayable has no stored token and
+    // simply offers no link — the whole list still answers.
+    await harness.db.update(shares).set({ tokenCipher: null }).where(eq(shares.id, share.shareId));
+    const legacy = (await (await client.get(`/api/sessions/${voiceSessionId}/shares`)).json()) as {
+      shares: Array<{ id: string; urlToken: string | null }>;
+    };
+    expect(legacy.shares.find((item) => item.id === share.shareId)!.urlToken).toBeNull();
+
+    // The token is owner-only: a public read never echoes it.
+    const publicRead = await readShare(share.shareId, row.urlToken!);
+    expect(JSON.stringify(await publicRead.json())).not.toContain(row.urlToken!);
   });
 
   it('password protects shares: wrong password rejected, right password unlocks', async () => {

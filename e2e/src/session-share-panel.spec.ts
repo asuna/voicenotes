@@ -89,8 +89,22 @@ test('share links are created on demand and managed in a data table', async ({ p
   expect(share.includeAudio).toBe(true);
   expect(share.revoked).toBe(false);
 
+  // The one-time link shown after creation is the same link the table recovers.
+  const createdLink = await page.getByLabel(/分享链接已创建|Share link created/).inputValue();
+  expect(createdLink).toMatch(/\/share\/[0-9a-f-]{36}\?token=/);
+
   // The link now lives in the table with its audio flag and a delete button.
   await expect(page.getByTestId('share-panel')).toContainText(/已创建的分享链接|Existing links/);
+
+  // Links are long, so the table keeps them collapsed until asked for; the
+  // revealed value is the very link that was just created.
+  await expect(page.getByTestId(`share-link-${share.id}`)).toHaveCount(0);
+  await page.getByTestId(`share-link-toggle-${share.id}`).click();
+  const revealedLink = page.getByTestId(`share-link-${share.id}`);
+  await expect(revealedLink).toBeVisible();
+  expect(await revealedLink.inputValue()).toBe(createdLink);
+  await page.getByTestId(`share-link-toggle-${share.id}`).click();
+  await expect(page.getByTestId(`share-link-${share.id}`)).toHaveCount(0);
   const audioToggle = page.getByTestId(`share-audio-toggle-${share.id}`);
   await expect(audioToggle).toBeVisible();
   await expect(audioToggle).toBeChecked();

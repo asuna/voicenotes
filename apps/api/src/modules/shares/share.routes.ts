@@ -38,6 +38,24 @@ const CreateSchema = z.object({
 
 const UpdateShareSchema = z.object({ includeAudio: z.boolean() });
 
+/**
+ * Rebuilds the owner-facing link token from its stored ciphertext. A rotated
+ * master key (or a share created before links were re-displayable) must not
+ * break the list, so an unreadable row simply has no link to offer.
+ */
+function readableUrlToken(
+  cipher: AppDeps['cipher'],
+  shareId: string,
+  tokenCipher: string | null,
+): string | null {
+  if (!tokenCipher) return null;
+  try {
+    return composeShareUrlToken(shareId, cipher.decrypt(tokenCipher));
+  } catch {
+    return null;
+  }
+}
+
 async function assertOwnedSession(
   db: Db,
   voiceSessionId: string,
@@ -142,6 +160,7 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
       const rows = await db
         .select({
           id: shares.id,
+          tokenCipher: shares.tokenCipher,
           includeTranscript: shares.includeTranscript,
           includeAudio: shares.includeAudio,
           hasPassword: sql<boolean>`${shares.passwordHash} is not null`,
@@ -157,6 +176,9 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
       return {
         shares: rows.map((row) => ({
           id: row.id,
+          // The owner can copy the link again; it is decrypted per request and
+          // never leaves this authenticated view.
+          urlToken: readableUrlToken(deps.cipher, row.id, row.tokenCipher),
           includeTranscript: row.includeTranscript,
           includeAudio: row.includeAudio,
           hasPassword: row.hasPassword,
@@ -190,6 +212,7 @@ export function registerShareRoutes(app: FastifyInstance, deps: AppDeps): void {
           workspaceId,
           createdBy: request.currentUser!.id,
           tokenHash: hashShareToken(rawToken),
+          tokenCipher: deps.cipher.encrypt(rawToken),
           passwordHash: input.password
             ? hashSessionToken(input.password) // salted session-style hash for share passwords
             : null,

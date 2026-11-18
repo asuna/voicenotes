@@ -11,6 +11,9 @@ import { Icon } from '@/components/Icon';
 type ShareLabels = Dictionary['share'];
 interface ShareItem {
   id: string;
+  /** Composite token the owner can rebuild the public link from; null for
+   *  shares created before links became re-displayable. */
+  urlToken: string | null;
   includeTranscript: boolean;
   includeAudio: boolean;
   hasPassword: boolean;
@@ -59,6 +62,8 @@ export function TranscriptSharePanel({
   const [error, setError] = useState('');
   const [createdUrl, setCreatedUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sorting, setSorting] = useState<SortingState>([{ id: 'createdAt', desc: true }]);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
@@ -169,25 +174,82 @@ export function TranscriptSharePanel({
     setCopied(true);
   }
 
+  /** Full public URL of a listed share; the token is long, so it stays hidden
+   *  until the owner asks for it. */
+  function shareUrl(share: ShareItem): string | null {
+    if (!share.urlToken) return null;
+    const origin = typeof window === 'undefined' ? '' : window.location.origin;
+    return `${origin}/share/${share.id}?token=${encodeURIComponent(share.urlToken)}`;
+  }
+
+  async function copyShareUrl(share: ShareItem): Promise<void> {
+    const url = shareUrl(share);
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(share.id);
+    } catch {
+      // Clipboard access can be denied; the revealed input stays selectable.
+    }
+  }
+
   const columns = useMemo<ColumnDef<ShareItem, unknown>[]>(
     () => [
       {
         id: 'link',
         header: labels.linkColumn,
         enableSorting: false,
-        cell: ({ row }) => (
-          <div className="share-link-cell">
-            <code className="share-link-id">#{row.original.id.slice(0, 8)}</code>
-            <Badge tone={row.original.expired ? 'warn' : 'accent'}>
-              {row.original.expired ? labels.expired : labels.active}
-            </Badge>
-            {row.original.hasPassword ? (
-              <span className="share-link-lock" title={labels.passwordProtected}>
-                🔒<span className="sr-only">{labels.passwordProtected}</span>
-              </span>
-            ) : null}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const share = row.original;
+          const open = revealed === share.id;
+          const url = open ? shareUrl(share) : null;
+          return (
+            <div className="share-link-cell">
+              <div className="share-link-head">
+                <code className="share-link-id">#{share.id.slice(0, 8)}</code>
+                <Badge tone={share.expired ? 'warn' : 'accent'}>
+                  {share.expired ? labels.expired : labels.active}
+                </Badge>
+                {share.hasPassword ? (
+                  <span className="share-link-lock" title={labels.passwordProtected}>
+                    🔒<span className="sr-only">{labels.passwordProtected}</span>
+                  </span>
+                ) : null}
+                {share.urlToken ? (
+                  <button
+                    type="button"
+                    className="btn btn-link"
+                    aria-expanded={open}
+                    onClick={() => setRevealed(open ? null : share.id)}
+                    data-testid={`share-link-toggle-${share.id}`}
+                  >
+                    {open ? labels.hideLink : labels.showLink}
+                  </button>
+                ) : null}
+              </div>
+              {open && url ? (
+                <div className="share-link-reveal">
+                  <input
+                    readOnly
+                    value={url}
+                    aria-label={labels.linkColumn}
+                    onFocus={(event) => event.currentTarget.select()}
+                    data-testid={`share-link-${share.id}`}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void copyShareUrl(share)}
+                    data-testid={`share-link-copy-${share.id}`}
+                  >
+                    <Icon name="copy" size={14} />
+                    {copiedId === share.id ? labels.copied : labels.copy}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          );
+        },
       },
       {
         id: 'createdAt',
@@ -241,7 +303,7 @@ export function TranscriptSharePanel({
         ),
       },
     ],
-    [labels, dateFmt, busyId],
+    [labels, dateFmt, busyId, revealed, copiedId],
   );
 
   return (

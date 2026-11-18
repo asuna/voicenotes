@@ -602,6 +602,10 @@ export const shares = pgTable(
       .notNull()
       .references(() => users.id),
     tokenHash: text('token_hash').notNull(),
+    /** AES-GCM ciphertext of the raw URL token, so the owner can copy the link
+     *  again later. Present only for shares created since links became
+     *  re-displayable; validation never reads it (that uses tokenHash). */
+    tokenCipher: text('token_cipher'),
     passwordHash: text('password_hash'),
     includeTranscript: boolean('include_transcript').notNull().default(false),
     includeAudio: boolean('include_audio').notNull().default(false),

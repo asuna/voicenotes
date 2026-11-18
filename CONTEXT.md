@@ -97,7 +97,7 @@ A user-defined workspace label applied to voice sessions for organization and fi
 _Avoid_: Folder, Project
 
 **Share（分享）**:
-A revocable read-only publication outside normal workspace membership containing a note and, when explicitly selected, its transcript. Each share has independent password, expiry, and revocation settings.
+A revocable read-only publication outside normal workspace membership containing a note and, when explicitly selected, its transcript. Each share has independent password, expiry, and revocation settings. Its link is a secret credential: the owner can read and copy it again from the share list, but it is never stored in plaintext and never returned by a public read.
 _Avoid_: Public Note, Shared Session
 
 ### Ask AI

@@ -707,13 +707,16 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
   'GET /api/sessions/:id/shares': {
     tag: 'Shares',
     summary: 'Shares of one session',
+    description:
+      'Owner-only. Each live share carries `urlToken`, the composite token that rebuilds its public link (`/share/{id}?token={urlToken}`); it is null for shares created before links became re-displayable.',
     params: sessionParams,
     response: { 200: ok, 404: notFound },
   },
   'POST /api/sessions/:id/shares': {
     tag: 'Shares',
     summary: 'Create a share link',
-    description: 'The raw token is returned exactly once; only its hash is stored. `password` and `expiresAt` are optional.',
+    description:
+      'The raw token is returned once. Its SHA-256 hash validates access and an AES-GCM copy is stored so the owner can copy the link again later; neither ever appears in a public read. `password` and `expiresAt` are optional.',
     params: sessionParams,
     body: {
       type: 'object',
