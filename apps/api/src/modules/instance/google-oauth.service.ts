@@ -141,13 +141,38 @@ export async function resolveGoogleOAuthConfig(
   return (await resolveGoogleOAuthSettings(db, env, cipher)).config;
 }
 
+interface OriginRequest {
+  protocol: string;
+  host: string;
+  headers?: Record<string, string | string[] | undefined>;
+}
+
+/** The first hop of a comma-separated forwarding header. */
+function firstHeaderValue(value: string | string[] | undefined): string | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw?.split(',')[0]?.trim() || undefined;
+}
+
+/**
+ * The public origin the browser used. The API sits behind the web proxy, so its
+ * own `Host` is the service name (`api:8080`); forwarding headers carry the
+ * address the user actually typed. A forged value cannot leak tokens — Google
+ * only redirects to the URI registered for the client — and an operator who
+ * wants to pin it sets VN_GOOGLE_REDIRECT_URI.
+ */
+export function publicOrigin(request: OriginRequest): string {
+  const host = firstHeaderValue(request.headers?.['x-forwarded-host']) ?? request.host;
+  const protocol = firstHeaderValue(request.headers?.['x-forwarded-proto']) ?? request.protocol;
+  return `${protocol}://${host}`;
+}
+
 /**
  * The redirect URI Google must have on file. An explicit environment value wins
  * because a proxy may rewrite the public origin; otherwise it is derived from
- * the request, which is what the browser will actually hit.
+ * what the browser actually hit.
  */
-export function googleRedirectUri(env: Env, request: { protocol: string; host: string }): string {
-  return env.VN_GOOGLE_REDIRECT_URI ?? `${request.protocol}://${request.host}/api/auth/google/callback`;
+export function googleRedirectUri(env: Env, request: OriginRequest): string {
+  return env.VN_GOOGLE_REDIRECT_URI ?? `${publicOrigin(request)}/api/auth/google/callback`;
 }
 
 export function googleAuthorizeUrl(

@@ -54,15 +54,18 @@ async function saveCredentials(admin: ApiClient): Promise<void> {
 }
 
 /** Drives `/start` and returns the state + PKCE pair the browser would carry. */
-async function startFlow(client: ApiClient) {
-  const response = await client.get('/api/auth/google/start');
+async function startFlow(client: ApiClient, headers?: Record<string, string>) {
+  const response = await client.get('/api/auth/google/start', headers);
   expect(response.status).toBe(302);
   const location = new URL(response.headers.get('location') ?? '');
   return { location, state: location.searchParams.get('state') ?? '' };
 }
 
-function callback(client: ApiClient, state: string, code = 'good-code') {
-  return client.get(`/api/auth/google/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`);
+function callback(client: ApiClient, state: string, code = 'good-code', headers?: Record<string, string>) {
+  return client.get(
+    `/api/auth/google/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`,
+    headers,
+  );
 }
 
 async function errorRedirect(response: Response): Promise<string | null> {
@@ -132,6 +135,33 @@ describe('Google sign-in configuration', () => {
     expect(location.searchParams.get('code_challenge')?.length).toBeGreaterThan(20);
     expect(browser.getCookie(GOOGLE_OAUTH_STATE_COOKIE)).toBe(location.searchParams.get('state'));
     expect(browser.getCookie(GOOGLE_OAUTH_VERIFIER_COOKIE)).toBeTruthy();
+  });
+
+  it('reports the public origin, not the internal service address', async () => {
+    const admin = await signedInOwner();
+    await saveCredentials(admin);
+    const forwarded = { 'x-forwarded-host': 'notes.example.com', 'x-forwarded-proto': 'https' };
+
+    const browser = harness.newClient();
+    const { location } = await startFlow(browser, forwarded);
+    expect(location.searchParams.get('redirect_uri')).toBe(
+      'https://notes.example.com/api/auth/google/callback',
+    );
+
+    const ops = await admin.get('/api/ops/google-oauth', forwarded);
+    expect(await ops.json()).toMatchObject({
+      redirectUri: 'https://notes.example.com/api/auth/google/callback',
+    });
+
+    // A chain of proxies reports hops comma-separated; the first is the browser's.
+    const chained = harness.newClient();
+    const chainedStart = await startFlow(chained, {
+      'x-forwarded-host': 'notes.example.com, web:3000',
+      'x-forwarded-proto': 'https, http',
+    });
+    expect(chainedStart.location.searchParams.get('redirect_uri')).toBe(
+      'https://notes.example.com/api/auth/google/callback',
+    );
   });
 
   it('honours an explicit off switch and clearing the saved pair', async () => {
@@ -328,15 +358,16 @@ describe('Google sign-in', () => {
     harness.mockGoogle.profile = { ...harness.mockGoogle.profile, email: OWNER.email };
 
     const browser = harness.newClient();
-    const { state } = await startFlow(browser);
-    await callback(browser, state);
+    const forwarded = { 'x-forwarded-host': 'notes.example.com', 'x-forwarded-proto': 'https' };
+    const { state } = await startFlow(browser, forwarded);
+    await callback(browser, state, 'good-code', forwarded);
 
     const form = harness.mockGoogle.lastTokenRequest;
     expect(form?.get('code')).toBe('good-code');
     expect(form?.get('client_id')).toBe(CLIENT_ID);
     expect(form?.get('client_secret')).toBe(CLIENT_SECRET);
     expect(form?.get('grant_type')).toBe('authorization_code');
-    expect(form?.get('redirect_uri')).toBe(`${harness.baseUrl}/api/auth/google/callback`);
+    expect(form?.get('redirect_uri')).toBe('https://notes.example.com/api/auth/google/callback');
     expect((form?.get('code_verifier') ?? '').length).toBeGreaterThan(20);
   });
 

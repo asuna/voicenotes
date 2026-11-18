@@ -36,7 +36,9 @@ VN_GOOGLE_REDIRECT_URI=https://notes.example.com/api/auth/google/callback
 
 `docker compose` 已经把这三个变量透传给 API 容器（见 `.env.example`）。
 
-不设置 `VN_GOOGLE_REDIRECT_URI` 时，回调地址按请求的协议与 Host 推导，与浏览器实际访问的地址一致，便于本地与多域名部署。若要求更严格，可显式固定该变量：Google 只接受与注册值完全一致的回调地址，因此构造 Host 头不会让令牌发往别处。
+不设置 `VN_GOOGLE_REDIRECT_URI` 时，回调地址按**浏览器实际访问的来源**推导：Web 代理与 SSR 会把用户输入的域名和协议放进 `x-forwarded-host` / `x-forwarded-proto` 传给 API，因此回调是 `https://你的域名/api/auth/google/callback`，而不是内部服务地址（`api:8080`）。前面还有一层反向代理（如 Caddy 或 nginx）时，它设置的同名头会被优先采用。
+
+想固定地址时显式设置 `VN_GOOGLE_REDIRECT_URI`。即便 Host 头被伪造也不会泄漏令牌：Google 只把授权码送到为该客户端登记过的回调地址。
 
 **系统管理页面**
 

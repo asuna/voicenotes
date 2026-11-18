@@ -12,6 +12,15 @@ async function proxy(request: NextRequest): Promise<Response> {
   const target = `${API_INTERNAL_URL}${url.pathname}${url.search}`;
 
   const headers = new Headers(request.headers);
+  // The API builds absolute URLs (the Google redirect_uri) from the request
+  // origin, so it must still see the browser's host, not this service name.
+  if (!headers.get('x-forwarded-host')) {
+    const browserHost = request.headers.get('host');
+    if (browserHost) headers.set('x-forwarded-host', browserHost);
+  }
+  if (!headers.get('x-forwarded-proto')) {
+    headers.set('x-forwarded-proto', url.protocol.replace(/:$/, ''));
+  }
   headers.delete('host');
   headers.delete('connection');
   headers.delete('content-length');
