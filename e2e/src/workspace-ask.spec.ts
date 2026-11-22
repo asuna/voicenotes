@@ -113,6 +113,10 @@ test.describe.serial('Ask AI', () => {
       timeout: 30_000,
     });
     await expect(page.getByTestId('ask-source').first()).toBeVisible();
+    // The answer renders as Markdown, and its `[1]` marker is a live citation
+    // (a seek button here) rather than raw brackets in the text.
+    await expect(page.getByTestId('ask-answer')).toBeVisible();
+    await expect(page.getByTestId('ask-answer').getByTestId('ask-citation')).toHaveCount(1);
     // A transcript citation seeks the shared player instead of navigating.
     await expect(page).toHaveURL(new RegExp(`selected=${sessionId}`));
   });

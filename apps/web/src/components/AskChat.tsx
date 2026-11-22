@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import type { AskSource } from '@voicenotes/domain';
 import { Icon } from '@/components/Icon';
 import { useTranscriptPlayer } from '@/components/TranscriptPlayer';
@@ -236,9 +238,7 @@ export function AskChat({
                   ) : (
                     <div className="rounded-xl border border-border bg-surface px-3 py-2">
                       {message.content ? (
-                        <p className="m-0 whitespace-pre-wrap text-sm leading-relaxed">
-                          {renderAnswer(message.content, message.sources, onSeek)}
-                        </p>
+                        <AnswerBody content={message.content} sources={message.sources} onSeek={onSeek} />
                       ) : message.stopped ? (
                         <span className="text-xs text-fg-muted">{dict.ask.stop}</span>
                       ) : (
@@ -387,44 +387,90 @@ function SourceChip({
   );
 }
 
-/** Renders `[n]` markers as clickable citation chips, keeping the prose intact. */
-function renderAnswer(
-  text: string,
-  sources: AskSource[],
-  onSeek?: (ms: number) => void,
-): ReactNode[] {
-  const parts = text.split(/(\[\d+\])/g);
-  return parts.map((part, index) => {
-    const match = /^\[(\d+)\]$/.exec(part);
-    if (!match) return part;
-    const source = sources.find((candidate) => candidate.index === Number(match[1]));
-    if (!source) return part;
-    const className =
-      'mx-0.5 inline-flex align-baseline text-[0.7rem] font-semibold text-accent hover:underline';
-    // Session scope seeks the shared player; workspace scope opens the source
-    // session. Note citations have no timestamp, so they always link.
-    if (onSeek && source.startMs !== undefined) {
-      return (
-        <button
-          key={`${part}-${index}`}
-          type="button"
-          className={className}
-          title={source.sessionTitle}
-          onClick={() => onSeek(source.startMs!)}
-        >
-          {part}
-        </button>
-      );
-    }
-    return (
-      <a
-        key={`${part}-${index}`}
-        className={className}
-        href={sourceHref(source)}
-        title={source.sessionTitle}
+/**
+ * Turns `[n]` markers into in-document links before Markdown parsing, so a
+ * citation inside bold text, a bullet or a paragraph still becomes a chip.
+ * Fenced code keeps its brackets: `[0]` in a snippet is not a citation.
+ */
+function linkCitations(text: string): string {
+  let fenced = false;
+  return text
+    .split('\n')
+    .map((line) => {
+      if (/^\s*```/.test(line)) {
+        fenced = !fenced;
+        return line;
+      }
+      if (fenced) return line;
+      return line.replace(/\[(\d+)\](?!\()/g, (_match, index: string) => `[\\[${index}\\]](#cite-${index})`);
+    })
+    .join('\n');
+}
+
+const CITATION_HREF = '#cite-';
+const CITATION_CLASS = 'mx-0.5 inline-flex align-baseline text-[0.7rem] font-semibold text-accent hover:underline';
+
+/**
+ * Assistant answers arrive as Markdown (models emit bullets, bold and tables
+ * even when asked for plain text), so the text is rendered with GFM. Citation
+ * markers stay interactive: session scope seeks the shared player, workspace
+ * scope opens the cited session. Ordinary links open outside the app.
+ */
+function AnswerBody({
+  content,
+  sources,
+  onSeek,
+}: {
+  content: string;
+  sources: AskSource[];
+  onSeek?: (ms: number) => void;
+}) {
+  const markdown = useMemo(() => linkCitations(content), [content]);
+  return (
+    <div className="markdown-body ask-answer" data-testid="ask-answer">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          a({ href, children }) {
+            if (href?.startsWith(CITATION_HREF)) {
+              const index = Number(href.slice(CITATION_HREF.length));
+              const source = sources.find((candidate) => candidate.index === index);
+              // A marker the model invented has nothing to open: keep the text.
+              if (!source) return <span className={CITATION_CLASS}>{children}</span>;
+              if (onSeek && source.startMs !== undefined) {
+                return (
+                  <button
+                    type="button"
+                    className={CITATION_CLASS}
+                    title={source.sessionTitle}
+                    onClick={() => onSeek(source.startMs!)}
+                    data-testid="ask-citation"
+                  >
+                    {children}
+                  </button>
+                );
+              }
+              return (
+                <a
+                  className={CITATION_CLASS}
+                  href={sourceHref(source)}
+                  title={source.sessionTitle}
+                  data-testid="ask-citation"
+                >
+                  {children}
+                </a>
+              );
+            }
+            return (
+              <a href={href} target="_blank" rel="noopener noreferrer">
+                {children}
+              </a>
+            );
+          },
+        }}
       >
-        {part}
-      </a>
-    );
-  });
+        {markdown}
+      </ReactMarkdown>
+    </div>
+  );
 }

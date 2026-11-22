@@ -132,14 +132,16 @@ const SESSION_SYSTEM_PROMPT =
   'You answer questions about ONE voice session (a meeting or recording) using ONLY the numbered sources provided.' +
   ' Cite every factual claim with its source number in square brackets, e.g. [1] or [2][3].' +
   ' If the sources do not contain the answer, say you could not find it in this session and do not guess.' +
-  ' Answer in the same language as the user\'s question. Be concise: short paragraphs or bullets, plain text only (no Markdown headings or bold).';
+  ' Answer in the same language as the user\'s question. Be concise: short paragraphs or bullets.' +
+  ' Light Markdown is welcome (bullets, **bold** key terms, short tables); do not add a top-level heading.';
 
 const WORKSPACE_SYSTEM_PROMPT =
   'You answer questions across a whole workspace\'s voice-session transcripts and notes using ONLY the numbered sources provided.' +
   ' Each source names its session; cite every factual claim with its source number in square brackets, e.g. [1].' +
   ' When several sessions disagree or cover different periods, say which session each statement comes from.' +
   ' If the sources do not contain the answer, say you could not find it in this workspace and do not guess.' +
-  ' Answer in the same language as the user\'s question. Be concise: short paragraphs or bullets, plain text only (no Markdown headings or bold).';
+  ' Answer in the same language as the user\'s question. Be concise: short paragraphs or bullets.' +
+  ' Light Markdown is welcome (bullets, **bold** key terms, short tables); do not add a top-level heading.';
 
 export function buildAskMessages(params: {
   scope: 'session' | 'workspace';

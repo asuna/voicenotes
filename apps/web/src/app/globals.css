@@ -515,6 +515,13 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .markdown-body th, .markdown-body td { padding: 0.55rem 0.75rem; border: 1px solid var(--border); }
 .markdown-body img { max-width: 100%; height: auto; }
 .markdown-body blockquote { margin-inline: 0; padding-left: 1rem; border-left: 3px solid var(--accent); color: var(--text-muted); }
+/* Ask answers are chat-sized Markdown inside a bubble, not a document page. */
+.ask-answer { font-size: 0.9rem; line-height: 1.75; }
+.ask-answer h1, .ask-answer h2, .ask-answer h3, .ask-answer h4 { margin: 0.8rem 0 0.4rem; font-size: 0.95rem; }
+.ask-answer p, .ask-answer ul, .ask-answer ol { margin-bottom: 0.7rem; }
+.ask-answer pre { padding: 0.7rem 0.8rem; font-size: 0.8rem; }
+.ask-answer table { font-size: 0.82rem; }
+.ask-answer th, .ask-answer td { padding: 0.35rem 0.5rem; }
 /* The regenerate control sits at the top of the note card, above the note. */
 .note-preview-controls { margin: 0 0 1.5rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--border); }
 .note-preview-controls > .error-banner { margin-top: 1rem; }
