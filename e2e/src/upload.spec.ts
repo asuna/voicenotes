@@ -237,6 +237,21 @@ test.describe('upload and first recording', () => {
     expect(mmd).toContain('Overview');
     expect(mmd).toContain("Let's begin the review");
 
+    // Times are optional: the toolbar toggle hides the chips and drops the
+    // anchors from every export, then restores them.
+    await page.getByTestId('mindmap-times').click();
+    await expect(page.getByTestId('mindmap-times')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('mindmap-node-time')).toHaveCount(0);
+    const [untimedDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('mindmap-export-mermaid').click(),
+    ]);
+    const untimed = await readFile((await untimedDownload.path())!, 'utf8');
+    expect(untimed).not.toMatch(/\(\d+:\d{2}\)/);
+    expect(untimed).toContain('Overview');
+    await page.getByTestId('mindmap-times').click();
+    await expect(page.getByTestId('mindmap-node-time')).toHaveCount(4);
+
     // Collapsing must keep the toggled node inside the viewport: zoom in,
     // pan so the canvas origin leaves the view while the root stays visible,
     // then collapse the root — it must not jump back to the origin.

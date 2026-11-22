@@ -64,6 +64,8 @@
 .ds-btn-outline:hover:not(:disabled) { background: var(--surface-muted); }
 .ds-btn-ghost { color: var(--text-muted); }
 .ds-btn-ghost:hover:not(:disabled) { background: var(--surface-muted); color: var(--text); }
+/* Toggle chips (e.g. the mind map's "Include times") read as pressed state. */
+.ds-btn-toggle[aria-pressed='true'] { color: var(--accent); background: var(--accent-muted); }
 .ds-btn-danger { color: var(--danger); }
 .ds-btn-danger:hover:not(:disabled) { background: var(--danger-muted); }
 .ds-btn-sm { padding: 0.26rem 0.58rem; font-size: 0.8rem; }

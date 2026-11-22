@@ -154,6 +154,8 @@ export function MindMap({
   const router = useRouter();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [exportFailed, setExportFailed] = useState(false);
+  /** Time chips are the seek affordance, so they start on; exports follow. */
+  const [includeTimes, setIncludeTimes] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [generateFailed, setGenerateFailed] = useState(false);
   const [view, setView] = useState<ViewState>({ x: 12, y: 12, k: 1 });
@@ -463,9 +465,16 @@ export function MindMap({
     const svgEl = canvasRef.current?.querySelector('svg');
     if (!svgEl || !layout) return;
     try {
-      const resolveVar = (name: string): string =>
-        getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#cccccc';
-      const vars = ['--accent', '--accent-text', '--text', '--surface', '--border', '--surface-muted'];
+      // A standalone image cannot read the theme, so every `var(--x)` — including
+      // ones added later, like the time chip's `--accent-muted` — is replaced.
+      const computed = getComputedStyle(document.documentElement);
+      const varValue = (name: string, fallback?: string): string =>
+        computed.getPropertyValue(name).trim() || fallback?.trim() || '#cccccc';
+      const resolveVars = (text: string): string =>
+        text.replace(
+          /var\((--[A-Za-z0-9-]+)(?:\s*,\s*([^)]*))?\)/g,
+          (_match, name: string, fallback?: string) => varValue(name, fallback),
+        );
       const clone = svgEl.cloneNode(true) as SVGSVGElement;
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       clone.setAttribute('width', String(layout.width));
@@ -474,11 +483,8 @@ export function MindMap({
         'font-family',
         'ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
       );
-      let markup = new XMLSerializer().serializeToString(clone);
-      for (const name of vars) {
-        markup = markup.split(`var(${name})`).join(resolveVar(name));
-      }
-      const bg = resolveVar('--surface-muted');
+      const bg = varValue('--surface-muted');
+      let markup = resolveVars(new XMLSerializer().serializeToString(clone));
       const openEnd = markup.indexOf('>');
       markup = `${markup.slice(0, openEnd)}><rect x="0" y="0" width="${layout.width}" height="${layout.height}" fill="${bg}" />${markup.slice(openEnd + 1)}`;
 
@@ -545,13 +551,13 @@ export function MindMap({
     </button>
   );
 
-  function toMarkdown(node: MindMapNodeDto, lines: string[], depth: number) {
+  function toMarkdown(node: MindMapNodeDto, lines: string[], depth: number, withTimes: boolean) {
     if (depth === 0) lines.push(`# ${node.label}`);
     else {
-      const time = node.tMs != null ? ` (${formatMindClock(node.tMs)})` : '';
+      const time = withTimes && node.tMs != null ? ` (${formatMindClock(node.tMs)})` : '';
       lines.push(`${'  '.repeat(depth - 1)}- ${node.label}${time}`);
     }
-    for (const child of node.children ?? []) toMarkdown(child, lines, depth + 1);
+    for (const child of node.children ?? []) toMarkdown(child, lines, depth + 1, withTimes);
   }
 
   /**
@@ -559,12 +565,18 @@ export function MindMap({
    * id and a quoted label so brackets, parentheses, CJK and quotes in labels
    * cannot be read as diagram syntax; indentation carries the hierarchy.
    */
-  function toMermaid(node: MindMapNodeDto, lines: string[], depth: number, counter: { next: number }) {
+  function toMermaid(
+    node: MindMapNodeDto,
+    lines: string[],
+    depth: number,
+    counter: { next: number },
+    withTimes: boolean,
+  ) {
     const id = `n${counter.next++}`;
     const label = node.label.replace(/"/g, "'").replace(/\s+/g, ' ').trim();
-    const time = depth > 0 && node.tMs != null ? ` (${formatMindClock(node.tMs)})` : '';
+    const time = withTimes && depth > 0 && node.tMs != null ? ` (${formatMindClock(node.tMs)})` : '';
     lines.push(`${'  '.repeat(depth)}${id}["${label}${time}"]`);
-    for (const child of node.children ?? []) toMermaid(child, lines, depth + 1, counter);
+    for (const child of node.children ?? []) toMermaid(child, lines, depth + 1, counter, withTimes);
   }
 
   function downloadText(text: string, mime: string, filename: string): void {
@@ -583,7 +595,7 @@ export function MindMap({
     if (!root) return;
     try {
       const lines: string[] = [];
-      toMarkdown(root, lines, 0);
+      toMarkdown(root, lines, 0, includeTimes);
       downloadText(lines.join('\n') + '\n', 'text/markdown', `mindmap-${exportSlug}.md`);
       setExportFailed(false);
     } catch {
@@ -595,7 +607,7 @@ export function MindMap({
     if (!root) return;
     try {
       const lines: string[] = ['mindmap'];
-      toMermaid(root, lines, 0, { next: 0 });
+      toMermaid(root, lines, 0, { next: 0 }, includeTimes);
       downloadText(lines.join('\n') + '\n', 'text/plain', `mindmap-${exportSlug}.mmd`);
       setExportFailed(false);
     } catch {
@@ -682,6 +694,17 @@ export function MindMap({
           >
             <Icon name="check" size={13} />
             <span>{dict.collapseAll}</span>
+          </button>
+          <button
+            type="button"
+            className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-toggle"
+            aria-pressed={includeTimes}
+            title={dict.includeTimesHint}
+            onClick={() => setIncludeTimes((value) => !value)}
+            data-testid="mindmap-times"
+          >
+            <Icon name="clock" size={13} />
+            <span>{dict.includeTimes}</span>
           </button>
           <button
             type="button"
@@ -838,7 +861,7 @@ export function MindMap({
                       );
                     })()}
                     {(() => {
-                      if (node.tMs == null || node.depth === 0) return null;
+                      if (!includeTimes || node.tMs == null || node.depth === 0) return null;
                       const timeLabel = formatMindClock(node.tMs);
                       const chipW = Math.max(30, Math.ceil(timeLabel.length * 5.6) + 12);
                       return (

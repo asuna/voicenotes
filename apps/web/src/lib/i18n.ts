@@ -243,6 +243,8 @@ interface Dict {
     exportMd: string;
     exportMermaid: string;
     exportPng: string;
+    includeTimes: string;
+    includeTimesHint: string;
     exportFailed: string;
     collapseAll: string;
     widen: string;
@@ -1138,6 +1140,8 @@ const zh: Dict = {
     exportMd: '导出 Markdown 大纲',
     exportMermaid: '导出 Mermaid',
     exportPng: '导出图片',
+    includeTimes: '包含时间',
+    includeTimesHint: '在导图与三种导出中显示每个节点的时间锚点；关闭后只保留大纲文字。',
     exportFailed: '导出失败，请重试。',
     collapseAll: '全部折叠',
     widen: '放大到整页',
@@ -1903,6 +1907,8 @@ const en: Dict = {
     exportMd: 'Export Markdown outline',
     exportMermaid: 'Export Mermaid',
     exportPng: 'Export image',
+    includeTimes: 'Include times',
+    includeTimesHint: 'Show each node’s time anchor in the map and in all three exports; turn it off for outline text only.',
     exportFailed: 'Export failed. Please try again.',
     collapseAll: 'Collapse all',
     widen: 'Expand to full page',
