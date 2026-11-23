@@ -817,7 +817,7 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
       type: 'object',
       required: ['format', 'content'],
       properties: {
-        format: { type: 'string', enum: ['md', 'txt', 'pdf', 'docx', 'srt'] },
+        format: { type: 'string', enum: ['md', 'txt', 'pdf', 'docx', 'html', 'srt'] },
         content: { type: 'string', enum: ['note', 'transcript', 'both'] },
         timestamps: { type: 'string', enum: ['true', '1'] },
       },
@@ -834,6 +834,19 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     params: sessionParams,
     produces: ['text/markdown'],
     response: { 200: { type: 'string', format: 'binary', description: 'Markdown file.' }, 404: notFound },
+  },
+  'GET /api/sessions/:id/export/session.json': {
+    tag: 'Exports',
+    summary: 'Download the session as structured JSON',
+    description:
+      'Session metadata, the saved note (Markdown plus blocks) and the transcript segments with millisecond offsets and resolved speaker names. No audio and no media URLs. `schemaVersion` is 1.',
+    params: sessionParams,
+    produces: ['application/json'],
+    response: {
+      200: { type: 'string', format: 'binary', description: 'JSON document.' },
+      401: unauthorized,
+      404: notFound,
+    },
   },
   'GET /api/sessions/:id/export/transcript.txt': {
     tag: 'Exports',

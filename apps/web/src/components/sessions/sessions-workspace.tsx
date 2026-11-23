@@ -162,6 +162,8 @@ export async function SessionsWorkspace({
           query={q}
           monthDurationLabel={formatHours(monthDurationMs, dict.home.kpiHours)}
           transcriptionProvider={transcriptionProvider}
+          workspaces={shell.workspaces}
+          currentWorkspaceId={shell.workspace.id}
         />
         <SessionsSidebarFooter dict={dict} locale={locale} user={shell.user} />
       </div>

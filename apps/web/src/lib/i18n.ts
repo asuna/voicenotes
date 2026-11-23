@@ -222,6 +222,13 @@ interface Dict {
     moveToWorkspace: string;
     moveBack: string;
     movedToWorkspace: string;
+    quickExport: string;
+    exportText: string;
+    copyToClipboard: string;
+    copied: string;
+    copyFailed: string;
+    exportFailed: string;
+    share: string;
   };
   hotwords: {
     title: string;
@@ -555,6 +562,8 @@ interface Dict {
     plainText: string;
     pdf: string;
     word: string;
+    html: string;
+    json: string;
     srt: string;
     timestamps: string;
     download: string;
@@ -941,6 +950,13 @@ const zh: Dict = {
     moveToWorkspace: '移动到工作区',
     moveBack: '返回',
     movedToWorkspace: '已移动到「{name}」',
+    quickExport: '快捷导出',
+    exportText: '文本',
+    copyToClipboard: '复制到剪贴板',
+    copied: '已复制',
+    copyFailed: '复制失败，请重试。',
+    exportFailed: '导出失败，请确认该会话已有笔记。',
+    share: '分享',
   },
   versions: {
     title: '历史版本',
@@ -1341,6 +1357,8 @@ const zh: Dict = {
     plainText: '纯文本',
     pdf: 'PDF',
     word: 'Word',
+    html: 'HTML 网页',
+    json: 'JSON 完整数据',
     srt: 'SRT 字幕',
     timestamps: '在转写内容中包含时间戳',
     download: '导出下载',
@@ -1708,6 +1726,13 @@ const en: Dict = {
     moveToWorkspace: 'Move to workspace',
     moveBack: 'Back',
     movedToWorkspace: 'Moved to "{name}"',
+    quickExport: 'Quick export',
+    exportText: 'Text',
+    copyToClipboard: 'Copy to clipboard',
+    copied: 'Copied',
+    copyFailed: 'Could not copy. Try again.',
+    exportFailed: 'Export failed. Check that this session has a saved note.',
+    share: 'Share',
   },
   versions: {
     title: 'Version history',
@@ -2090,6 +2115,8 @@ const en: Dict = {
     plainText: 'Plain text',
     pdf: 'PDF',
     word: 'Word',
+    html: 'HTML page',
+    json: 'JSON data',
     srt: 'SRT subtitles',
     timestamps: 'Include timestamps in transcript',
     download: 'Export and download',

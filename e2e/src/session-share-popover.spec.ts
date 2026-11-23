@@ -74,9 +74,10 @@ test.describe('recent-sessions inline share popover', () => {
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
     const sessionId = new URL(page.url()).pathname.split('/').pop()!;
 
-    // Back on the dashboard, the row's share button opens the popover inline.
+    // Back on the dashboard, the row menu's Share item opens the popover inline.
     await page.goto('/home');
-    const share = page.getByTestId(`session-share-${sessionId}`);
+    await page.getByTestId(`session-row-menu-${sessionId}`).click();
+    const share = page.getByTestId('menu-share');
     await expect(share).toBeVisible();
     await share.click();
     const panel = page.getByTestId(`session-share-panel-${sessionId}`);

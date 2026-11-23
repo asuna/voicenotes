@@ -165,7 +165,11 @@ export function GoogleOAuthSettings({ dict, initial }: { dict: Dictionary; initi
           </button>
         </div>
         {feedback ? (
-          <p className={feedback.error ? 'error-banner' : 'field-hint'} role={feedback.error ? 'alert' : undefined}>
+          <p
+            className={feedback.error ? 'error-banner' : 'field-hint'}
+            role={feedback.error ? 'alert' : undefined}
+            data-testid="google-oauth-feedback"
+          >
             {feedback.text}
           </p>
         ) : null}

@@ -12,7 +12,16 @@ import type { Dictionary } from '@/lib/i18n';
  * expiry / audio opt-in plus the one-time link with copy. Managing existing
  * links (audio toggle, revoke) lives in the detail page's share tab.
  */
-export function SessionSharePopover({ dict, sessionId }: { dict: Dictionary; sessionId: string }) {
+export function SessionSharePopover({
+  dict,
+  sessionId,
+  trigger,
+}: {
+  dict: Dictionary;
+  sessionId: string;
+  /** Replacement trigger, e.g. a row-menu item; defaults to the icon button. */
+  trigger?: React.ReactElement;
+}) {
   const labels = dict.share;
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
@@ -63,16 +72,18 @@ export function SessionSharePopover({ dict, sessionId }: { dict: Dictionary; ses
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
-          aria-label={dict.sessions.quickShare}
-          aria-haspopup="dialog"
-          title={dict.sessions.quickShare}
-          data-testid={`session-share-${sessionId}`}
-        >
-          <Icon name="share" size={14} />
-        </button>
+        {trigger ?? (
+          <button
+            type="button"
+            className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon"
+            aria-label={dict.sessions.quickShare}
+            aria-haspopup="dialog"
+            title={dict.sessions.quickShare}
+            data-testid={`session-share-${sessionId}`}
+          >
+            <Icon name="share" size={14} />
+          </button>
+        )}
       </PopoverTrigger>
       <PopoverContent
         align="end"

@@ -9,6 +9,8 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { UploadForm } from '@/components/UploadForm';
 import { Recorder } from '@/components/Recorder';
+import { SessionRowMenu } from '@/components/sessions/session-row-menu';
+import { formatRelativeTime } from '@/lib/relative-time';
 
 export interface SessionListItem {
   id: string;
@@ -54,6 +56,8 @@ export function SessionsMasterPane({
   query,
   monthDurationLabel,
   transcriptionProvider,
+  workspaces = [],
+  currentWorkspaceId = '',
 }: {
   dict: Dictionary;
   locale: string;
@@ -64,6 +68,9 @@ export function SessionsMasterPane({
   hideOnMobile?: boolean;
   /** Effective transcription provider, so quick capture can refuse early. */
   transcriptionProvider: { provider: string; model: string } | null;
+  /** Row menu targets for "move to workspace". */
+  workspaces?: Array<{ id: string; name: string }>;
+  currentWorkspaceId?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -292,40 +299,68 @@ export function SessionsMasterPane({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-0.5" data-testid="sessions-list">
+      {/* Title / Created at, like the reference list: the created column folds
+          into the title's meta line on narrow panes instead of scrolling. */}
+      <div className="flex-1 overflow-y-auto" data-testid="sessions-list">
         {visible.length === 0 ? (
           <p className="text-xs text-center py-10 m-0 text-fg-muted">{dict.sessions.empty}</p>
         ) : (
-          visible.map((session) => (
-            <Link
-              key={session.id}
-              href={`/sessions?${buildParams({ selected: session.id })}`}
-              scroll={false}
-              prefetch={false}
-              className={`ds-list-card ${session.id === selectedId ? 'ds-selected' : ''}`}
-              title={session.title}
-              data-testid="session-item"
-            >
-              <span
-                aria-hidden="true"
-                className={`flex-none flex items-center justify-center rounded-lg mt-0.5 ${
-                  session.id === selectedId ? 'bg-surface' : 'bg-surface-muted'
-                } text-accent`}
-                style={{ width: 30, height: 30 }}
-              >
-                <Icon name="recording" size={15} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="text-[13px] font-semibold truncate">{session.title}</div>
-                <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-fg-muted">
-                  <StatusBadge status={session.status} dict={dict} />
-                  <span className="mono">{formatClock(session.durationMs)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="truncate">{dateFmt.format(Date.parse(session.createdAt))}</span>
-                </div>
-              </div>
-            </Link>
-          ))
+          <table className="ds-table">
+            <thead>
+              <tr>
+                <th>{dict.sessions.title}</th>
+                <th className="hidden sm:table-cell" style={{ width: 92 }}>
+                  {dict.sessions.createdAt}
+                </th>
+                <th style={{ width: 40 }}>
+                  <span className="sr-only">{dict.sessions.more}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((session) => (
+                <tr key={session.id} className={session.id === selectedId ? 'is-selected' : undefined}>
+                  <td>
+                    <Link
+                      href={`/sessions?${buildParams({ selected: session.id })}`}
+                      scroll={false}
+                      prefetch={false}
+                      className="block min-w-0"
+                      title={session.title}
+                      data-testid="session-item"
+                    >
+                      <span className="ds-row-link block truncate text-[13px]">{session.title}</span>
+                      <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-fg-muted">
+                        <StatusBadge status={session.status} dict={dict} />
+                        <span className="mono">{formatClock(session.durationMs)}</span>
+                        <span className="sm:hidden">{formatRelativeTime(session.createdAt, locale)}</span>
+                      </span>
+                    </Link>
+                  </td>
+                  <td
+                    className="hidden sm:table-cell whitespace-nowrap text-[11px] text-fg-muted"
+                    title={dateFmt.format(Date.parse(session.createdAt))}
+                  >
+                    {formatRelativeTime(session.createdAt, locale)}
+                  </td>
+                  <td className="text-right">
+                    <SessionRowMenu
+                      dict={dict}
+                      sessionId={session.id}
+                      sessionTitle={session.title}
+                      workspaces={workspaces}
+                      currentWorkspaceId={currentWorkspaceId}
+                      onRemoved={(id) => {
+                        if (id === selectedId) {
+                          router.replace(`/sessions?${buildParams({ selected: null })}`, { scroll: false });
+                        }
+                      }}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </div>
 

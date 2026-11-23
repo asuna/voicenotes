@@ -37,8 +37,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     getThemePreference(),
   ]);
 
+  // An explicit preference is rendered server-side too, so the theme is right
+  // even before (or without) the init script; 'system' can only be resolved in
+  // the browser, where the script runs before first paint.
   return (
-    <html lang={locale} data-theme-pref={theme} suppressHydrationWarning>
+    <html
+      lang={locale}
+      data-theme={theme === 'dark' ? 'dark' : theme === 'light' ? 'light' : undefined}
+      data-theme-pref={theme}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>

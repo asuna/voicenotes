@@ -358,6 +358,7 @@ export function SessionReadingPane({
                             { value: 'txt', label: dict.export.plainText },
                             { value: 'pdf', label: dict.export.pdf },
                             { value: 'docx', label: dict.export.word },
+                            { value: 'html', label: dict.export.html },
                             { value: 'srt', label: dict.export.srt },
                           ]}
                         />
@@ -397,6 +398,16 @@ export function SessionReadingPane({
                       </button>
                     </form>
                   </details>
+                  <p className="field-hint mt-2">
+                    <a
+                      className="text-link"
+                      href={`/api/sessions/${detail.session.id}/export/session.json`}
+                      data-testid="export-json"
+                    >
+                      <Icon name="download" size={13} />
+                      {dict.export.json}
+                    </a>
+                  </p>
                 </div>
               ) : null}
             </div>

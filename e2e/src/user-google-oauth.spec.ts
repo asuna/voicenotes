@@ -37,7 +37,7 @@ test('a System Administrator turns Google sign-in on and off', async ({ page }) 
   await page.getByLabel(/^Client ID$/).fill('e2e-client-id.apps.googleusercontent.com');
   await page.getByLabel(/^Client Secret$|^Client secret$/).fill('e2e-client-secret');
   await panel.getByRole('button', { name: /^保存$|^Save$/ }).click();
-  await expect(panel.getByText(/已保存|Saved\./)).toBeVisible();
+  await expect(page.getByTestId('google-oauth-feedback')).toHaveText(/已保存|Saved\./);
   await expect(panel.getByText(/已保存在此实例中|saved on this instance/)).toBeVisible();
   // The read-only redirect URI is the one to register in the Google console.
   await expect(page.getByLabel(/授权重定向 URI|Authorized redirect URI/)).toHaveValue(
@@ -53,7 +53,7 @@ test('a System Administrator turns Google sign-in on and off', async ({ page }) 
 
   // Failure codes from the OAuth round-trip are rendered, not ignored.
   await page.goto('/login?error=google_registration_disabled');
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(page.locator('main .error-banner')).toHaveText(
     /没有账号，且公开注册已关闭|No account uses that Google email/,
   );
 
@@ -62,7 +62,7 @@ test('a System Administrator turns Google sign-in on and off', async ({ page }) 
   await page.goto('/ops?tab=users');
   await page.getByLabel(/启用 Google 登录|Enable Google sign-in/).uncheck();
   await panel.getByRole('button', { name: /^保存$|^Save$/ }).click();
-  await expect(panel.getByText(/已保存|Saved\./)).toBeVisible();
+  await expect(page.getByTestId('google-oauth-feedback')).toHaveText(/已保存|Saved\./);
 
   await page.context().clearCookies();
   await page.goto('/login');
@@ -72,5 +72,5 @@ test('a System Administrator turns Google sign-in on and off', async ({ page }) 
   await signInOwner(page);
   await page.goto('/ops?tab=users');
   await page.getByRole('button', { name: /清除此处配置|Clear these settings/ }).click();
-  await expect(panel.getByText(/已清除|Cleared/)).toBeVisible();
+  await expect(page.getByTestId('google-oauth-feedback')).toHaveText(/已清除|Cleared/);
 });

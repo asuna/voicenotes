@@ -215,9 +215,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .empty-state .icon { color: var(--accent); }
 
 /* Operations: Google sign-in panel and its read-only redirect URI field. */
-.ops-tab-stack { display: grid; gap: 1.25rem; }
-.uri-copy { display: flex; align-items: center; gap: 0.5rem; }
-.uri-copy input { flex: 1; min-width: 0; font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.8rem; }
+.ops-tab-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.uri-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.uri-copy input { flex: 1 1 14rem; width: 100%; min-width: 0; font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.8rem; }
+.uri-copy .btn { flex: 0 0 auto; }
 .session-list { list-style: none; margin: 0; padding: 0; }
 .session-list li + li { border-top: 1px solid var(--border); }
 .session-list-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 0.75rem; }
@@ -634,6 +635,9 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 
 /* Settings and system administration */
 .settings-page, .ops-page { display: grid; gap: 1.5rem; }
+/* Grid items default to min-width:auto; a tabbed panel's min-content must not
+   stretch the column past the viewport on phones. */
+.settings-page > *, .ops-page > * { min-width: 0; }
 .settings-page > .page-heading, .ops-page > .page-heading { margin: 0 0 0.3rem; }
 .account-panel { display: grid; grid-template-columns: minmax(140px, 0.5fr) minmax(0, 1fr); gap: 1.5rem; }
 .account-panel .section-title { display: flex; align-items: center; gap: 0.6rem; }

@@ -113,6 +113,41 @@ describe('exports (full-app seam)', () => {
     expect(srtText).toContain('1\n00:00:00,000 --> 00:00:02,000\n');
     expect(srtText).toContain('2\n00:00:02,000 --> 00:00:04,500\n');
     expect(srtText).toContain('Good morning everyone.');
+    const html = await client.get(`/api/sessions/${voiceSessionId}/export?format=html&content=both`);
+    expect(html.status).toBe(200);
+    expect(html.headers.get('content-type')).toContain('text/html');
+    expect(html.headers.get('content-disposition')).toContain('.html');
+    const htmlText = await html.text();
+    expect(htmlText.startsWith('<!doctype html>')).toBe(true);
+    expect(htmlText).toContain('<h1>Exported Notes 标题</h1>');
+    expect(htmlText).toContain('<h2>决策</h2>');
+    expect(htmlText).toContain('<li>导出使用已保存版本。</li>');
+    expect(htmlText).toContain('<h2>Transcript</h2>');
+    expect(htmlText).toContain('Good morning everyone');
+
+    const json = await client.get(`/api/sessions/${voiceSessionId}/export/session.json`);
+    expect(json.status).toBe(200);
+    expect(json.headers.get('content-type')).toContain('application/json');
+    expect(json.headers.get('content-disposition')).toContain('.json');
+    const payload = (await json.json()) as {
+      schemaVersion: number;
+      session: { id: string; title: string; tags: string[] };
+      note: { title: string; markdown: string; blocks: unknown[] };
+      transcript: { segments: Array<{ startMs: number; endMs: number; speaker: string | null; text: string }> };
+    };
+    expect(payload.schemaVersion).toBe(1);
+    expect(payload.session.id).toBe(voiceSessionId);
+    expect(payload.session.title).toBe('Meeting Notes');
+    expect(payload.session.tags).toEqual([]);
+    expect(payload.note.title).toBe('Exported Notes 标题');
+    expect(payload.note.markdown).toContain('导出使用已保存版本。');
+    expect(payload.note.blocks.length).toBeGreaterThan(0);
+    expect(payload.transcript.segments[0]).toMatchObject({
+      startMs: 0,
+      speaker: expect.any(String),
+    });
+    expect(payload.transcript.segments[0]!.text).toContain('Good morning everyone');
+
     const pdf = await client.get(`/api/sessions/${voiceSessionId}/export/note.pdf`);
     expect(pdf.status).toBe(200);
     expect(pdf.headers.get('content-type')).toContain('application/pdf');
@@ -142,5 +177,9 @@ describe('exports (full-app seam)', () => {
     expect(binned.status).toBe(404);
     const binnedTxt = await client.get(`/api/sessions/${voiceSessionId}/export/transcript.txt`);
     expect(binnedTxt.status).toBe(404);
+    const binnedJson = await client.get(`/api/sessions/${voiceSessionId}/export/session.json`);
+    expect(binnedJson.status).toBe(404);
+    const binnedHtml = await client.get(`/api/sessions/${voiceSessionId}/export?format=html&content=note`);
+    expect(binnedHtml.status).toBe(404);
   });
 });

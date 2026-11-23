@@ -32,7 +32,7 @@ export const PopoverContent = forwardRef<
       sideOffset={sideOffset}
       style={width ? { width } : undefined}
       className={cn(
-        'ds-popover z-50 rounded-[var(--radius)] border border-border bg-surface p-4 text-fg shadow-lg outline-none',
+        'ds-popover z-[70] rounded-[var(--radius)] border border-border bg-surface p-4 text-fg shadow-lg outline-none',
         className,
       )}
       {...props}

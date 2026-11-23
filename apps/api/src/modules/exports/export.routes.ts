@@ -5,14 +5,17 @@ import {
   notes,
   recordings,
   speakers as speakersTable,
+  tags,
   transcriptSegments,
   transcripts,
+  voiceSessionTags,
   voiceSessions,
   type Db,
 } from '@voicenotes/db';
 import type { AppDeps } from '../../app-deps.js';
 import { renderNotePdf } from './note-pdf.js';
 import { renderNoteDocx } from './note-docx.js';
+import { renderNoteHtml } from './note-html.js';
 
 function safeFileName(title: string, extension: string): string {
   const cleaned = title
@@ -140,6 +143,39 @@ async function loadOwnedTranscriptText(
   return { sessionTitle: session.sessionTitle, text: lines.join('\n\n') };
 }
 
+/** Structured shape for the JSON export: times in milliseconds, names resolved. */
+async function loadOwnedTranscriptSegments(
+  db: Db,
+  voiceSessionId: string,
+): Promise<Array<{ startMs: number; endMs: number; speaker: string | null; text: string }> | null> {
+  const transcriptRows = await db
+    .select({ id: transcripts.id })
+    .from(transcripts)
+    .where(eq(transcripts.voiceSessionId, voiceSessionId))
+    .limit(1);
+  if (!transcriptRows[0]) return null;
+
+  const segments = await db
+    .select({
+      startMs: transcriptSegments.startMs,
+      endMs: transcriptSegments.endMs,
+      text: transcriptSegments.text,
+      speaker: speakersTable.displayName,
+      speakerLabel: speakersTable.providerLabel,
+    })
+    .from(transcriptSegments)
+    .leftJoin(speakersTable, eq(speakersTable.id, transcriptSegments.speakerId))
+    .where(eq(transcriptSegments.transcriptId, transcriptRows[0].id))
+    .orderBy(transcriptSegments.seq);
+
+  return segments.map((segment) => ({
+    startMs: segment.startMs,
+    endMs: segment.endMs,
+    speaker: segment.speaker ?? segment.speakerLabel ?? null,
+    text: segment.text,
+  }));
+}
+
 function sendText(
   reply: FastifyReply,
   content: string,
@@ -166,7 +202,10 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
       const query = request.query as { format?: string; content?: string; timestamps?: string };
       const format = query.format;
       const content = query.content;
-      if (!['md', 'txt', 'pdf', 'docx', 'srt'].includes(format ?? '') || !['note', 'transcript', 'both'].includes(content ?? '')) {
+      if (
+        !['md', 'txt', 'pdf', 'docx', 'html', 'srt'].includes(format ?? '') ||
+        !['note', 'transcript', 'both'].includes(content ?? '')
+      ) {
         throw new AppError(ErrorCode.ValidationError, 'Choose a valid export format and content.');
       }
 
@@ -206,6 +245,17 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
           transcript ? `Transcript\n\n${transcript.text}` : '',
         ].filter(Boolean);
         return sendText(reply, sections.join('\n\n'), filename, 'text/plain; charset=utf-8');
+      }
+
+      if (format === 'html') {
+        const html = renderNoteHtml({
+          sessionTitle: transcript?.sessionTitle ?? title,
+          noteTitle: note?.noteTitle ?? null,
+          blocks: note ? (note.blocks as NoteBlock[]) : [],
+          transcript: transcript?.text ?? null,
+          exportedAt: new Date(),
+        });
+        return sendText(reply, html, filename, 'text/html; charset=utf-8');
       }
 
       const bytes = format === 'pdf'
@@ -286,6 +336,71 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
     },
   );
 
+
+  /**
+   * Structured export: session metadata, the saved note and the transcript as
+   * JSON. No audio and no media URLs — this is the text record, meant for
+   * scripts, backups and re-import.
+   */
+  app.get(
+    '/api/sessions/:id/export/session.json',
+    { preHandler: app.requireAuth },
+    async (request, reply: FastifyReply) => {
+      const { id } = request.params as { id: string };
+      const workspaceId = request.workspaceContext!.workspaceId;
+
+      const rows = await db
+        .select({
+          id: voiceSessions.id,
+          title: voiceSessions.title,
+          createdAt: voiceSessions.createdAt,
+          transcriptLanguage: voiceSessions.transcriptLanguage,
+          noteLanguage: voiceSessions.noteLanguage,
+          deletedAt: voiceSessions.deletedAt,
+        })
+        .from(voiceSessions)
+        .where(and(eq(voiceSessions.id, id), eq(voiceSessions.workspaceId, workspaceId)))
+        .limit(1);
+      const session = rows[0];
+      if (!session || session.deletedAt !== null) {
+        throw new AppError(ErrorCode.NotFound, 'Voice session not found.');
+      }
+
+      const [note, transcript, tagRows] = await Promise.all([
+        loadOwnedSessionNote(db, id, workspaceId),
+        loadOwnedTranscriptSegments(db, id),
+        db
+          .select({ name: tags.name })
+          .from(voiceSessionTags)
+          .innerJoin(tags, eq(tags.id, voiceSessionTags.tagId))
+          .where(eq(voiceSessionTags.voiceSessionId, id))
+          .orderBy(asc(tags.name)),
+      ]);
+
+      const payload = {
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        session: {
+          id: session.id,
+          title: session.title,
+          createdAt: session.createdAt.toISOString(),
+          transcriptLanguage: session.transcriptLanguage,
+          noteLanguage: session.noteLanguage,
+          tags: tagRows.map((row) => row.name),
+        },
+        note: note ? { title: note.noteTitle, markdown: note.markdown, blocks: note.blocks } : null,
+        transcript: transcript ? { segments: transcript } : null,
+      };
+
+      const fileName = safeFileName(note?.noteTitle ?? session.title, 'json');
+      reply.header('content-type', 'application/json; charset=utf-8');
+      reply.header(
+        'content-disposition',
+        `attachment; filename="${fileName.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      );
+      return reply.send(`${JSON.stringify(payload, null, 2)}\n`);
+    },
+  );
 
   function escapeHtml(value: string): string {
     return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
