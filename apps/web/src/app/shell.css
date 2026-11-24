@@ -367,6 +367,8 @@
   background: var(--surface-muted);
 }
 .ds-tabs-trigger {
+  /* Wrapping happens between triggers, never inside a label. */
+  flex: 0 0 auto;
   border: 0;
   border-radius: 7px;
   padding: 0.4rem 0.95rem;
@@ -433,7 +435,7 @@
 
 /* Reading-pane tabs: animated underline */
 .ds-tab {
-  position: relative; border: 0; background: transparent; cursor: pointer;
+  position: relative; flex: none; white-space: nowrap; border: 0; background: transparent; cursor: pointer;
   color: var(--text-muted); padding: 0.55rem 0.15rem; margin-right: 1.4rem;
   font-size: 0.9rem; font-weight: 520; font-family: inherit;
   text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem;

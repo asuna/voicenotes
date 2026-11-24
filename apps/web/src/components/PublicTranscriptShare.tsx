@@ -29,11 +29,13 @@ export function PublicTranscriptShare({
   token,
   labels,
   playerDict,
+  locale,
 }: {
   shareId: string;
   token: string;
   labels: ShareLabels;
   playerDict: Dictionary;
+  locale: 'zh' | 'en';
 }) {
   const [content, setContent] = useState<SharedContent | null>(null);
   const [password, setPassword] = useState('');
@@ -183,6 +185,7 @@ export function PublicTranscriptShare({
           <Tabs defaultValue={note ? 'note' : 'transcript'}>
             <TranscriptPlayerProvider
               dict={playerDict}
+              locale={locale}
               sessionId={`public-share-${shareId}`}
               mediaFormat="audio"
               durationMs={content?.durationMs ?? 0}

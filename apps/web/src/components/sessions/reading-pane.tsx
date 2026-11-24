@@ -192,6 +192,16 @@ export function SessionReadingPane({
         durationMs={detail.recording.durationMs}
         initialRevision={detail.transcript?.revision ?? 0}
         initialSegments={detail.transcript?.segments ?? []}
+        transcriptMeta={
+          detail.transcript
+            ? {
+                provider: detail.transcript.provider,
+                model: detail.transcript.model,
+                language: detail.transcript.language,
+              }
+            : null
+        }
+        locale={locale}
         available={detail.transcript !== null}
       >
         {detail.transcript ? <TranscriptPlayer /> : null}
@@ -211,28 +221,25 @@ export function SessionReadingPane({
           }
         >
         {tab === 'transcript' ? (
-          <div className="ds-card p-5 min-w-0" data-testid="transcript-disclosure">
-            {detail.transcript ? (
-              <>
-                <p className="field-hint transcript-provider">
-                  {detail.transcript.provider} / {detail.transcript.model} ·{' '}
-                  {dict.processing.detectedLanguage}: {detail.transcript.language}
-                </p>
-                <TranscriptEditBar
-                  dict={dict}
-                  sessionId={detail.session.id}
-                  revision={detail.transcript.revision}
-                  segments={detail.transcript.segments}
-                />
-              </>
-            ) : (
+          detail.transcript ? (
+            // Provider/model/language moved into the transcript toolbar, so the
+            // list starts at the top of the pane. The edit bar only renders when
+            // a conflicting write needs attention.
+            <TranscriptEditBar
+              dict={dict}
+              sessionId={detail.session.id}
+              revision={detail.transcript.revision}
+              segments={detail.transcript.segments}
+            />
+          ) : (
+            <div className="ds-card p-5 min-w-0" data-testid="transcript-disclosure">
               <p className="empty-state">
                 {detail.session.status === 'transcribing' || detail.session.status === 'queued_transcription'
                   ? dict.processing.transcribing
                   : dict.sessions.transcriptPending}
               </p>
-            )}
-          </div>
+            </div>
+          )
         ) : null}
 
         {tab === 'ask' ? (

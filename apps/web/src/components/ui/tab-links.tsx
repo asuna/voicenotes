@@ -17,7 +17,9 @@ export function TabLinks<T extends string>({
   ariaLabel: string;
 }) {
   return (
-    <div role="tablist" aria-label={ariaLabel} className="flex items-center border-b border-border px-1">
+    // Wraps between tabs on phones: five labels cannot fit one 320px row, and
+    // a horizontally scrolling strip hides tabs nobody scrolls to.
+    <div role="tablist" aria-label={ariaLabel} className="flex flex-wrap items-center border-b border-border px-1">
       {tabs.map((tab) => (
         <Link
           key={tab.key}

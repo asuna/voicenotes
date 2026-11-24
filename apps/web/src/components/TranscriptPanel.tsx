@@ -5,9 +5,10 @@ import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import { SegmentEditControls } from '@/components/TranscriptEdit';
 import { Icon } from '@/components/Icon';
-import { formatPlayerClock, useTranscriptPlayer } from '@/components/TranscriptPlayer';
+import { formatPlayerClock, useTranscriptPlayer, type TranscriptMeta } from '@/components/TranscriptPlayer';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { VersionHistory } from '@/components/VersionHistory';
+import type { Dictionary } from '@/lib/i18n';
 
 /**
  * Transcript tab content: speaker filter, in-transcript search and the segment
@@ -28,6 +29,7 @@ export function TranscriptPanel() {
   const [renameError, setRenameError] = useState<string | null>(null);
   const {
     dict,
+    locale,
     sessionId,
     revision,
     segments,
@@ -42,6 +44,7 @@ export function TranscriptPanel() {
     currentMatch,
     visibleSegments,
     focus,
+    transcriptMeta,
   } = player;
 
   // Seeking can request a segment before this panel exists (mind-map jump from
@@ -181,6 +184,7 @@ export function TranscriptPanel() {
         >
           <Icon name="search" size={14} />
         </button>
+        <TranscriptMetaChip dict={dict} locale={locale} meta={transcriptMeta} />
         {searchOpen ? (
       <div className="transcript-search" data-testid="transcript-search">
         <Icon name="search" size={13} />
@@ -277,6 +281,47 @@ export function TranscriptPanel() {
       </ol>
     </div>
   );
+}
+
+/**
+ * "elevenlabs / scribe_v2 · 中文" in the transcript toolbar: one muted line that
+ * costs no vertical space, with the raw language code in the tooltip. The full
+ * provider card that used to sit above the list was mostly padding.
+ */
+function TranscriptMetaChip({
+  dict,
+  locale,
+  meta,
+}: {
+  dict: Dictionary;
+  locale: 'zh' | 'en';
+  meta: TranscriptMeta | null;
+}) {
+  if (!meta) return null;
+  const label = languageName(meta.language, locale) ?? meta.language;
+  return (
+    <span
+      className="transcript-meta"
+      title={`${dict.processing.detectedLanguage}: ${meta.language}`}
+      data-testid="transcript-meta"
+    >
+      <span className="transcript-meta-provider">
+        {meta.provider} / {meta.model}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span>{label}</span>
+    </span>
+  );
+}
+
+/** Localized language name for an ISO 639 code, when the runtime knows it. */
+function languageName(code: string, locale: 'zh' | 'en'): string | null {
+  if (!/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(code)) return null;
+  try {
+    return new Intl.DisplayNames([locale === 'zh' ? 'zh-CN' : 'en-US'], { type: 'language' }).of(code) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Highlights every case-insensitive occurrence of `query` inside `text`. */

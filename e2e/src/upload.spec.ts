@@ -115,8 +115,9 @@ test.describe('upload and first recording', () => {
     // The transcription pipeline completes; the transcript tab shows the segments.
     await page.getByRole('tab', { name: /^转写$|^Transcript$/ }).click();
     await expect(page.getByTestId('transcript')).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('.transcript-provider')).toContainText('openai / whisper-1');
-    await expect(page.getByText(/检测语言|Detected language/)).toContainText('en');
+    const transcriptMeta = page.getByTestId('transcript-meta');
+    await expect(transcriptMeta).toContainText('openai / whisper-1');
+    await expect(transcriptMeta).toHaveAttribute('title', /(检测语言|Detected language): en/);
     await expect(page.getByTestId('transcript')).toContainText(/Good morning everyone/);
     await expect(page.getByTestId('session-status')).toHaveText(/已完成|Completed/);
     // The summary call also renamed the session after its suggested title.

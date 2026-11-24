@@ -545,7 +545,16 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .export-form { display: grid; gap: 0.9rem; margin-top: 1rem; }
 .export-form .field { margin: 0; }
 .export-timestamp-option { display: flex; align-items: center; gap: 0.6rem; font-size: 0.83rem; }
-.transcript-provider { margin-top: 0; font-size: 0.73rem; }
+/* Transcript source + detected language: one muted line in the toolbar row, so
+   a session does not spend a whole card on metadata. */
+.transcript-meta {
+  display: inline-flex; align-items: baseline; gap: 0.35rem;
+  min-width: 0; margin-left: auto; flex: 0 1 auto;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--text-muted); font-size: 0.72rem;
+}
+.transcript-meta-provider { overflow: hidden; text-overflow: ellipsis; }
+.transcript-edit:empty { display: none; }
 .player { min-width: 0; }
 /* One player for the whole detail page: a bar under the session header, above
    the tab strip, so the recording stays visible on every tab. */
@@ -563,7 +572,7 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 /* The transcript panel owns the transcript tab's remaining height: header
    controls stay put and only the segment list scrolls, under the fixed bar. */
 .transcript-panel { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 0.5rem; }
-.transcript-panel .transcript-list { flex: 1 1 0; min-height: 0; max-height: none; }
+.transcript-panel .transcript-list { flex: 1 1 0; min-height: 0; max-height: none; align-content: start; }
 .waveform { display: flex; align-items: center; gap: 3px; height: 64px; padding: 0.75rem; margin-block: 1.1rem 0.75rem; border-radius: 9px; background: var(--bg); }
 .waveform span { flex: 1; min-width: 0; border-radius: 2px; }
 .waveform-seek { cursor: pointer; touch-action: none; }

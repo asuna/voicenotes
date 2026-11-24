@@ -40,11 +40,21 @@ interface SeekFocus {
   token: number;
 }
 
+/** Where a transcript came from: shown as compact metadata, not a header card. */
+export interface TranscriptMeta {
+  provider: string;
+  model: string;
+  language: string;
+}
+
 interface PlayerContextValue {
   dict: Dictionary;
+  /** UI locale: language names and dates follow it. */
+  locale: 'zh' | 'en';
   sessionId: string;
   durationMs: number;
   revision: number;
+  transcriptMeta: TranscriptMeta | null;
   segments: PlayerSegment[];
   currentMs: number;
   isPlaying: boolean;
@@ -92,21 +102,26 @@ export function useTranscriptPlayer(): PlayerContextValue {
  */
 export function TranscriptPlayerProvider({
   dict,
+  locale,
   sessionId,
   mediaFormat,
   durationMs,
   initialRevision,
   initialSegments,
+  transcriptMeta = null,
   available,
   audioSrc,
   children,
 }: {
   dict: Dictionary;
+  locale: 'zh' | 'en';
   sessionId: string;
   mediaFormat: string;
   durationMs: number;
   initialRevision: number;
   initialSegments: PlayerSegment[];
+  /** Provider, model and detected language, rendered by the transcript panel. */
+  transcriptMeta?: TranscriptMeta | null;
   /** False while the session has no transcript yet: no bar, no transcript panel. */
   available: boolean;
   /**
@@ -335,9 +350,11 @@ export function TranscriptPlayerProvider({
 
   const value: PlayerContextValue = {
     dict,
+    locale,
     sessionId,
     durationMs,
     revision,
+    transcriptMeta,
     segments,
     currentMs,
     isPlaying,
