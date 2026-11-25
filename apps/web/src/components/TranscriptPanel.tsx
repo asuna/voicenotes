@@ -86,6 +86,10 @@ export function TranscriptPanel() {
 
   return (
     <div className="transcript-panel" data-testid="transcript-panel">
+      {/* One toolbar row: speaker filters on the left, history/search and the
+          provider line on the right. Two icon buttons never get a row of their
+          own. */}
+      <div className="transcript-toolbar">
       {speakerOptions.length > 0 ? (
         <div className="speaker-filter" aria-label={dict.player.filterSpeakers} data-testid="speaker-filter">
           <span className="speaker-filter-label">{dict.player.filterSpeakers}</span>
@@ -160,33 +164,35 @@ export function TranscriptPanel() {
           ) : null}
         </div>
       ) : null}
+        <div className="transcript-toolbar-actions">
+          <VersionHistory versions={dict.versions} sessionId={sessionId} kind="transcript" />
+          <button
+            type="button"
+            className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon flex-none"
+            aria-expanded={searchOpen}
+            aria-label={dict.player.searchTranscript}
+            title={dict.player.searchTranscript}
+            onClick={() => {
+              const next = !searchOpen;
+              setSearchOpen(next);
+              // Collapsing drops the query so no hidden highlight filter remains.
+              if (!next) player.setQuery('');
+            }}
+            data-testid="transcript-search-toggle"
+          >
+            <Icon name="search" size={14} />
+          </button>
+          <TranscriptMetaChip dict={dict} locale={locale} meta={transcriptMeta} />
+        </div>
+      </div>
 
       {renameError ? (
         <p className="error-banner" role="alert" data-testid="speaker-rename-error">
           {renameError}
         </p>
       ) : null}
-      <div className="transcript-search-row">
-        <VersionHistory versions={dict.versions} sessionId={sessionId} kind="transcript" />
-        <button
-          type="button"
-          className="ds-btn ds-btn-ghost ds-btn-sm ds-btn-icon flex-none"
-          aria-expanded={searchOpen}
-          aria-label={dict.player.searchTranscript}
-          title={dict.player.searchTranscript}
-          onClick={() => {
-            const next = !searchOpen;
-            setSearchOpen(next);
-            // Collapsing drops the query so no hidden highlight filter remains.
-            if (!next) player.setQuery('');
-          }}
-          data-testid="transcript-search-toggle"
-        >
-          <Icon name="search" size={14} />
-        </button>
-        <TranscriptMetaChip dict={dict} locale={locale} meta={transcriptMeta} />
-        {searchOpen ? (
-      <div className="transcript-search" data-testid="transcript-search">
+      {searchOpen ? (
+        <div className="transcript-search" data-testid="transcript-search">
         <Icon name="search" size={13} />
         <input
           type="search"
@@ -230,8 +236,7 @@ export function TranscriptPanel() {
           </>
         ) : null}
       </div>
-        ) : null}
-      </div>
+      ) : null}
 
       <ol className="transcript-list transcript-sync" ref={listRef} tabIndex={0} data-testid="transcript">
         {visibleSegments.map(({ segment, index }) => {

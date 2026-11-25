@@ -583,7 +583,7 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .player-controls .player-toggle { width: 38px; background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .player-controls .player-toggle:hover { background: var(--accent-hover); color: var(--accent-text); }
 .player-clock { margin-inline: 0.15rem auto; color: var(--text-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
-.speaker-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; min-width: 0; max-width: 100%; padding: 0.65rem 0; }
+.speaker-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; min-width: 0; max-width: 100%; }
 .speaker-filter-label { color: var(--text-muted); font-size: 0.76rem; font-weight: 600; }
 .speaker-filter-options { display: flex; flex-wrap: wrap; gap: 0.4rem; min-width: 0; max-width: 100%; }
 .speaker-filter-option { min-width: 0; max-width: 100%; min-height: 32px; padding: 0.3rem 0.6rem; overflow-wrap: anywhere; white-space: normal; font-size: 0.76rem; }
@@ -607,8 +607,11 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .segment-seek { min-height: 32px; border: 0; padding: 0.2rem; background: transparent; color: var(--text-muted); font-size: 0.73rem; font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: 3px; }
 /* Playback of a session whose media file disappeared (moved volume). */
 .player-media-error { flex-basis: 100%; margin: 0.3rem 0 0; color: var(--danger); font-size: 0.75rem; }
-.transcript-search-row { display: flex; align-items: center; gap: 0.45rem; }
-.transcript-search-row .transcript-search { flex: 1; min-width: 0; }
+/* Transcript toolbar: speaker chips and the history/search/meta cluster share
+   one row, so two icon buttons never take a line of their own. */
+.transcript-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; min-width: 0; }
+.transcript-toolbar .speaker-filter { padding: 0; }
+.transcript-toolbar-actions { display: flex; align-items: center; gap: 0.35rem; min-width: 0; margin-left: auto; }
 .speaker-filter-rename { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-width: 0; }
 .speaker-filter-rename input { flex: 1 1 9rem; min-width: 0; max-width: 100%; min-height: 34px; padding: 0.3rem 0.55rem; font-size: 0.8rem; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); }
 .speaker-filter-rename .btn { min-height: 32px; padding: 0.3rem 0.55rem; font-size: 0.74rem; }
