@@ -299,19 +299,18 @@ export function SessionsMasterPane({
         </div>
       </div>
 
-      {/* Title / Created at, like the reference list: the created column folds
-          into the title's meta line on narrow panes instead of scrolling. */}
+      {/* Title-only table: this pane always lives in the 232px rail, so the
+          created column folds into the title's meta line instead of forcing a
+          horizontal scrollbar. table-fixed keeps rows inside the rail and lets
+          long titles ellipsize. */}
       <div className="flex-1 overflow-y-auto" data-testid="sessions-list">
         {visible.length === 0 ? (
           <p className="text-xs text-center py-10 m-0 text-fg-muted">{dict.sessions.empty}</p>
         ) : (
-          <table className="ds-table">
+          <table className="ds-table table-fixed">
             <thead>
               <tr>
                 <th>{dict.sessions.title}</th>
-                <th className="hidden sm:table-cell" style={{ width: 92 }}>
-                  {dict.sessions.createdAt}
-                </th>
                 <th style={{ width: 40 }}>
                   <span className="sr-only">{dict.sessions.more}</span>
                 </th>
@@ -330,18 +329,17 @@ export function SessionsMasterPane({
                       data-testid="session-item"
                     >
                       <span className="ds-row-link block truncate text-[13px]">{session.title}</span>
-                      <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-fg-muted">
-                        <StatusBadge status={session.status} dict={dict} />
+                      <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-fg-muted">
+                        <StatusBadge status={session.status} dict={dict} className="flex-none" />
                         <span className="mono">{formatClock(session.durationMs)}</span>
-                        <span className="sm:hidden">{formatRelativeTime(session.createdAt, locale)}</span>
+                        <span
+                          className="min-w-0 truncate"
+                          title={dateFmt.format(Date.parse(session.createdAt))}
+                        >
+                          {formatRelativeTime(session.createdAt, locale)}
+                        </span>
                       </span>
                     </Link>
-                  </td>
-                  <td
-                    className="hidden sm:table-cell whitespace-nowrap text-[11px] text-fg-muted"
-                    title={dateFmt.format(Date.parse(session.createdAt))}
-                  >
-                    {formatRelativeTime(session.createdAt, locale)}
                   </td>
                   <td className="text-right">
                     <SessionRowMenu
