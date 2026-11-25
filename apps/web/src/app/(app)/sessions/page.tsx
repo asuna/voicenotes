@@ -6,7 +6,7 @@ export const metadata = { title: 'Voice Sessions' };
 export default async function SessionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ selected?: string; tab?: string; q?: string; t?: string }>;
+  searchParams: Promise<{ selected?: string; tab?: string; q?: string; t?: string; hl?: string }>;
 }) {
   const params = await searchParams;
   return (
@@ -15,6 +15,7 @@ export default async function SessionsPage({
       q={params.q ?? ''}
       tab={params.tab ?? 'transcript'}
       seekMs={parseSeek(params.t)}
+      highlight={params.hl ?? null}
     />
   );
 }

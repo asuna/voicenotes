@@ -133,6 +133,28 @@ test.describe.serial('Ask AI', () => {
     expect(seeked).toBeGreaterThanOrEqual(0);
   });
 
+  test('a note citation marks the paragraphs it came from', async ({ page }, testInfo) => {
+    const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+    testInfo.skip(!mockBase, 'mock provider URL not provided');
+    await signIn(page);
+    await page.goto('/ask');
+    await page.getByTestId('ask-input').fill('What did the team review?');
+    await page.getByTestId('ask-send').click();
+    await expect(page.getByTestId('ask-chat')).toContainText('This is the mock answer.', {
+      timeout: 30_000,
+    });
+
+    // A note source carries the excerpt it cited: the link opens the note tab
+    // with that excerpt's blocks marked, so the answer can be checked in place.
+    const noteChip = page.getByTestId('ask-source').filter({ hasText: /摘要|Note/ }).first();
+    await expect(noteChip).toBeVisible();
+    await noteChip.click();
+    await expect(page).toHaveURL(/tab=note&hl=/);
+    const hits = page.getByTestId('note-markdown').locator('.note-hit');
+    await expect(hits.first()).toBeVisible();
+    await expect(hits.first()).toContainText(/Overview|The team reviewed|Summary/i);
+  });
+
   test('answers across the workspace in keyword and vector modes', async ({ page }, testInfo) => {
     const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
     testInfo.skip(!mockBase, 'mock provider URL not provided');

@@ -516,6 +516,17 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .markdown-body th, .markdown-body td { padding: 0.55rem 0.75rem; border: 1px solid var(--border); }
 .markdown-body img { max-width: 100%; height: auto; }
 .markdown-body blockquote { margin-inline: 0; padding-left: 1rem; border-left: 3px solid var(--accent); color: var(--text-muted); }
+/* Ask citation target: the note blocks an answer drew from (arrived via ?hl=). */
+.note-hit {
+  border-radius: 6px;
+  background: var(--accent-muted);
+  box-shadow: 0 0 0 4px var(--accent-muted);
+  animation: note-hit-flash 1.4s ease-out 1;
+}
+@keyframes note-hit-flash {
+  from { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+  to { background: var(--accent-muted); }
+}
 /* Ask answers are chat-sized Markdown inside a bubble, not a document page. */
 .ask-answer { font-size: 0.9rem; line-height: 1.75; }
 .ask-answer h1, .ask-answer h2, .ask-answer h3, .ask-answer h4 { margin: 0.8rem 0 0.4rem; font-size: 0.95rem; }

@@ -11,12 +11,20 @@ export default async function LegacySessionDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string; t?: string }>;
+  searchParams: Promise<{ tab?: string; t?: string; hl?: string }>;
 }) {
   const { id } = await params;
   // Deep links carry the tab (and a citation's moment) too, so
   // /sessions/<id>?tab=mindmap opens the map.
-  const { tab, t } = await searchParams;
+  const { tab, t, hl } = await searchParams;
   const seekMs = t && Number.isFinite(Number(t)) && Number(t) >= 0 ? Number(t) : null;
-  return <SessionsWorkspace selectedId={id} tab={tab ?? 'transcript'} seekMs={seekMs} requireExist />;
+  return (
+    <SessionsWorkspace
+      selectedId={id}
+      tab={tab ?? 'transcript'}
+      seekMs={seekMs}
+      highlight={hl ?? null}
+      requireExist
+    />
+  );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
@@ -40,14 +40,43 @@ function blocksToText(blocks: Array<{ type: string; text: string }>): string {
  * Current-note editor: structured blocks are authoritative; the textarea is a
  * line-based projection. Save state shows 保存中/已保存/冲突 explicitly.
  */
+/** Case- and whitespace-insensitive text, for excerpt matching. */
+function normalizeText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/**
+ * Blocks covered by a cited excerpt (`?hl=` from an Ask source). A note chunk is
+ * a run of blocks, so a block counts as cited when the excerpt contains it; a
+ * block cut by the excerpt boundary still counts on a long enough prefix.
+ */
+function citedBlocks(blocks: Array<{ text: string }>, excerpt: string | null | undefined): Set<number> {
+  const needle = normalizeText(excerpt ?? '');
+  const hits = new Set<number>();
+  if (needle.length < 8) return hits;
+  blocks.forEach((block, index) => {
+    const text = normalizeText(block.text);
+    if (text.length >= 8 && needle.includes(text)) {
+      hits.add(index);
+      return;
+    }
+    const prefix = text.slice(0, 24);
+    if (prefix.length === 24 && needle.includes(prefix)) hits.add(index);
+  });
+  return hits;
+}
+
 export function NoteEditor({
   dict,
   sessionId,
   initial,
+  highlight = null,
 }: {
   dict: Dictionary;
   sessionId: string;
   initial: NoteDto;
+  /** Excerpt cited by an Ask answer; its blocks are marked and scrolled to. */
+  highlight?: string | null;
 }) {
   const router = useRouter();
   const initialText = blocksToText(initial.blocks);
@@ -58,6 +87,7 @@ export function NoteEditor({
   const [savedText, setSavedText] = useState(initialText);
   const [editing, setEditing] = useState(false);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'conflict'>('idle');
+  const hitRef = useRef<HTMLElement | null>(null);
 
   async function save() {
     setState('saving');
@@ -80,6 +110,15 @@ export function NoteEditor({
       setState('conflict');
     }
   }
+
+  const blocks = useMemo(() => textToBlocks(savedText), [savedText]);
+  const hits = useMemo(() => citedBlocks(blocks, highlight), [blocks, highlight]);
+
+  // A citation link should land on the paragraph, not the top of a long note.
+  useEffect(() => {
+    if (hits.size === 0) return;
+    hitRef.current?.scrollIntoView({ block: 'center' });
+  }, [hits]);
 
   return (
     <section data-testid="note" className="note-editor" aria-label={dict.note.title}>
@@ -160,20 +199,49 @@ export function NoteEditor({
       ) : (
         <div className="markdown-body" data-testid="note-markdown">
           {(() => {
-            const blocks = textToBlocks(savedText);
+            // The first cited block owns the scroll target.
+            const firstHit = hits.size > 0 ? Math.min(...hits) : -1;
+            const cited = (index: number) => ({
+              ...(hits.has(index) ? { className: 'note-hit' } : {}),
+              ...(index === firstHit
+                ? {
+                    ref: (element: HTMLElement | null) => {
+                      hitRef.current = element;
+                    },
+                  }
+                : {}),
+            });
             return blocks.map((block, index) => {
-              if (block.type === 'heading') return <h4 key={index}>{block.text}</h4>;
+              if (block.type === 'heading') {
+                return (
+                  <h4 key={index} {...cited(index)}>
+                    {block.text}
+                  </h4>
+                );
+              }
               if (block.type === 'bullet') {
                 if (index > 0 && blocks[index - 1]?.type === 'bullet') return null;
-                const items: string[] = [];
+                const items: Array<{ text: string; index: number }> = [];
                 for (let cursor = index; cursor < blocks.length; cursor += 1) {
                   const current = blocks[cursor];
                   if (!current || current.type !== 'bullet') break;
-                  items.push(current.text);
+                  items.push({ text: current.text, index: cursor });
                 }
-                return <ul key={index}>{items.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}</ul>;
+                return (
+                  <ul key={index}>
+                    {items.map((item) => (
+                      <li key={item.index} {...cited(item.index)}>
+                        {item.text}
+                      </li>
+                    ))}
+                  </ul>
+                );
               }
-              return <p key={index}>{block.text}</p>;
+              return (
+                <p key={index} {...cited(index)}>
+                  {block.text}
+                </p>
+              );
             });
           })()}
         </div>

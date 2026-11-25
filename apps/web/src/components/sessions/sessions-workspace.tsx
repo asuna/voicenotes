@@ -42,6 +42,7 @@ export async function SessionsWorkspace({
   q = '',
   tab = 'transcript',
   seekMs = null,
+  highlight = null,
   requireExist = false,
 }: {
   selectedId: string | null;
@@ -49,6 +50,8 @@ export async function SessionsWorkspace({
   tab?: string;
   /** `?t=<ms>`: a citation link asks the player to land on that moment. */
   seekMs?: number | null;
+  /** `?hl=<excerpt>`: a note citation marks the paragraph it came from. */
+  highlight?: string | null;
   requireExist?: boolean;
 }) {
   const dict = await getDictionary();
@@ -202,6 +205,7 @@ export async function SessionsWorkspace({
             locale={locale}
             backQuery={q}
             seekMs={seekMs}
+            highlight={highlight}
           />
         ) : (
           <ReadingPaneEmpty dict={dict} />

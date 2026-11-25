@@ -118,6 +118,7 @@ export function SessionReadingPane({
   locale,
   backQuery,
   seekMs = null,
+  highlight = null,
 }: {
   dict: Dictionary;
   detail: SessionDetail;
@@ -131,6 +132,8 @@ export function SessionReadingPane({
   backQuery?: string;
   /** Deep-linked moment (ms) from a citation, applied once by the player. */
   seekMs?: number | null;
+  /** Cited note excerpt (`?hl=`): the note marks the blocks it covers. */
+  highlight?: string | null;
 }) {
   const statusLabel = dict.sessions.statusLabels[detail.session.status] ?? detail.session.status;
   const transcriptionStage = detail.stages.find((stage) => stage.stage === 'transcription');
@@ -270,6 +273,7 @@ export function SessionReadingPane({
                   dict={dict}
                   sessionId={detail.session.id}
                   initial={detail.note}
+                  highlight={highlight}
                 />
               ) : (
                 <p className="empty-state" data-testid="note-empty">

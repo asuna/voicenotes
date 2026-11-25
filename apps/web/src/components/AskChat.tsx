@@ -28,15 +28,25 @@ function formatClock(ms: number | undefined): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
+/**
+ * Where a citation goes. A transcript source lands on its moment (`t`); a note
+ * source carries the cited excerpt (`hl`) so the note view can point at the
+ * paragraph the answer came from. The excerpt is capped: it only has to be long
+ * enough to find the block, not to reproduce it in the address bar.
+ */
+const NOTE_HIGHLIGHT_CHARS = 400;
+
 function sourceHref(source: AskSource): string {
   const tab = source.kind === 'note' ? 'note' : 'transcript';
-  // A transcript citation deep-links to its moment: the session page seeks the
-  // player to `t` on load, so the link lands on the recording, not just the tab.
   const moment =
     source.kind === 'transcript' && source.startMs !== undefined
       ? `&t=${Math.max(0, Math.round(source.startMs))}`
       : '';
-  return `/sessions?selected=${source.voiceSessionId}&tab=${tab}${moment}`;
+  const highlight =
+    source.kind === 'note' && source.excerpt
+      ? `&hl=${encodeURIComponent(source.excerpt.slice(0, NOTE_HIGHLIGHT_CHARS))}`
+      : '';
+  return `/sessions?selected=${source.voiceSessionId}&tab=${tab}${moment}${highlight}`;
 }
 
 /**
