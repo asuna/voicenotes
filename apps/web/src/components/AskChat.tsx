@@ -30,7 +30,13 @@ function formatClock(ms: number | undefined): string {
 
 function sourceHref(source: AskSource): string {
   const tab = source.kind === 'note' ? 'note' : 'transcript';
-  return `/sessions?selected=${source.voiceSessionId}&tab=${tab}`;
+  // A transcript citation deep-links to its moment: the session page seeks the
+  // player to `t` on load, so the link lands on the recording, not just the tab.
+  const moment =
+    source.kind === 'transcript' && source.startMs !== undefined
+      ? `&t=${Math.max(0, Math.round(source.startMs))}`
+      : '';
+  return `/sessions?selected=${source.voiceSessionId}&tab=${tab}${moment}`;
 }
 
 /**
@@ -185,15 +191,66 @@ export function AskChat({
   const pendingLabel =
     phase === 'indexing' ? dict.ask.indexing : phase === 'retrieving' ? dict.ask.retrieving : dict.ask.thinking;
 
+  // One composer for both layouts: pinned under the conversation, or centred
+  // with the suggestions while the chat is empty.
+  const composer = (
+    <form
+      className="flex w-full flex-none items-end gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit(input);
+      }}
+    >
+      <textarea
+        ref={textareaRef}
+        className="ds-input min-h-[42px] flex-1 resize-none text-sm"
+        style={{ fontFamily: 'inherit' }}
+        rows={1}
+        value={input}
+        maxLength={2000}
+        placeholder={dict.ask.placeholder}
+        aria-label={dict.ask.placeholder}
+        disabled={busy}
+        onChange={(event) => setInput(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            void submit(input);
+          }
+        }}
+        data-testid="ask-input"
+      />
+      {busy ? (
+        <button type="button" className="ds-btn ds-btn-outline ds-btn-sm" onClick={stop}>
+          <Icon name="stop" size={14} />
+          {dict.ask.stop}
+        </button>
+      ) : (
+        <button
+          type="submit"
+          className="ds-btn ds-btn-primary ds-btn-sm"
+          disabled={input.trim() === ''}
+          data-testid="ask-send"
+        >
+          <Icon name="sparkles" size={14} />
+          {dict.ask.send}
+        </button>
+      )}
+    </form>
+  );
+
   return (
     <div
       className="ds-card flex flex-1 min-h-0 flex-col overflow-hidden p-4"
       data-testid="ask-chat"
       data-scope={scope}
     >
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1" aria-live="polite">
-        {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-start justify-center gap-3 py-6">
+      {messages.length === 0 ? (
+        // Empty state: the whole ask box is one block in the middle of the
+        // card, so the composer is where the eye lands instead of floating at
+        // the bottom of an empty pane.
+        <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-1">
+          <div className="mx-auto flex w-full max-w-[680px] flex-col gap-3 py-6">
             {scope === 'session' ? (
               <div>
                 <h2 className="m-0 flex items-center gap-1.5 text-base font-semibold">
@@ -202,9 +259,8 @@ export function AskChat({
                 </h2>
                 <p className="field-hint mt-1 mb-0">{dict.ask.sessionHint}</p>
               </div>
-            ) : (
-              <p className="field-hint m-0">{dict.ask.workspaceHint}</p>
-            )}
+            ) : null}
+            {composer}
             <div className="flex flex-wrap gap-2">
               {suggestions.map((suggestion) => (
                 <button
@@ -217,121 +273,83 @@ export function AskChat({
                 </button>
               ))}
             </div>
+            <p className="field-hint m-0 text-[11px]">{dict.ask.disclaimer}</p>
           </div>
-        ) : (
-          <div className="flex flex-col gap-4">
-            {messages.map((message) =>
-              message.role === 'user' ? (
-                <div
-                  key={message.id}
-                  className="self-end max-w-[85%] rounded-2xl bg-accent px-3 py-2 text-sm text-accent-fg"
-                >
-                  {message.content}
-                </div>
-              ) : (
-                <div key={message.id} className="self-start max-w-[95%] min-w-0">
-                  {message.error ? (
-                    <div className="error-banner" role="alert" data-testid="ask-error">
-                      <strong>{dict.ask.error}</strong>
-                      <span className="block mt-1 text-xs">{message.error.message}</span>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-border bg-surface px-3 py-2">
-                      {message.content ? (
-                        <AnswerBody content={message.content} sources={message.sources} onSeek={onSeek} />
-                      ) : message.stopped ? (
-                        <span className="text-xs text-fg-muted">{dict.ask.stop}</span>
-                      ) : (
-                        <span className="inline-flex items-center gap-2 text-xs text-fg-muted">
-                          <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />
-                          {message.phase === 'indexing'
-                            ? dict.ask.indexing
-                            : message.phase === 'retrieving'
-                              ? dict.ask.retrieving
-                              : dict.ask.thinking}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  {message.sources.length > 0 ? (
-                    <div className="mt-2">
-                      <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-fg-muted">
-                        <Icon name="note" size={12} />
-                        {dict.ask.sources}
-                        {message.mode === 'vector' ? (
-                          <span className="rounded bg-surface px-1 text-[10px]">vector</span>
-                        ) : null}
+        </div>
+      ) : (
+        <>
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1" aria-live="polite">
+            <div className="flex flex-col gap-4">
+              {messages.map((message) =>
+                message.role === 'user' ? (
+                  <div
+                    key={message.id}
+                    className="self-end max-w-[85%] rounded-2xl bg-accent px-3 py-2 text-sm text-accent-fg"
+                  >
+                    {message.content}
+                  </div>
+                ) : (
+                  <div key={message.id} className="min-w-0 max-w-[95%] self-start">
+                    {message.error ? (
+                      <div className="error-banner" role="alert" data-testid="ask-error">
+                        <strong>{dict.ask.error}</strong>
+                        <span className="mt-1 block text-xs">{message.error.message}</span>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {message.sources.map((source) => (
-                          <SourceChip
-                            key={`${source.index}-${source.kind}-${source.voiceSessionId}-${source.startMs ?? 0}`}
-                            dict={dict}
-                            source={source}
-                            onSeek={onSeek}
-                          />
-                        ))}
+                    ) : (
+                      <div className="rounded-xl border border-border bg-surface px-3 py-2">
+                        {message.content ? (
+                          <AnswerBody content={message.content} sources={message.sources} onSeek={onSeek} />
+                        ) : message.stopped ? (
+                          <span className="text-xs text-fg-muted">{dict.ask.stop}</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-2 text-xs text-fg-muted">
+                            <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />
+                            {message.phase === 'indexing'
+                              ? dict.ask.indexing
+                              : message.phase === 'retrieving'
+                                ? dict.ask.retrieving
+                                : dict.ask.thinking}
+                          </span>
+                        )}
                       </div>
-                    </div>
-                  ) : null}
+                    )}
+                    {message.sources.length > 0 ? (
+                      <div className="mt-2">
+                        <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-fg-muted">
+                          <Icon name="note" size={12} />
+                          {dict.ask.sources}
+                          {message.mode === 'vector' ? (
+                            <span className="rounded bg-surface px-1 text-[10px]">vector</span>
+                          ) : null}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {message.sources.map((source) => (
+                            <SourceChip
+                              key={`${source.index}-${source.kind}-${source.voiceSessionId}-${source.startMs ?? 0}`}
+                              dict={dict}
+                              source={source}
+                              onSeek={onSeek}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                ),
+              )}
+              {busy && phase ? (
+                <div className="inline-flex items-center gap-2 text-xs text-fg-muted" role="status">
+                  <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />
+                  {pendingLabel}
                 </div>
-              ),
-            )}
-            {busy && phase ? (
-              <div className="inline-flex items-center gap-2 text-xs text-fg-muted" role="status">
-                <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />
-                {pendingLabel}
-              </div>
-            ) : null}
-            <div ref={bottomRef} />
+              ) : null}
+              <div ref={bottomRef} />
+            </div>
           </div>
-        )}
-      </div>
-
-      <form
-        className="mt-3 flex flex-none items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit(input);
-        }}
-      >
-        <textarea
-          ref={textareaRef}
-          className="ds-input min-h-[42px] flex-1 resize-none text-sm"
-          style={{ fontFamily: 'inherit' }}
-          rows={1}
-          value={input}
-          maxLength={2000}
-          placeholder={dict.ask.placeholder}
-          aria-label={dict.ask.placeholder}
-          disabled={busy}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              void submit(input);
-            }
-          }}
-          data-testid="ask-input"
-        />
-        {busy ? (
-          <button type="button" className="ds-btn ds-btn-outline ds-btn-sm" onClick={stop}>
-            <Icon name="stop" size={14} />
-            {dict.ask.stop}
-          </button>
-        ) : (
-          <button
-            type="submit"
-            className="ds-btn ds-btn-primary ds-btn-sm"
-            disabled={input.trim() === ''}
-            data-testid="ask-send"
-          >
-            <Icon name="sparkles" size={14} />
-            {dict.ask.send}
-          </button>
-        )}
-      </form>
-      <p className="field-hint mb-0 mt-2 flex-none text-[11px]">{dict.ask.disclaimer}</p>
+          <div className="mt-3 flex-none">{composer}</div>
+          <p className="field-hint mb-0 mt-2 flex-none text-[11px]">{dict.ask.disclaimer}</p>
+        </>
+      )}
     </div>
   );
 }
@@ -358,11 +376,13 @@ function SourceChip({
   source: AskSource;
   onSeek?: (ms: number) => void;
 }) {
-  const label =
-    source.kind === 'note'
-      ? dict.ask.sourceNote
-      : `${dict.ask.sourceTranscript} ${formatClock(source.startMs)}`;
-  const title = `${source.sessionTitle} · ${label}`;
+  const clock = source.startMs === undefined ? null : formatClock(source.startMs);
+  // A transcript citation is the moment it came from; the kind and session name
+  // stay in the tooltip, so the chip is just the time you can jump to.
+  const label = source.kind === 'note' ? dict.ask.sourceNote : (clock ?? dict.ask.sourceTranscript);
+  const title = `${source.sessionTitle} · ${
+    source.kind === 'note' ? dict.ask.sourceNote : `${dict.ask.sourceTranscript} ${clock ?? ''}`.trim()
+  }`;
   const className =
     'inline-flex max-w-[260px] items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-fg-muted no-underline hover:text-fg';
   if (onSeek && source.startMs !== undefined) {
@@ -375,14 +395,14 @@ function SourceChip({
         onClick={() => onSeek(source.startMs!)}
       >
         <span className="font-semibold text-accent">[{source.index}]</span>
-        <span className="truncate">{title}</span>
+        <span className="truncate">{label}</span>
       </button>
     );
   }
   return (
     <a className={className} href={sourceHref(source)} title={title} data-testid="ask-source">
       <span className="font-semibold text-accent">[{source.index}]</span>
-      <span className="truncate">{title}</span>
+      <span className="truncate">{label}</span>
     </a>
   );
 }

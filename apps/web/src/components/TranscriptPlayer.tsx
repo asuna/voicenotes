@@ -109,6 +109,7 @@ export function TranscriptPlayerProvider({
   initialRevision,
   initialSegments,
   transcriptMeta = null,
+  initialSeekMs = null,
   available,
   audioSrc,
   children,
@@ -122,6 +123,8 @@ export function TranscriptPlayerProvider({
   initialSegments: PlayerSegment[];
   /** Provider, model and detected language, rendered by the transcript panel. */
   transcriptMeta?: TranscriptMeta | null;
+  /** Moment (ms) a deep link points at: the playhead lands there once. */
+  initialSeekMs?: number | null;
   /** False while the session has no transcript yet: no bar, no transcript panel. */
   available: boolean;
   /**
@@ -214,6 +217,20 @@ export function TranscriptPlayerProvider({
   );
 
   useEffect(() => subscribeSeek(sessionId, seekToNearest), [sessionId, seekToNearest]);
+
+  // A citation link (`?t=<ms>`) lands on its moment: seek to the containing
+  // segment and leave playback paused, so the user decides when to listen.
+  const appliedSeekRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (initialSeekMs === null || appliedSeekRef.current === initialSeekMs) return;
+    const target =
+      segments.find((segment) => initialSeekMs >= segment.startMs && initialSeekMs < segment.endMs) ??
+      [...segments].reverse().find((segment) => segment.startMs <= initialSeekMs) ??
+      segments[0];
+    if (!target) return;
+    appliedSeekRef.current = initialSeekMs;
+    seekTo(target.startMs, target.id);
+  }, [initialSeekMs, segments, seekTo]);
 
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;

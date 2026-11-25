@@ -6,7 +6,7 @@ export const metadata = { title: 'Voice Sessions' };
 export default async function SessionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ selected?: string; tab?: string; q?: string }>;
+  searchParams: Promise<{ selected?: string; tab?: string; q?: string; t?: string }>;
 }) {
   const params = await searchParams;
   return (
@@ -14,6 +14,14 @@ export default async function SessionsPage({
       selectedId={params.selected ?? null}
       q={params.q ?? ''}
       tab={params.tab ?? 'transcript'}
+      seekMs={parseSeek(params.t)}
     />
   );
+}
+
+/** `?t=<ms>` from a citation link; anything unparsable is ignored. */
+function parseSeek(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const ms = Number(raw);
+  return Number.isFinite(ms) && ms >= 0 ? ms : null;
 }

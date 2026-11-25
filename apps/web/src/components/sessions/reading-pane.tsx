@@ -117,6 +117,7 @@ export function SessionReadingPane({
   dateFmt,
   locale,
   backQuery,
+  seekMs = null,
 }: {
   dict: Dictionary;
   detail: SessionDetail;
@@ -128,6 +129,8 @@ export function SessionReadingPane({
   dateFmt: Intl.DateTimeFormat;
   locale: 'zh' | 'en';
   backQuery?: string;
+  /** Deep-linked moment (ms) from a citation, applied once by the player. */
+  seekMs?: number | null;
 }) {
   const statusLabel = dict.sessions.statusLabels[detail.session.status] ?? detail.session.status;
   const transcriptionStage = detail.stages.find((stage) => stage.stage === 'transcription');
@@ -202,6 +205,7 @@ export function SessionReadingPane({
             : null
         }
         locale={locale}
+        initialSeekMs={seekMs ?? null}
         available={detail.transcript !== null}
       >
         {detail.transcript ? <TranscriptPlayer /> : null}

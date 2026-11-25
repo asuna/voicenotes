@@ -117,8 +117,20 @@ test.describe.serial('Ask AI', () => {
     // (a seek button here) rather than raw brackets in the text.
     await expect(page.getByTestId('ask-answer')).toBeVisible();
     await expect(page.getByTestId('ask-answer').getByTestId('ask-citation')).toHaveCount(1);
-    // A transcript citation seeks the shared player instead of navigating.
+    // A transcript source is labelled with its time only; clicking it seeks the
+    // shared player instead of navigating.
+    const timeChip = page
+      .getByTestId('ask-source')
+      .filter({ hasText: /^\[\d+\]\s*\d+:\d{2}$/ })
+      .first();
+    await expect(timeChip).toBeVisible();
+    await timeChip.click();
     await expect(page).toHaveURL(new RegExp(`selected=${sessionId}`));
+    const seeked = await page.evaluate(() => {
+      const audio = document.querySelector('audio');
+      return audio ? audio.currentTime : -1;
+    });
+    expect(seeked).toBeGreaterThanOrEqual(0);
   });
 
   test('answers across the workspace in keyword and vector modes', async ({ page }, testInfo) => {
@@ -130,12 +142,31 @@ test.describe.serial('Ask AI', () => {
 
     await page.goto('/ask');
     await expect(page.getByTestId('ask-page')).toContainText(/关键词检索|Keyword/);
+    // The empty state centres the composer in the panel: its middle sits near
+    // the card's middle instead of hugging the bottom edge.
+    const card = (await page.getByTestId('ask-chat').boundingBox())!;
+    const input = (await page.getByTestId('ask-input').boundingBox())!;
+    expect(Math.abs(input.y + input.height / 2 - (card.y + card.height / 2))).toBeLessThan(120);
     await page.getByTestId('ask-input').fill('What did we decide?');
     await page.getByTestId('ask-send').click();
     await expect(page.getByTestId('ask-chat')).toContainText('This is the mock answer.', {
       timeout: 30_000,
     });
     await expect(page.getByTestId('ask-source').first()).toBeVisible();
+    // A transcript source carries its time and deep-links to that moment, where
+    // the session player lands on the segment.
+    const workspaceTime = page
+      .getByTestId('ask-source')
+      .filter({ hasText: /^\[\d+\]\s*\d+:\d{2}$/ })
+      .first();
+    await expect(workspaceTime).toBeVisible();
+    const clock = ((await workspaceTime.innerText()).match(/\d+:\d{2}/) ?? ['0:00'])[0]!;
+    const expectedSeconds = Number(clock.split(':')[0]) * 60 + Number(clock.split(':')[1]);
+    await workspaceTime.click();
+    await expect(page).toHaveURL(/tab=transcript&t=\d+/);
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector('audio')?.currentTime ?? -1), { timeout: 15_000 })
+      .toBeGreaterThanOrEqual(expectedSeconds);
 
     // Switch to vector retrieval: settings save, then the page reflects it and
     // the first ask indexes the workspace before answering.
