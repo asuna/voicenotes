@@ -529,6 +529,10 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 }
 /* Ask answers are chat-sized Markdown inside a bubble, not a document page. */
 .ask-answer { font-size: 0.9rem; line-height: 1.75; }
+/* Ask composer: symmetric padding centres one line in the 42px box; the
+   auto-size effect in AskChat keeps taller questions centred as they grow. */
+.ask-composer-input { padding-block: 0.6rem; line-height: 1.5; max-height: 40vh; resize: none; overflow-y: auto; }
+.ask-composer-input::placeholder { line-height: 1.5; }
 .ask-answer h1, .ask-answer h2, .ask-answer h3, .ask-answer h4 { margin: 0.8rem 0 0.4rem; font-size: 0.95rem; }
 .ask-answer p, .ask-answer ul, .ask-answer ol { margin-bottom: 0.7rem; }
 .ask-answer pre { padding: 0.7rem 0.8rem; font-size: 0.8rem; }

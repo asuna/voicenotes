@@ -79,6 +79,18 @@ export function AskChat({
     bottomRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
   }, [messages, phase]);
 
+  // The composer is a one-line textarea that grows with its content: height is
+  // derived from scrollHeight, so a single line stays centred in its 42px box
+  // and a long question never scrolls inside a stub of a field. Clearing the
+  // field (send) also has to shrink it back, hence the `input` dependency.
+  useEffect(() => {
+    const field = textareaRef.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    const border = field.offsetHeight - field.clientHeight;
+    field.style.height = `${field.scrollHeight + border}px`;
+  }, [input]);
+
   useEffect(() => {
     return () => abortRef.current?.abort();
   }, []);
@@ -213,7 +225,7 @@ export function AskChat({
     >
       <textarea
         ref={textareaRef}
-        className="ds-input min-h-[42px] flex-1 resize-none text-sm"
+        className="ds-input ask-composer-input min-h-[42px] flex-1 resize-none text-sm"
         style={{ fontFamily: 'inherit' }}
         rows={1}
         value={input}

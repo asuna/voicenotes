@@ -169,6 +169,24 @@ test.describe.serial('Ask AI', () => {
     const card = (await page.getByTestId('ask-chat').boundingBox())!;
     const input = (await page.getByTestId('ask-input').boundingBox())!;
     expect(Math.abs(input.y + input.height / 2 - (card.y + card.height / 2))).toBeLessThan(120);
+    // Inside the field, one line sits centred (symmetric padding, no manual
+    // resize) and a long question grows the box instead of scrolling in a stub.
+    const composer = page.getByTestId('ask-input');
+    const metrics = await composer.evaluate((el) => {
+      const field = el as HTMLTextAreaElement;
+      const cs = getComputedStyle(field);
+      return { padTop: cs.paddingTop, padBottom: cs.paddingBottom, resize: cs.resize, height: field.offsetHeight };
+    });
+    expect(metrics.padTop).toBe(metrics.padBottom);
+    expect(metrics.resize).toBe('none');
+    await composer.fill('x'.repeat(400));
+    expect(await composer.evaluate((el) => (el as HTMLTextAreaElement).offsetHeight)).toBeGreaterThan(
+      metrics.height,
+    );
+    await composer.fill('');
+    await expect
+      .poll(() => composer.evaluate((el) => (el as HTMLTextAreaElement).offsetHeight))
+      .toBe(metrics.height);
     await page.getByTestId('ask-input').fill('What did we decide?');
     await page.getByTestId('ask-send').click();
     await expect(page.getByTestId('ask-chat')).toContainText('This is the mock answer.', {
