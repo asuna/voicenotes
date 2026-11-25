@@ -179,10 +179,19 @@ test.describe.serial('Ask AI', () => {
     });
     expect(metrics.padTop).toBe(metrics.padBottom);
     expect(metrics.resize).toBe('none');
+    // The send button sits at the field's vertical centre, not under it.
+    const centreDelta = async () => {
+      const field = (await composer.boundingBox())!;
+      const send = (await page.getByTestId('ask-send').boundingBox())!;
+      return Math.abs(send.y + send.height / 2 - (field.y + field.height / 2));
+    };
+    expect(await centreDelta()).toBeLessThan(3);
     await composer.fill('x'.repeat(400));
     expect(await composer.evaluate((el) => (el as HTMLTextAreaElement).offsetHeight)).toBeGreaterThan(
       metrics.height,
     );
+    // Still centred once the field has grown to several lines.
+    expect(await centreDelta()).toBeLessThan(3);
     await composer.fill('');
     await expect
       .poll(() => composer.evaluate((el) => (el as HTMLTextAreaElement).offsetHeight))

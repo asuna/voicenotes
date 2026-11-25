@@ -214,10 +214,12 @@ export function AskChat({
     phase === 'indexing' ? dict.ask.indexing : phase === 'retrieving' ? dict.ask.retrieving : dict.ask.thinking;
 
   // One composer for both layouts: pinned under the conversation, or centred
-  // with the suggestions while the chat is empty.
+  // with the suggestions while the chat is empty. The send button rides the
+  // field's vertical centre, not its bottom edge, so it stays centred as the
+  // composer grows with a longer question.
   const composer = (
     <form
-      className="flex w-full flex-none items-end gap-2"
+      className="flex w-full flex-none items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         void submit(input);
