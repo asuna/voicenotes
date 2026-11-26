@@ -120,7 +120,13 @@ describe('image summaries generated with the summary stage (full-app seam)', () 
     const detail = await client.get(`/api/sessions/${voiceSessionId}`);
     const body = (await detail.json()) as {
       imageSummary: {
-        payload: { headline: string; sections: Array<{ heading: string; items: string[] }> };
+        payload: {
+          headline: string;
+          layout: string;
+          palette: string;
+          stats: Array<{ value: string; label: string }>;
+          sections: Array<{ heading: string; items: string[] }>;
+        };
         revision: number;
         generatedFromTranscriptRevision: number | null;
         provider: string;
@@ -130,6 +136,9 @@ describe('image summaries generated with the summary stage (full-app seam)', () 
     };
     expect(body.imageSummary).not.toBeNull();
     expect(body.imageSummary!.payload.headline).toBe('Meeting topic');
+    expect(body.imageSummary!.payload.layout).toBe('stack');
+    expect(body.imageSummary!.payload.palette).toBe('indigo');
+    expect(body.imageSummary!.payload.stats).toEqual([{ value: '3', label: 'Action items' }]);
     expect(body.imageSummary!.payload.sections.map((section) => section.heading)).toEqual([
       'Overview',
       'Action Items',
@@ -213,16 +222,27 @@ describe('image summaries generated with the summary stage (full-app seam)', () 
     expect(rows).toHaveLength(1);
   });
 
-  it('manual regeneration bumps the revision of an existing poster', async () => {
+  it('manual regeneration bumps the revision and changes the poster style', async () => {
     const client = await configuredClient();
     const voiceSessionId = await completedSession(client);
+
+    const before = (await (await client.get(`/api/sessions/${voiceSessionId}`)).json()) as {
+      imageSummary: { payload: { layout: string; palette: string } } | null;
+    };
+    expect(before.imageSummary?.payload.layout).toBe('stack');
 
     const generate = await client.post(`/api/sessions/${voiceSessionId}/image-summary/generate`, {});
     expect(generate.status).toBe(200);
 
     const detail = await client.get(`/api/sessions/${voiceSessionId}`);
-    const body = (await detail.json()) as { imageSummary: { revision: number } | null };
+    const body = (await detail.json()) as {
+      imageSummary: { revision: number; payload: { layout: string; palette: string } } | null;
+    };
     expect(body.imageSummary?.revision).toBe(2);
+    // The mock keeps asking for stack/indigo; the server still rotates, so a
+    // regenerated session never shows the card it just replaced.
+    expect(body.imageSummary?.payload.layout).toBe('split');
+    expect(body.imageSummary?.payload.palette).toBe('teal');
     const rows = await harness.db
       .select()
       .from(imageSummaries)

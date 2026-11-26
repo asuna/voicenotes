@@ -104,9 +104,17 @@ test('the summary card tab renders the poster, regenerates and keeps versions', 
   // The mock's poster content renders inside the SVG card.
   await expect(poster.locator('svg')).toBeVisible();
   await expect(poster).toContainText('Meeting topic');
+  // The first card keeps the template the summarizer picked (the mock's).
+  await expect(poster).toHaveAttribute('data-layout', 'stack');
+  await expect(poster).toHaveAttribute('data-palette', 'indigo');
 
-  // Manual regeneration lands a second version in the history.
+  // Manual regeneration lands a second version in the history and re-lays the
+  // card out: the mock keeps asking for stack/indigo, so only the server's
+  // rotation explains the change.
   await page.getByTestId('imgsummary-regenerate').click();
+  await expect(poster).not.toHaveAttribute('data-layout', 'stack');
+  await expect(poster).toHaveAttribute('data-layout', 'split');
+  await expect(poster).toHaveAttribute('data-palette', 'teal');
   await expect(page.getByTestId('version-history-imgsummary')).toBeVisible();
   await page.getByTestId('version-history-imgsummary').click();
   const list = page.getByTestId('version-list-imgsummary');

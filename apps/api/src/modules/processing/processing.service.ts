@@ -282,12 +282,21 @@ async function runSummaryStage(
     // Terms are read now, not snapshotted: regenerating a note for a session
     // transcribed earlier still sees hotwords added since.
     const workspaceTerms = await loadWorkspaceTerms(db, stage.workspaceId);
+    // The card already stored for this session: its layout and palette are
+    // handed to the summarizer so a regenerated card looks different.
+    const previousPosterRows = await db
+      .select({ poster: imageSummaries.poster })
+      .from(imageSummaries)
+      .where(eq(imageSummaries.voiceSessionId, stage.voiceSessionId))
+      .limit(1);
+    const previousPoster = (previousPosterRows[0]?.poster ?? null) as ImageSummaryDraft | null;
 
     debugLog('calling_summary_adapter');
     const draft = await adapter.summarize({
       transcriptText,
       noteLanguage: sessionRows[0]?.noteLanguage ?? null,
       ...(workspaceTerms ? { workspaceTerms } : {}),
+      ...(previousPoster ? { previousPoster } : {}),
       model: resolved.meta.model,
       baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
       credential: resolved.credential ?? '',
@@ -1292,6 +1301,7 @@ async function loadManualSummaryInputs(
   deps: AppDeps,
   voiceSessionId: string,
 ): Promise<{
+  voiceSessionId: string;
   transcriptRevision: number;
   segments: Array<{ text: string; startMs: number; speakerLabel: string | null; speakerName: string | null }>;
   transcriptText: string;
@@ -1344,6 +1354,7 @@ async function loadManualSummaryInputs(
     .where(eq(voiceSessions.id, voiceSessionId))
     .limit(1);
   return {
+    voiceSessionId,
     transcriptRevision: transcript.revision,
     segments,
     transcriptText,
@@ -1373,10 +1384,19 @@ async function summarizeManually(
 ) {
   const { adapter, resolved } = await resolveManualSummaryAdapter(deps, workspaceId);
   const workspaceTerms = await loadWorkspaceTerms(deps.db, workspaceId);
+  // Manual regeneration replaces the stored card, so the same "never repeat
+  // the previous layout" rule applies here as on the summary stage.
+  const previousPosterRows = await deps.db
+    .select({ poster: imageSummaries.poster })
+    .from(imageSummaries)
+    .where(eq(imageSummaries.voiceSessionId, inputs.voiceSessionId))
+    .limit(1);
+  const previousPoster = (previousPosterRows[0]?.poster ?? null) as ImageSummaryDraft | null;
   const draft = await adapter.summarize({
     transcriptText: inputs.transcriptText,
     noteLanguage: inputs.noteLanguage,
     ...(workspaceTerms ? { workspaceTerms } : {}),
+    ...(previousPoster ? { previousPoster } : {}),
     model: resolved.meta.model,
     baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
     credential: resolved.credential ?? '',

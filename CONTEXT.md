@@ -89,7 +89,7 @@ An uncommitted candidate generated from the current transcript for a user to acc
 _Avoid_: Draft, Note Version
 
 **Image Summary（图片总结）**:
-A shareable, poster-style summary card rendered as an image from terse poster content the summary model produces alongside the note. Only the structured content is stored; the image is rendered from it, and regeneration replaces the card rather than stacking new rows.
+A shareable, poster-style summary card rendered as an image from terse poster content the summary model produces alongside the note. Only the structured content is stored; the image is rendered from it, and regeneration replaces the card rather than stacking new rows. Each card also carries a **layout** (stacked, split with big-number tiles, timeline, spotlight band) and an accent **palette**; the summarizer picks them per card and the server steps both forward when they would repeat the stored card, so every regeneration produces a differently laid-out poster.
 _Avoid_: Mind Map, Screenshot, Poster Image
 
 **Artifact Version（历史版本）**:

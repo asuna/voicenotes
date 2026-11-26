@@ -21,9 +21,63 @@ export interface ImageSummarySection {
   items: string[];
 }
 
+/** Poster layout templates. The summary model picks one per generation and the
+ * server steps the cycle away from the previous pick, so regenerating a card
+ * always changes the way it is laid out. */
+export const IMAGE_SUMMARY_LAYOUTS = ['stack', 'split', 'timeline', 'spotlight'] as const;
+export type ImageSummaryLayout = (typeof IMAGE_SUMMARY_LAYOUTS)[number];
+
+/** Accent palettes, rotated under the same rule as the layouts. */
+export const IMAGE_SUMMARY_PALETTES = ['indigo', 'teal', 'amber', 'rose'] as const;
+export type ImageSummaryPalette = (typeof IMAGE_SUMMARY_PALETTES)[number];
+
+/** A big-number tile: a figure the transcript actually states, plus the few
+ * words that name it. Only the layouts with a stat rail render these. */
+export interface ImageSummaryStat {
+  value: string;
+  label: string;
+}
+
 export interface ImageSummaryDraft {
   headline: string;
   sections: ImageSummarySection[];
+  stats?: ImageSummaryStat[];
+  /** Resolved by the summarizer (see resolveImageSummaryStyle). Rows written
+   * before the templates existed have neither field, so readers fall back. */
+  layout?: ImageSummaryLayout;
+  palette?: ImageSummaryPalette;
+}
+
+export interface ImageSummaryStyle {
+  layout: ImageSummaryLayout;
+  palette: ImageSummaryPalette;
+}
+
+function nextInCycle<T>(values: readonly T[], current: T | undefined): T {
+  const index = current === undefined ? -1 : values.indexOf(current);
+  return values[(index + 1) % values.length]!;
+}
+
+function stepAwayFrom<T>(values: readonly T[], asked: T | undefined, previous: T | undefined): T {
+  if (asked !== undefined && asked !== previous) return asked;
+  // Nothing asked, or the model repeated the previous card: step forward.
+  return nextInCycle(values, asked ?? previous);
+}
+
+/**
+ * Resolves the visual style a freshly generated poster renders with. The
+ * model's pick wins unless it repeats the card already on screen — then the
+ * cycle steps forward, so a regenerated card never looks like the one it
+ * replaces even when the model ignores the instruction.
+ */
+export function resolveImageSummaryStyle(
+  draft: Pick<ImageSummaryDraft, 'layout' | 'palette'>,
+  previous?: Pick<ImageSummaryDraft, 'layout' | 'palette'> | null,
+): ImageSummaryStyle {
+  return {
+    layout: stepAwayFrom(IMAGE_SUMMARY_LAYOUTS, draft.layout, previous?.layout),
+    palette: stepAwayFrom(IMAGE_SUMMARY_PALETTES, draft.palette, previous?.palette),
+  };
 }
 
 /** Recursive outline node for the auto-generated mind map. `tMs` anchors the
@@ -194,6 +248,9 @@ export interface SummarizeInput {
   noteLanguage: string | null;
   /** Workspace terminology (newline-separated hotwords) to spell consistently. */
   workspaceTerms?: string;
+  /** The card already stored for this session, if any: its layout and palette
+   * must not repeat (see resolveImageSummaryStyle). */
+  previousPoster?: ImageSummaryDraft | null;
   model: string;
   baseUrl: string;
   credential: string;
@@ -209,7 +266,6 @@ export interface SpeakerNameGuess {
   name: string;
 }
 
-/** Everything one summary call yields: the note draft, plus the optional
 /** Everything one summary call yields: the note draft, plus the optional
  * outline, poster and speaker names the model could infer from the same text. */
 export interface SummaryResult extends NoteDraft {

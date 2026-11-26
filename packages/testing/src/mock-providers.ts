@@ -5,6 +5,7 @@ export interface MockProviderServer {
   close: () => Promise<void>;
 }
 
+
 const TRANSCRIPTION_OK = {
   task: 'transcribe',
   language: 'en',
@@ -321,6 +322,29 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
           ],
         });
       }
+      // Poster fields a real model gets wrong: an unknown template, an unknown
+      // palette, and stat tiles that are blank or not objects.
+      if (url.includes('/badposterstyle/')) {
+        return respond(200, {
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  title: 'Meeting Notes',
+                  sections: [{ heading: 'Overview', items: ['The team reviewed the transcript pipeline.'] }],
+                  poster: {
+                    headline: 'Meeting topic',
+                    layout: 'carousel',
+                    palette: 'neon',
+                    stats: [{ value: '', label: 'blank' }, { value: '42', label: 'budget' }, 'junk'],
+                    sections: [{ heading: 'Overview', items: ['Team reviewed the pipeline'] }],
+                  },
+                }),
+              },
+            },
+          ],
+        });
+      }
       return respond(200, {
         choices: [
           {
@@ -340,6 +364,11 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                 },
                 poster: {
                   headline: 'Meeting topic',
+                  // Fixed picks on purpose: the server must rotate away from
+                  // them when the same session is regenerated.
+                  layout: 'stack',
+                  palette: 'indigo',
+                  stats: [{ value: '3', label: 'Action items' }],
                   sections: [
                     { heading: 'Overview', items: ['Team reviewed the pipeline', 'Rollout checklist drafted'] },
                     { heading: 'Action Items', items: ['Confirm the release window'] },
