@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import {
   artifactVersions,
+  imageSummaries,
   mindMaps,
   notes,
   speakers,
@@ -16,7 +17,7 @@ import { projectNote } from '@voicenotes/domain';
 import { reindexSession } from '../discovery/discovery.routes.js';
 
 /**
- * Version history for the three artifacts a Voice Session produces.
+ * Version history for the four artifacts a Voice Session produces.
  *
  * Every write of a transcript, note or mind map leaves an immutable snapshot
  * behind, so any earlier state can be read back and restored. Snapshots are
@@ -24,7 +25,7 @@ import { reindexSession } from '../discovery/discovery.routes.js';
  * history is a safety net, not an archive.
  */
 
-export const ARTIFACT_KINDS = ['transcript', 'note', 'mindmap'] as const;
+export const ARTIFACT_KINDS = ['transcript', 'note', 'mindmap', 'imgsummary'] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 
 export const MAX_VERSIONS_PER_ARTIFACT = 20;
@@ -56,8 +57,16 @@ export interface MindMapVersionPayload {
   root: MindMapNode;
 }
 
-export type VersionPayload = TranscriptVersionPayload | NoteVersionPayload | MindMapVersionPayload;
+export interface ImageSummaryVersionPayload {
+  headline: string;
+  sections: Array<{ heading: string; items: string[] }>;
+}
 
+export type VersionPayload =
+  | TranscriptVersionPayload
+  | NoteVersionPayload
+  | MindMapVersionPayload
+  | ImageSummaryVersionPayload;
 /** Either the pooled client or a `db.transaction` callback. */
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Executor = Db | Tx;
@@ -109,6 +118,21 @@ async function readPayload(
       .limit(1);
     if (!rows[0]) return null;
     return { title: rows[0].title, blocks: rows[0].blocks as NoteBlock[] } satisfies NoteVersionPayload;
+  }
+
+  if (input.kind === 'imgsummary') {
+    const rows = await tx
+      .select({ poster: imageSummaries.poster })
+      .from(imageSummaries)
+      .where(
+        and(
+          eq(imageSummaries.voiceSessionId, input.voiceSessionId),
+          eq(imageSummaries.workspaceId, input.workspaceId),
+        ),
+      )
+      .limit(1);
+    if (!rows[0]) return null;
+    return rows[0].poster as ImageSummaryVersionPayload;
   }
 
   const rows = await tx
@@ -374,6 +398,35 @@ export async function restoreVersion(
       return next[0].version;
     }
 
+    if (version.kind === 'imgsummary') {
+      const payload = version.payload as ImageSummaryVersionPayload;
+      const next = await tx
+        .insert(imageSummaries)
+        .values({
+          id: newId(),
+          voiceSessionId: input.sessionId,
+          workspaceId: input.workspaceId,
+          poster: payload,
+          revision: 1,
+        })
+        .onConflictDoUpdate({
+          target: imageSummaries.voiceSessionId,
+          set: {
+            poster: payload,
+            revision: sql`${imageSummaries.revision} + 1`,
+            updatedAt: new Date(),
+          },
+        })
+        .returning({ revision: imageSummaries.revision });
+      await captureVersion(tx, {
+        workspaceId: input.workspaceId,
+        voiceSessionId: input.sessionId,
+        kind: 'imgsummary',
+        source: 'restored',
+      });
+      return next[0]!.revision;
+    }
+
     const payload = version.payload as MindMapVersionPayload;
     const next = await tx
       .insert(mindMaps)
@@ -402,7 +455,9 @@ export async function restoreVersion(
     return next[0]!.revision;
   });
 
-  if (version.kind !== 'mindmap') {
+  // Neither the mind map nor the poster is searchable content, so a restore of
+  // either skips the discovery reindex the transcript and note need.
+  if (version.kind !== 'mindmap' && version.kind !== 'imgsummary') {
     await reindexSession(deps.db, input.sessionId, input.workspaceId);
   }
   return { kind: version.kind, revision };

@@ -650,6 +650,13 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     params: sessionParams,
     response: { 200: ok, 404: notFound, 409: failure('A note is required first.') },
   },
+  'POST /api/sessions/:id/image-summary/generate': {
+    tag: 'Notes',
+    summary: 'Regenerate the summary card',
+    description: 'Rebuilds the poster content of the shareable summary-card image from the current transcript.',
+    params: sessionParams,
+    response: { 200: ok, 404: notFound, 409: failure('A transcript is required first.') },
+  },
   // -------------------------------------------------------------- Versions
   'GET /api/sessions/:id/versions': {
     tag: 'Versions',
@@ -657,7 +664,7 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     description:
       'Newest first, at most 20 per kind. Snapshots are written whenever the transcript, note or mind map is written (transcription, generation, edits, accepted previews, restores).',
     params: sessionParams,
-    query: { type: 'object', required: ['kind'], properties: { kind: { type: 'string', enum: ['transcript', 'note', 'mindmap'] } } },
+    query: { type: 'object', required: ['kind'], properties: { kind: { type: 'string', enum: ['transcript', 'note', 'mindmap', 'imgsummary'] } } },
     response: {
       200: {
         type: 'object',
@@ -708,7 +715,7 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
       200: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['transcript', 'note', 'mindmap'] },
+          kind: { type: 'string', enum: ['transcript', 'note', 'mindmap', 'imgsummary'] },
           revision: { type: 'integer', description: 'The artifact revision/version after the restore.' },
         },
       },

@@ -511,10 +511,45 @@ export const mindMaps = pgTable(
   ],
 );
 
-export const artifactKindEnum = pgEnum('artifact_kind', ['transcript', 'note', 'mindmap']);
+/**
+ * Poster content for the shareable summary-card image, generated alongside the
+ * note by the summary stage from the full transcript. One row per voice
+ * session; regeneration bumps the revision. The image itself is rendered
+ * client-side from `poster`, so only the structured content is stored.
+ */
+export const imageSummaries = pgTable(
+  'image_summaries',
+  {
+    id: uuid('id').primaryKey(),
+    voiceSessionId: uuid('voice_session_id')
+      .notNull()
+      .references(() => voiceSessions.id, { onDelete: 'cascade' }),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    poster: jsonb('poster').notNull(),
+    revision: integer('revision').notNull().default(1),
+    generatedFromTranscriptRevision: integer('generated_from_transcript_revision'),
+    provider: text('provider').notNull().default(''),
+    model: text('model').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('image_summaries_session_key').on(table.voiceSessionId),
+    index('image_summaries_workspace_idx').on(table.workspaceId),
+  ],
+);
+
+export const artifactKindEnum = pgEnum('artifact_kind', [
+  'transcript',
+  'note',
+  'mindmap',
+  'imgsummary',
+]);
 
 /**
- * Immutable snapshots of the three generated artifacts, one row per write of
+ * Immutable snapshots of the four generated artifacts, one row per write of
  * that artifact. `revision` is the snapshot sequence per (session, kind) — not
  * the artifact's own version — so the list stays ordered however the artifact
  * counts. Writes prune to the newest `MAX_VERSIONS_PER_ARTIFACT`; see
@@ -524,6 +559,7 @@ export const artifactKindEnum = pgEnum('artifact_kind', ['transcript', 'note', '
  *   transcript → { language, segments: [{ id, speakerId, speakerName, startMs, endMs, text }] }
  *   note       → { title, blocks }
  *   mindmap    → { root }
+ *   imgsummary → { headline, sections }
  */
 export const artifactVersions = pgTable(
   'artifact_versions',

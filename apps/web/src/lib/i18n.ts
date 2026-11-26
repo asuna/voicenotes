@@ -265,6 +265,17 @@ interface Dict {
     hint: string;
     jumpTo: string;
   };
+  imgsummary: {
+    title: string;
+    empty: string;
+    stale: string;
+    generate: string;
+    regenerate: string;
+    generating: string;
+    generateFailed: string;
+    exportPng: string;
+    exportFailed: string;
+  };
   ask: {
     tab: string;
     title: string;
@@ -1086,6 +1097,7 @@ const zh: Dict = {
       'voice_session.retranscribe': '重新转写',
       'voice_session.note_generate': '生成摘要',
       'voice_session.mind_map_generate': '生成思维导图',
+      'voice_session.image_summary_generate': '生成图片总结',
       'voice_session.stage_retry': '重试阶段',
       'voice_session.stage_cancel': '取消阶段',
       'voice_session.move_in': '移入工作空间',
@@ -1170,6 +1182,17 @@ const zh: Dict = {
     zoomReset: '重置视图',
     hint: '点击节点可折叠或展开分支；点击时间标记跳转到录音中的位置。',
     jumpTo: '跳转到录音 {time}',
+  },
+  imgsummary: {
+    title: '图片总结',
+    empty: '摘要完成后将基于转录自动生成图片总结。',
+    stale: '转录已更新，重新生成摘要即可刷新图片总结。',
+    generate: '生成图片总结',
+    regenerate: '重新生成',
+    generating: '生成中…',
+    generateFailed: '生成失败，请重试。',
+    exportPng: '保存图片',
+    exportFailed: '保存失败，请重试。',
   },
   ask: {
     tab: '问答',
@@ -1862,6 +1885,7 @@ const en: Dict = {
       'voice_session.retranscribe': 'Retranscribed',
       'voice_session.note_generate': 'Note generated',
       'voice_session.mind_map_generate': 'Mind map generated',
+      'voice_session.image_summary_generate': 'Image summary generated',
       'voice_session.stage_retry': 'Stage retried',
       'voice_session.stage_cancel': 'Stage cancelled',
       'voice_session.move_in': 'Moved into workspace',
@@ -1946,6 +1970,17 @@ const en: Dict = {
     zoomReset: 'Reset view',
     hint: 'Click a node to collapse or expand its branch; click a time chip to jump to that point in the recording.',
     jumpTo: 'Jump to {time} in the recording',
+  },
+  imgsummary: {
+    title: 'Image summary',
+    empty: 'The summary card is generated from the transcript once the note is ready.',
+    stale: 'The transcript changed. Regenerate the note to refresh the summary card.',
+    generate: 'Generate summary card',
+    regenerate: 'Regenerate',
+    generating: 'Generating…',
+    generateFailed: 'Could not generate the summary card. Please try again.',
+    exportPng: 'Save image',
+    exportFailed: 'Save failed. Please try again.',
   },
   ask: {
     tab: 'Ask AI',

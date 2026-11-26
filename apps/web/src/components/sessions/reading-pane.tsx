@@ -13,6 +13,7 @@ import { SessionDetailHeader } from '@/components/sessions/SessionDetailHeader';
 import { MoveSessionButton } from '@/components/MoveSessionButton';
 import { SessionMobileMenu } from '@/components/SessionMobileMenu';
 import { MindMap, type MindMapRoot } from '@/components/MindMap';
+import { ImageSummaryCard, type ImageSummaryPoster } from '@/components/ImageSummaryCard';
 import { SessionAskChat } from '@/components/AskChat';
 import { TranscriptEditBar } from '@/components/TranscriptEdit';
 import { TabLinks } from '@/components/ui/tab-links';
@@ -69,6 +70,14 @@ export interface SessionDetail {
     model: string;
     updatedAt: string;
   } | null;
+  imageSummary: {
+    payload: ImageSummaryPoster;
+    revision: number;
+    generatedFromTranscriptRevision: number | null;
+    provider: string;
+    model: string;
+    updatedAt: string;
+  } | null;
   note: {
     id: string;
     title: string;
@@ -90,7 +99,7 @@ export interface SessionDetail {
   };
 }
 
-const TAB_KEYS = ['transcript', 'note', 'mindmap', 'ask', 'share'] as const;
+const TAB_KEYS = ['transcript', 'note', 'mindmap', 'imgsummary', 'ask', 'share'] as const;
 export type ReadingTab = (typeof TAB_KEYS)[number];
 
 function formatTime(ms: number): string {
@@ -161,7 +170,9 @@ export function SessionReadingPane({
           ? dict.note.title
           : key === 'mindmap'
             ? dict.mindmap.title
-            : key === 'ask'
+            : key === 'imgsummary'
+              ? dict.imgsummary.title
+              : key === 'ask'
               ? dict.ask.tab
               : dict.share.title,
   }));
@@ -443,6 +454,25 @@ export function SessionReadingPane({
               (detail.transcript?.revision ?? 0) > detail.mindmap.generatedFromTranscriptRevision
             }
               jumpHref={buildHref('transcript')}
+            />
+          </div>
+        ) : null}
+        {tab === 'imgsummary' ? (
+          <div className="ds-card p-5">
+            <ImageSummaryCard
+              dict={dict.imgsummary}
+              versions={dict.versions}
+              sessionId={detail.session.id}
+              sessionTitle={detail.session.title}
+              brand={dict.appName}
+              poster={detail.imageSummary?.payload ?? null}
+              stale={
+                detail.imageSummary !== null &&
+                detail.imageSummary.generatedFromTranscriptRevision !== null &&
+                (detail.transcript?.revision ?? 0) > detail.imageSummary.generatedFromTranscriptRevision
+              }
+              dateLabel={dateFmt.format(Date.parse(detail.session.createdAt))}
+              durationLabel={formatTime(detail.recording.durationMs)}
             />
           </div>
         ) : null}

@@ -176,6 +176,13 @@
       "when": 1795001541111,
       "tag": "0024_add_google_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795627353634,
+      "tag": "0025_square_unicorn",
+      "breakpoints": true
     }
   ]
 }

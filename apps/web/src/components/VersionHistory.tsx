@@ -10,9 +10,8 @@ import { Icon } from '@/components/Icon';
 import { Modal } from '@/components/ui/modal';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
-/** The three artifacts the API snapshots, one history each. */
-export type VersionKind = 'transcript' | 'note' | 'mindmap';
-
+/** The four artifacts the API snapshots, one history each. */
+export type VersionKind = 'transcript' | 'note' | 'mindmap' | 'imgsummary';
 type VersionSource = 'transcribed' | 'generated' | 'edited' | 'accepted' | 'restored';
 
 interface VersionSummary {
@@ -50,7 +49,12 @@ interface MindMapPayload {
   root: { label: string; tMs?: number; children?: MindMapPayload['root'][] };
 }
 
-type Payload = TranscriptPayload | NotePayload | MindMapPayload;
+interface ImageSummaryPayload {
+  headline: string;
+  sections: Array<{ heading: string; items: string[] }>;
+}
+
+type Payload = TranscriptPayload | NotePayload | MindMapPayload | ImageSummaryPayload;
 
 function formatSpan(ms: number): string {
   const total = Math.round(ms / 1000);
@@ -67,6 +71,36 @@ function isNote(payload: Payload): payload is NotePayload {
   return typeof (payload as NotePayload).title === 'string' && Array.isArray((payload as NotePayload).blocks);
 }
 
+
+function isImageSummary(payload: Payload): payload is ImageSummaryPayload {
+  return (
+    typeof (payload as ImageSummaryPayload).headline === 'string' &&
+    Array.isArray((payload as ImageSummaryPayload).sections)
+  );
+}
+
+/** Poster versions preview: heading rows with their short items. */
+function imageSummaryOutline(payload: ImageSummaryPayload) {
+  return (
+    <>
+      <p className="ds-version-node font-semibold">{payload.headline}</p>
+      <ul className="ds-version-outline">
+        {payload.sections.map((section) => (
+          <li key={section.heading}>
+            <span className="ds-version-node">{section.heading}</span>
+            <ul>
+              {section.items.map((item, index) => (
+                <li key={`${index}-${item}`}>
+                  <span className="ds-version-node">{item}</span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 function mindMapOutline(node: MindMapPayload['root'], depth = 0) {
   return (
     <li key={`${depth}-${node.label}`}>
@@ -267,7 +301,12 @@ export function VersionHistory({
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{noteMarkdown(preview.payload)}</ReactMarkdown>
           </div>
         ) : null}
-        {preview && !isTranscript(preview.payload) && !isNote(preview.payload) ? (
+        {preview && isImageSummary(preview.payload) ? (
+          <div data-testid={`version-poster-${preview.summary.revision}`}>
+            {imageSummaryOutline(preview.payload)}
+          </div>
+        ) : null}
+        {preview && !isTranscript(preview.payload) && !isNote(preview.payload) && !isImageSummary(preview.payload) ? (
           <ul className="ds-version-outline">
             {mindMapOutline((preview.payload as MindMapPayload).root)}
           </ul>

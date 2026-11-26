@@ -16,6 +16,7 @@ import {
   type UploadOptions,
 } from '@voicenotes/domain';
 import {
+  imageSummaries,
   mindMaps,
   notes,
   processingStages,
@@ -377,6 +378,20 @@ export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps)
       .limit(1);
     const mindMap = mindMapRows[0] ?? null;
 
+    const imageSummaryRows = await db
+      .select({
+        id: imageSummaries.id,
+        poster: imageSummaries.poster,
+        revision: imageSummaries.revision,
+        generatedFromTranscriptRevision: imageSummaries.generatedFromTranscriptRevision,
+        provider: imageSummaries.provider,
+        model: imageSummaries.model,
+        updatedAt: imageSummaries.updatedAt,
+      })
+      .from(imageSummaries)
+      .where(eq(imageSummaries.voiceSessionId, session.id))
+      .limit(1);
+    const imageSummary = imageSummaryRows[0] ?? null;
     const noteRows = await db
       .select({
         id: notes.id,
@@ -471,6 +486,19 @@ export function registerSessionDetailRoutes(app: FastifyInstance, deps: AppDeps)
             provider: mindMap.provider,
             model: mindMap.model,
             updatedAt: mindMap.updatedAt.toISOString(),
+          }
+        : null,
+      imageSummary: imageSummary
+        ? {
+            payload: imageSummary.poster as {
+              headline: string;
+              sections: Array<{ heading: string; items: string[] }>;
+            },
+            revision: imageSummary.revision,
+            generatedFromTranscriptRevision: imageSummary.generatedFromTranscriptRevision,
+            provider: imageSummary.provider,
+            model: imageSummary.model,
+            updatedAt: imageSummary.updatedAt.toISOString(),
           }
         : null,
       staleNote: noteStale,

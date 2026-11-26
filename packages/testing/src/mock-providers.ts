@@ -244,6 +244,13 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                           { label: '待办事项', children: [{ label: '确认发布时间' }] },
                         ],
                       },
+                      poster: {
+                        headline: '会议主题',
+                        sections: [
+                          { heading: '概述', items: ['团队审阅了转录链路'] },
+                          { heading: '待办事项', items: ['确认发布时间'] },
+                        ],
+                      },
                       speakers: [
                         { label: 'spk_A', name: '陈晨' },
                         { label: 'spk_B', name: '李雷' },
@@ -329,6 +336,13 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                   children: [
                     { label: 'Overview', children: [{ label: 'Transcript pipeline review and rollout checklist for the next release window with owner follow-ups recorded for every team' }] },
                     { label: 'Action Items', children: [{ label: "Let's begin the review" }] },
+                  ],
+                },
+                poster: {
+                  headline: 'Meeting topic',
+                  sections: [
+                    { heading: 'Overview', items: ['Team reviewed the pipeline', 'Rollout checklist drafted'] },
+                    { heading: 'Action Items', items: ['Confirm the release window'] },
                   ],
                 },
                 speakers: [

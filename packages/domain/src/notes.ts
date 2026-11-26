@@ -13,6 +13,19 @@ export interface NoteDraft {
   blocks: NoteBlock[];
 }
 
+/** Poster-optimized summary content rendered as a shareable image card.
+ * Deliberately terser than the note: the headline replaces the note title and
+ * every item is one short line, so the card stays readable at a glance. */
+export interface ImageSummarySection {
+  heading: string;
+  items: string[];
+}
+
+export interface ImageSummaryDraft {
+  headline: string;
+  sections: ImageSummarySection[];
+}
+
 /** Recursive outline node for the auto-generated mind map. `tMs` anchors the
  * node in the recording (see attachMindMapTimestamps): the earliest transcript
  * window containing the label, the most similar one, or — when nothing
@@ -197,9 +210,11 @@ export interface SpeakerNameGuess {
 }
 
 /** Everything one summary call yields: the note draft, plus the optional
- * outline and the speaker names the model could infer from the same text. */
+/** Everything one summary call yields: the note draft, plus the optional
+ * outline, poster and speaker names the model could infer from the same text. */
 export interface SummaryResult extends NoteDraft {
   mindMap?: MindMapDraft;
+  imageSummary?: ImageSummaryDraft;
   speakerNames?: SpeakerNameGuess[];
 }
 

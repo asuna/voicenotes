@@ -29,6 +29,7 @@ import { registerNoteRoutes } from './modules/notes/notes.routes.js';
 import { registerTranscriptRoutes } from './modules/transcripts/transcript.routes.js';
 import { registerNotePreviewRoutes } from './modules/notes/note-preview.routes.js';
 import { registerMindMapRoutes } from './modules/notes/mindmap.routes.js';
+import { registerImageSummaryRoutes } from './modules/notes/image-summary.routes.js';
 import { registerDiscoveryRoutes } from './modules/discovery/discovery.routes.js';
 import { registerShareRoutes } from './modules/shares/share.routes.js';
 import { registerExportRoutes } from './modules/exports/export.routes.js';
@@ -262,6 +263,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerTranscriptRoutes(app, deps);
   registerNotePreviewRoutes(app, deps);
   registerMindMapRoutes(app, deps);
+  registerImageSummaryRoutes(app, deps);
   registerDiscoveryRoutes(app, deps);
   registerShareRoutes(app, deps);
   registerExportRoutes(app, deps);

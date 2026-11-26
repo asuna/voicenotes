@@ -6,6 +6,7 @@ import {
   newId,
   type ProviderSnapshot,
   type MindMapNode,
+  type ImageSummaryDraft,
   type SpeakerNameGuess,
   type StageKind,
   type StageStatus,
@@ -14,6 +15,7 @@ import {
   type TranscriptLanguage,
 } from '@voicenotes/domain';
 import {
+  imageSummaries,
   mindMaps,
   notePreviews,
   workspaceSettings,
@@ -342,6 +344,18 @@ async function runSummaryStage(
             model: resolved.meta.model,
           });
         }
+        // The poster rides along the same way: refreshed with every preview
+        // run so the card never lags the transcript.
+        if (draft.imageSummary) {
+          await upsertImageSummary(tx, {
+            voiceSessionId: stage.voiceSessionId,
+            workspaceId: stage.workspaceId,
+            poster: draft.imageSummary,
+            generatedFromTranscriptRevision: transcript.revision,
+            provider: resolved.meta.provider,
+            model: resolved.meta.model,
+          });
+        }
       } else {
         const createdNote = await tx
           .insert(notes)
@@ -376,6 +390,18 @@ async function runSummaryStage(
             voiceSessionId: stage.voiceSessionId,
             workspaceId: stage.workspaceId,
             root: mindMapRoot!,
+            generatedFromTranscriptRevision: transcript.revision,
+            provider: resolved.meta.provider,
+            model: resolved.meta.model,
+          });
+        }
+        // The poster rides the summary call like the mind map: short lines for
+        // the shareable card, revision bumped on every regeneration.
+        if (draft.imageSummary) {
+          await upsertImageSummary(tx, {
+            voiceSessionId: stage.voiceSessionId,
+            workspaceId: stage.workspaceId,
+            poster: draft.imageSummary,
             generatedFromTranscriptRevision: transcript.revision,
             provider: resolved.meta.provider,
             model: resolved.meta.model,
@@ -1210,17 +1236,67 @@ async function upsertMindMap(
   });
 }
 
+/** Upserts the session's summary-card poster (one row; regeneration bumps the
+ * revision). Same lifecycle as the mind map: written by the summary stage and
+ * by manual regeneration, versioned on every write. */
+async function upsertImageSummary(
+  tx: Parameters<Parameters<Db['transaction']>[0]>[0],
+  input: {
+    voiceSessionId: string;
+    workspaceId: string;
+    poster: ImageSummaryDraft;
+    generatedFromTranscriptRevision: number;
+    provider: string;
+    model: string;
+  },
+): Promise<void> {
+  await tx
+    .insert(imageSummaries)
+    .values({
+      id: newId(),
+      voiceSessionId: input.voiceSessionId,
+      workspaceId: input.workspaceId,
+      poster: input.poster,
+      generatedFromTranscriptRevision: input.generatedFromTranscriptRevision,
+      provider: input.provider,
+      model: input.model,
+    })
+    .onConflictDoUpdate({
+      target: imageSummaries.voiceSessionId,
+      set: {
+        poster: input.poster,
+        revision: sql`${imageSummaries.revision} + 1`,
+        generatedFromTranscriptRevision: input.generatedFromTranscriptRevision,
+        provider: input.provider,
+        model: input.model,
+        updatedAt: new Date(),
+      },
+    });
+  await captureVersion(tx, {
+    workspaceId: input.workspaceId,
+    voiceSessionId: input.voiceSessionId,
+    kind: 'imgsummary',
+    source: 'generated',
+    provider: input.provider,
+    model: input.model,
+  });
+}
 
 /**
- * Manual mind-map generation: summarise the current transcript into an
- * outline only (no note is created or touched). Refuses while a summary
- * stage is in flight, without a transcript, or without a provider.
+ * Shared preflight for manual generation endpoints (mind map, summary card):
+ * refuses while a summary stage is in flight, and loads the transcript plus
+ * the labelled text the summarizer expects. Throws Conflict with a stable
+ * `reason` the routes surface.
  */
-export async function generateMindMapManually(
+async function loadManualSummaryInputs(
   deps: AppDeps,
   voiceSessionId: string,
-  workspaceId: string,
-): Promise<void> {
+): Promise<{
+  transcriptRevision: number;
+  segments: Array<{ text: string; startMs: number; speakerLabel: string | null; speakerName: string | null }>;
+  transcriptText: string;
+  noteLanguage: string | null;
+}> {
   const active = await deps.db
     .select({ id: processingStages.id })
     .from(processingStages)
@@ -1267,7 +1343,16 @@ export async function generateMindMapManually(
     .from(voiceSessions)
     .where(eq(voiceSessions.id, voiceSessionId))
     .limit(1);
+  return {
+    transcriptRevision: transcript.revision,
+    segments,
+    transcriptText,
+    noteLanguage: sessionRows[0]?.noteLanguage ?? null,
+  };
+}
 
+/** Resolves the workspace's summary provider for manual generation. */
+async function resolveManualSummaryAdapter(deps: AppDeps, workspaceId: string) {
   const { resolveProviderConfig } = await import('../providers/provider.service.js');
   const resolved = await resolveProviderConfig(deps.db, deps.cipher, workspaceId, 'summary');
   if (!resolved) {
@@ -1277,17 +1362,40 @@ export async function generateMindMapManually(
   if (!adapter) {
     throw new AppError(ErrorCode.Conflict, 'Provider has no summary adapter.', { reason: 'no_adapter' });
   }
+  return { adapter, resolved };
+}
 
+/** Runs the summary adapter once for a manual generation endpoint. */
+async function summarizeManually(
+  deps: AppDeps,
+  workspaceId: string,
+  inputs: Awaited<ReturnType<typeof loadManualSummaryInputs>>,
+) {
+  const { adapter, resolved } = await resolveManualSummaryAdapter(deps, workspaceId);
   const workspaceTerms = await loadWorkspaceTerms(deps.db, workspaceId);
   const draft = await adapter.summarize({
-    transcriptText,
-    noteLanguage: sessionRows[0]?.noteLanguage ?? null,
+    transcriptText: inputs.transcriptText,
+    noteLanguage: inputs.noteLanguage,
     ...(workspaceTerms ? { workspaceTerms } : {}),
     model: resolved.meta.model,
     baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
     credential: resolved.credential ?? '',
     timeoutMs: 10 * 60 * 1000,
   });
+  return { draft, provider: resolved.meta.provider, model: resolved.meta.model };
+}
+
+/**
+ * Manual mind-map generation: summarise the current transcript into an
+ * outline only (no note is created or touched).
+ */
+export async function generateMindMapManually(
+  deps: AppDeps,
+  voiceSessionId: string,
+  workspaceId: string,
+): Promise<void> {
+  const inputs = await loadManualSummaryInputs(deps, voiceSessionId);
+  const { draft, provider, model } = await summarizeManually(deps, workspaceId, inputs);
   if (!draft.mindMap) {
     throw new AppError(ErrorCode.Conflict, 'The provider did not return a mind map outline.', {
       reason: 'no_outline',
@@ -1298,10 +1406,39 @@ export async function generateMindMapManually(
     await upsertMindMap(tx, {
       voiceSessionId,
       workspaceId,
-      root: attachMindMapTimestamps(draft.mindMap!.root, segments),
-      generatedFromTranscriptRevision: transcript.revision,
-      provider: resolved.meta.provider,
-      model: resolved.meta.model,
+      root: attachMindMapTimestamps(draft.mindMap!.root, inputs.segments),
+      generatedFromTranscriptRevision: inputs.transcriptRevision,
+      provider,
+      model,
+    });
+  });
+}
+
+/**
+ * Manual summary-card generation: same preflight and summarizer call as the
+ * mind map, but stores the poster content. No note is created or touched.
+ */
+export async function generateImageSummaryManually(
+  deps: AppDeps,
+  voiceSessionId: string,
+  workspaceId: string,
+): Promise<void> {
+  const inputs = await loadManualSummaryInputs(deps, voiceSessionId);
+  const { draft, provider, model } = await summarizeManually(deps, workspaceId, inputs);
+  if (!draft.imageSummary) {
+    throw new AppError(ErrorCode.Conflict, 'The provider did not return a summary card.', {
+      reason: 'no_poster',
+    });
+  }
+
+  await deps.db.transaction(async (tx) => {
+    await upsertImageSummary(tx, {
+      voiceSessionId,
+      workspaceId,
+      poster: draft.imageSummary!,
+      generatedFromTranscriptRevision: inputs.transcriptRevision,
+      provider,
+      model,
     });
   });
 }

@@ -1,4 +1,6 @@
 import type {
+  ImageSummaryDraft,
+  ImageSummarySection,
   MindMapDraft,
   MindMapNode,
   NoteDraft,
@@ -30,7 +32,7 @@ interface ChatCompletionResponse {
 }
 
 const SYSTEM_PROMPT =
-  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "mindmap": {"label": string, "children": [{"label": string, "children": []}]}, "speakers": [{"label": string, "name": string}]}' +
+  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "mindmap": {"label": string, "children": [{"label": string, "children": []}]}, "poster": {"headline": string, "sections": [{"heading": string, "items": string[]}]}, "speakers": [{"label": string, "name": string}]}' +
   ' Include overview, key points, decisions sections when present. "mindmap" is a detailed outline of the discussion:' +
   ' level 1 root = the meeting topic; level 2 = one node per major theme or section, covering every major part of' +
   ' the discussion (3-6 themes); level 3 = concrete points under each theme with specifics the transcript actually' +
@@ -38,6 +40,10 @@ const SYSTEM_PROMPT =
   ' examples. A substantive meeting should yield at least 12 leaf nodes in total; never invent content that is not' +
   ' in the transcript; at most 4 levels deep, at most 8 children per node; short labels in the same language as' +
   ' the notes).' +
+  ' "poster" is a shareable summary-card image of the same discussion: "headline" is the meeting topic in at most' +
+  ' 20 characters; 2-4 sections (overview, key points, decisions, action items — only the ones that apply), each' +
+  ' with 2-5 items; every item is ONE short line of at most 24 characters, self-contained and readable at a' +
+  ' glance, in the same language as the notes; never invent content that is not in the transcript.' +
   ' "speakers" names the people in the transcript: copy the speaker label exactly as it is written in brackets' +
   ' ("spk_0") and give the name or clear role the text itself supports (self-introduction, being addressed by' +
   ' name). Only list speakers the text actually identifies — an empty list is the correct answer when no name' +
@@ -58,6 +64,7 @@ function parseDraft(content: string): SummaryResult {
     title?: unknown;
     sections?: Array<{ heading?: unknown; items?: unknown }>;
     mindmap?: unknown;
+    poster?: unknown;
     speakers?: unknown;
   };
   // Tolerant mind-map extraction: a missing or malformed outline must not
@@ -136,11 +143,41 @@ function parseDraft(content: string): SummaryResult {
       speakerNames.push({ label: trimmedLabel, name: trimmedName });
     }
   }
+  // The poster rides along like the mind map: a missing or malformed card must
+  // not fail the whole summary — the session just ships without one.
+  let imageSummary: ImageSummaryDraft | undefined;
+  if (typeof payload.poster === 'object' && payload.poster !== null) {
+    const rawHeadline = (payload.poster as { headline?: unknown }).headline;
+    if (typeof rawHeadline === 'string' && rawHeadline.trim() !== '') {
+      const posterSections: ImageSummarySection[] = [];
+      const rawSections = (payload.poster as { sections?: unknown }).sections;
+      if (Array.isArray(rawSections)) {
+        for (const raw of rawSections.slice(0, 6)) {
+          if (typeof raw !== 'object' || raw === null) continue;
+          const heading = (raw as { heading?: unknown }).heading;
+          const items = (raw as { items?: unknown }).items;
+          if (typeof heading !== 'string' || heading.trim() === '') continue;
+          if (!Array.isArray(items)) continue;
+          const clean = items
+            .filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+            .map((item) => item.trim().slice(0, 120))
+            .slice(0, 8);
+          if (clean.length > 0) {
+            posterSections.push({ heading: heading.trim().slice(0, 60), items: clean });
+          }
+        }
+      }
+      if (posterSections.length > 0) {
+        imageSummary = { headline: rawHeadline.trim().slice(0, 60), sections: posterSections };
+      }
+    }
+  }
 
   const draft: SummaryResult = {
     title: payload.title.slice(0, 180),
     blocks,
     ...(mindMap ? { mindMap } : {}),
+    ...(imageSummary ? { imageSummary } : {}),
     ...(speakerNames.length > 0 ? { speakerNames } : {}),
   };
   return draft;
