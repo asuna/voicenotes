@@ -52,6 +52,8 @@ interface MindMapPayload {
 interface ImageSummaryPayload {
   headline: string;
   sections: Array<{ heading: string; items: string[] }>;
+  quotes?: string[];
+  actions?: string[];
 }
 
 type Payload = TranscriptPayload | NotePayload | MindMapPayload | ImageSummaryPayload;
@@ -79,7 +81,8 @@ function isImageSummary(payload: Payload): payload is ImageSummaryPayload {
   );
 }
 
-/** Poster versions preview: heading rows with their short items. */
+/** Poster versions preview: the topic, its chapters with their items, then the
+ * golden lines and follow-ups the card also carries. */
 function imageSummaryOutline(payload: ImageSummaryPayload) {
   return (
     <>
@@ -98,6 +101,24 @@ function imageSummaryOutline(payload: ImageSummaryPayload) {
           </li>
         ))}
       </ul>
+      {payload.quotes && payload.quotes.length > 0 ? (
+        <ul className="ds-version-outline">
+          {payload.quotes.map((quote, index) => (
+            <li key={`quote-${index}`}>
+              <span className="ds-version-node italic">“{quote}”</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {payload.actions && payload.actions.length > 0 ? (
+        <ul className="ds-version-outline">
+          {payload.actions.map((action, index) => (
+            <li key={`action-${index}`}>
+              <span className="ds-version-node">☐ {action}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </>
   );
 }

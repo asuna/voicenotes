@@ -36,7 +36,7 @@ interface ChatCompletionResponse {
 }
 
 const SYSTEM_PROMPT =
-  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "mindmap": {"label": string, "children": [{"label": string, "children": []}]}, "poster": {"headline": string, "layout": "stack|split|timeline|spotlight", "palette": "indigo|teal|amber|rose", "stats": [{"value": string, "label": string}], "sections": [{"heading": string, "items": string[]}]}, "speakers": [{"label": string, "name": string}]}' +
+  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "mindmap": {"label": string, "children": [{"label": string, "children": []}]}, "poster": {"headline": string, "layout": "stack|split|timeline|spotlight", "palette": "indigo|teal|amber|rose", "stats": [{"value": string, "label": string}], "quotes": [string], "actions": [string], "sections": [{"heading": string, "items": string[]}]}, "speakers": [{"label": string, "name": string}]}' +
   ' Include overview, key points, decisions sections when present. "mindmap" is a detailed outline of the discussion:' +
   ' level 1 root = the meeting topic; level 2 = one node per major theme or section, covering every major part of' +
   ' the discussion (3-6 themes); level 3 = concrete points under each theme with specifics the transcript actually' +
@@ -44,10 +44,17 @@ const SYSTEM_PROMPT =
   ' examples. A substantive meeting should yield at least 12 leaf nodes in total; never invent content that is not' +
   ' in the transcript; at most 4 levels deep, at most 8 children per node; short labels in the same language as' +
   ' the notes).' +
-  ' "poster" is a shareable summary-card image of the same discussion: "headline" is the meeting topic in at most' +
-  ' 20 characters; 2-4 sections (overview, key points, decisions, action items — only the ones that apply), each' +
-  ' with 2-5 items; every item is ONE short line of at most 24 characters, self-contained and readable at a' +
-  ' glance, in the same language as the notes; never invent content that is not in the transcript.' +
+  ' "poster" is a shareable summary-card image of the same discussion, built from four content blocks plus the' +
+  ' headline. "headline" is the meeting topic in at most 20 characters. "sections" is the outline of the meeting:' +
+  ' 2-4 chapters in the order they were discussed ("overview", "key points", "decisions" — only the ones that' +
+  ' apply), each with 2-3 items; every item is ONE short line of at most 24 characters, self-contained and' +
+  ' readable at a glance, in the same language as the notes. "quotes" is 1-2 golden lines: sentences copied' +
+  ' VERBATIM from the transcript (you may trim filler words and punctuation, never rewrite the wording), the most' +
+  ' memorable or load-bearing sentence the speaker actually said, at most 40 characters each; an empty list is' +
+  ' correct when nothing stands out. "actions" is 0-4 concrete follow-ups agreed or clearly implied in the' +
+  ' transcript ("confirm the release window", "Ana sends the pricing"), each at most 24 characters, owner or' +
+  ' deadline included only when the transcript states it; leave it empty rather than padding it, and do not' +
+  ' repeat the action chapters in "sections". Never invent content that is not in the transcript.' +
   ' The card is laid out from a template chosen per card, so each one looks different: "layout" is "stack" for a' +
   ' plain top-down recap, "split" when the discussion centres on figures (pair it with "stats"), "timeline" when' +
   ' the content is a sequence, a plan or a list of action items, "spotlight" when one conclusion carries the card.' +
@@ -82,6 +89,21 @@ function readPosterStats(raw: unknown): ImageSummaryStat[] {
     if (stats.length === 2) break;
   }
   return stats;
+}
+
+/** Short lines (quotes, follow-ups): trimmed, whitespace-collapsed, capped in
+ * both length and count, with anything that is not a string dropped. */
+function readPosterLines(raw: unknown, max: number, maxChars: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  const lines: string[] = [];
+  for (const entry of raw.slice(0, max * 2)) {
+    if (typeof entry !== 'string') continue;
+    const line = entry.trim().replace(/\s+/g, ' ').slice(0, maxChars);
+    if (!line) continue;
+    lines.push(line);
+    if (lines.length === max) break;
+  }
+  return lines;
 }
 
 function parseDraft(content: string, previousPoster?: ImageSummaryDraft | null): SummaryResult {
@@ -188,6 +210,8 @@ function parseDraft(content: string, previousPoster?: ImageSummaryDraft | null):
       layout?: unknown;
       palette?: unknown;
       stats?: unknown;
+      quotes?: unknown;
+      actions?: unknown;
       sections?: unknown;
     };
     const rawHeadline = poster.headline;
@@ -212,9 +236,13 @@ function parseDraft(content: string, previousPoster?: ImageSummaryDraft | null):
       }
       if (posterSections.length > 0) {
         const stats = readPosterStats(poster.stats);
+        const quotes = readPosterLines(poster.quotes, 2, 80);
+        const actions = readPosterLines(poster.actions, 4, 60);
         imageSummary = {
           headline: rawHeadline.trim().slice(0, 60),
           sections: posterSections,
+          ...(quotes.length > 0 ? { quotes } : {}),
+          ...(actions.length > 0 ? { actions } : {}),
           ...(stats.length > 0 ? { stats } : {}),
           ...resolveImageSummaryStyle(
             {

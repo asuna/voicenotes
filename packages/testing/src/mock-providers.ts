@@ -247,9 +247,11 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                       },
                       poster: {
                         headline: '会议主题',
+                        quotes: ['团队审阅了转录链路'],
+                        actions: ['确认发布时间'],
                         sections: [
                           { heading: '概述', items: ['团队审阅了转录链路'] },
-                          { heading: '待办事项', items: ['确认发布时间'] },
+                          { heading: '决策', items: ['确认发布时间'] },
                         ],
                       },
                       speakers: [
@@ -337,6 +339,8 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                     layout: 'carousel',
                     palette: 'neon',
                     stats: [{ value: '', label: 'blank' }, { value: '42', label: 'budget' }, 'junk'],
+                    quotes: ['ok quote', 42, '  spaced   out  '],
+                    actions: ['a1', 'a2', 'a3', 'a4', 'a5'],
                     sections: [{ heading: 'Overview', items: ['Team reviewed the pipeline'] }],
                   },
                 }),
@@ -368,10 +372,12 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                   // them when the same session is regenerated.
                   layout: 'stack',
                   palette: 'indigo',
-                  stats: [{ value: '3', label: 'Action items' }],
+                  stats: [{ value: '2', label: 'Decisions' }],
+                  quotes: ["Let's begin the review"],
+                  actions: ['Confirm the release window', 'Draft the rollout checklist'],
                   sections: [
                     { heading: 'Overview', items: ['Team reviewed the pipeline', 'Rollout checklist drafted'] },
-                    { heading: 'Action Items', items: ['Confirm the release window'] },
+                    { heading: 'Decisions', items: ['Ship in the next release window'] },
                   ],
                 },
                 speakers: [

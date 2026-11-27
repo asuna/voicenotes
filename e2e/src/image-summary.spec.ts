@@ -104,6 +104,12 @@ test('the summary card tab renders the poster, regenerates and keeps versions', 
   // The mock's poster content renders inside the SVG card.
   await expect(poster.locator('svg')).toBeVisible();
   await expect(poster).toContainText('Meeting topic');
+  // The card carries all five blocks: topic, outline chapters, the golden
+  // line quoted from the transcript, the points and the follow-ups.
+  await expect(poster).toContainText('Overview');
+  await expect(poster).toContainText("Let's begin the review");
+  await expect(poster).toContainText('Team reviewed the pipeline');
+  await expect(poster).toContainText('Confirm the release window');
   // The first card keeps the template the summarizer picked (the mock's).
   await expect(poster).toHaveAttribute('data-layout', 'stack');
   await expect(poster).toHaveAttribute('data-palette', 'indigo');

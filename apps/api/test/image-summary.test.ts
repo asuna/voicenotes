@@ -125,6 +125,8 @@ describe('image summaries generated with the summary stage (full-app seam)', () 
           layout: string;
           palette: string;
           stats: Array<{ value: string; label: string }>;
+          quotes: string[];
+          actions: string[];
           sections: Array<{ heading: string; items: string[] }>;
         };
         revision: number;
@@ -138,10 +140,15 @@ describe('image summaries generated with the summary stage (full-app seam)', () 
     expect(body.imageSummary!.payload.headline).toBe('Meeting topic');
     expect(body.imageSummary!.payload.layout).toBe('stack');
     expect(body.imageSummary!.payload.palette).toBe('indigo');
-    expect(body.imageSummary!.payload.stats).toEqual([{ value: '3', label: 'Action items' }]);
+    expect(body.imageSummary!.payload.stats).toEqual([{ value: '2', label: 'Decisions' }]);
+    expect(body.imageSummary!.payload.quotes).toEqual(["Let's begin the review"]);
+    expect(body.imageSummary!.payload.actions).toEqual([
+      'Confirm the release window',
+      'Draft the rollout checklist',
+    ]);
     expect(body.imageSummary!.payload.sections.map((section) => section.heading)).toEqual([
       'Overview',
-      'Action Items',
+      'Decisions',
     ]);
     expect(body.imageSummary!.payload.sections[0]!.items).toEqual([
       'Team reviewed the pipeline',

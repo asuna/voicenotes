@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startApiHarness, type ApiHarness } from './harness.js';
 import { getSummaryAdapter } from '../src/modules/processing/summary-adapters.js';
 import { ProviderStageError } from '../src/modules/processing/transcription-adapters.js';
-import { resolveImageSummaryStyle } from '@voicenotes/domain';
+import { IMAGE_SUMMARY_MAX_POINTS, resolveImageSummaryBlocks, resolveImageSummaryStyle } from '@voicenotes/domain';
 
 let harness: ApiHarness;
 
@@ -103,10 +103,12 @@ describe('OpenAI summary adapter contract', () => {
       headline: 'Meeting topic',
       layout: 'stack',
       palette: 'indigo',
-      stats: [{ value: '3', label: 'Action items' }],
+      stats: [{ value: '2', label: 'Decisions' }],
+      quotes: ["Let's begin the review"],
+      actions: ['Confirm the release window', 'Draft the rollout checklist'],
       sections: [
         { heading: 'Overview', items: ['Team reviewed the pipeline', 'Rollout checklist drafted'] },
-        { heading: 'Action Items', items: ['Confirm the release window'] },
+        { heading: 'Decisions', items: ['Ship in the next release window'] },
       ],
     });
   });
@@ -141,11 +143,57 @@ describe('OpenAI summary adapter contract', () => {
     expect(prompt).toContain('choose a different layout and a different palette');
   });
 
-  it('drops unknown templates and malformed stat tiles', async () => {
+  it('drops unknown templates, malformed stat tiles and junk quote lines', async () => {
     const draft = await adapter.summarize(input('badposterstyle'));
     expect(draft.imageSummary?.layout).toBe('stack');
     expect(draft.imageSummary?.palette).toBe('indigo');
     expect(draft.imageSummary?.stats).toEqual([{ value: '42', label: 'budget' }]);
+    // Non-strings are dropped and whitespace is collapsed.
+    expect(draft.imageSummary?.quotes).toEqual(['ok quote', 'spaced out']);
+    // Only the first four follow-ups survive.
+    expect(draft.imageSummary?.actions).toEqual(['a1', 'a2', 'a3', 'a4']);
+  });
+});
+
+describe('resolveImageSummaryBlocks', () => {
+  const section = (heading: string, items: string[]) => ({ heading, items });
+
+  it('turns sections into the outline and the one-line points', () => {
+    expect(
+      resolveImageSummaryBlocks({
+        sections: [section('Overview', ['a', 'b']), section('Decisions', ['c'])],
+        quotes: ['q1'],
+        actions: ['do it'],
+      }),
+    ).toEqual({
+      outline: ['Overview', 'Decisions'],
+      quotes: ['q1'],
+      points: ['a', 'b', 'c'],
+      actions: ['do it'],
+    });
+  });
+
+  it('caps every block so a chatty transcript cannot overflow the card', () => {
+    const blocks = resolveImageSummaryBlocks({
+      sections: Array.from({ length: 8 }, (_, index) =>
+        section(`Chapter ${index + 1}`, ['p1', 'p2']),
+      ),
+      quotes: ['q1', 'q2', 'q3'],
+      actions: ['a1', 'a2', 'a3', 'a4', 'a5'],
+    });
+    expect(blocks.outline).toHaveLength(6);
+    expect(blocks.points).toHaveLength(IMAGE_SUMMARY_MAX_POINTS);
+    expect(blocks.quotes).toEqual(['q1', 'q2']);
+    expect(blocks.actions).toHaveLength(4);
+  });
+
+  it('renders a row written before quotes and actions existed', () => {
+    expect(resolveImageSummaryBlocks({ sections: [section('Overview', ['a'])] })).toEqual({
+      outline: ['Overview'],
+      quotes: [],
+      points: ['a'],
+      actions: [],
+    });
   });
 });
 

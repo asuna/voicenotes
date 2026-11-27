@@ -40,7 +40,13 @@ export interface ImageSummaryStat {
 
 export interface ImageSummaryDraft {
   headline: string;
+  /** The discussion, chapter by chapter: the headings are the poster outline
+   * and the items are its one-line points. */
   sections: ImageSummarySection[];
+  /** Golden lines: verbatim transcript quotes, at most two. */
+  quotes?: string[];
+  /** Concrete follow-ups, at most four; empty when the discussion had none. */
+  actions?: string[];
   stats?: ImageSummaryStat[];
   /** Resolved by the summarizer (see resolveImageSummaryStyle). Rows written
    * before the templates existed have neither field, so readers fall back. */
