@@ -3,6 +3,7 @@ import {
   IMAGE_SUMMARY_PALETTES,
   resolveImageSummaryStyle,
   type ImageSummaryDraft,
+  type ImageSummaryPoint,
   type ImageSummarySection,
   type ImageSummaryStat,
   type MindMapDraft,
@@ -36,7 +37,7 @@ interface ChatCompletionResponse {
 }
 
 const SYSTEM_PROMPT =
-  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "mindmap": {"label": string, "children": [{"label": string, "children": []}]}, "poster": {"headline": string, "layout": "stack|split|timeline|spotlight", "palette": "indigo|teal|amber|rose", "stats": [{"value": string, "label": string}], "quotes": [string], "actions": [string], "sections": [{"heading": string, "items": string[]}]}, "speakers": [{"label": string, "name": string}]}' +
+  'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "mindmap": {"label": string, "children": [{"label": string, "children": []}]}, "poster": {"headline": string, "layout": "stack|split|timeline|spotlight", "palette": "indigo|teal|amber|rose", "stats": [{"value": string, "label": string}], "quotes": [string], "actions": [string], "sections": [{"heading": string, "items": [{"text": string, "detail": string}]}]}, "speakers": [{"label": string, "name": string}]}' +
   ' Include overview, key points, decisions sections when present. "mindmap" is a detailed outline of the discussion:' +
   ' level 1 root = the meeting topic; level 2 = one node per major theme or section, covering every major part of' +
   ' the discussion (3-6 themes); level 3 = concrete points under each theme with specifics the transcript actually' +
@@ -47,8 +48,10 @@ const SYSTEM_PROMPT =
   ' "poster" is a shareable summary-card image of the same discussion, built from four content blocks plus the' +
   ' headline. "headline" is the meeting topic in at most 20 characters. "sections" is the outline of the meeting:' +
   ' 2-4 chapters in the order they were discussed ("overview", "key points", "decisions" — only the ones that' +
-  ' apply), each with 2-3 items; every item is ONE short line of at most 24 characters, self-contained and' +
-  ' readable at a glance, in the same language as the notes. "quotes" is 1-2 golden lines: sentences copied' +
+  ' apply), each with 2-3 items; every item is {"text", "detail"}: "text" is ONE short line of at most 24' +
+  ' characters, self-contained and readable at a glance, and "detail" is one supporting clause of at most 30' +
+  ' characters carrying the specifics (numbers, names, dates) the transcript states — never a restatement of' +
+  ' "text", and never invented; both in the same language as the notes. "quotes" is 1-2 golden lines: sentences copied' +
   ' VERBATIM from the transcript (you may trim filler words and punctuation, never rewrite the wording), the most' +
   ' memorable or load-bearing sentence the speaker actually said, at most 40 characters each; an empty list is' +
   ' correct when nothing stands out. "actions" is 0-4 concrete follow-ups agreed or clearly implied in the' +
@@ -104,6 +107,24 @@ function readPosterLines(raw: unknown, max: number, maxChars: number): string[] 
     if (lines.length === max) break;
   }
   return lines;
+}
+
+/** One point: `text` is the line, `detail` the optional supporting clause. A
+ * terse model may still send a bare string, and so do rows written before the
+ * detail line existed, so both shapes are accepted. */
+function readPosterPoint(raw: unknown): ImageSummaryPoint | null {
+  if (typeof raw === 'string') {
+    const text = raw.trim().slice(0, 120);
+    return text ? { text } : null;
+  }
+  if (typeof raw !== 'object' || raw === null) return null;
+  const rawText = (raw as { text?: unknown }).text;
+  if (typeof rawText !== 'string' || rawText.trim() === '') return null;
+  const text = rawText.trim().slice(0, 120);
+  const rawDetail = (raw as { detail?: unknown }).detail;
+  const detail =
+    typeof rawDetail === 'string' ? rawDetail.trim().replace(/\s+/g, ' ').slice(0, 60) : '';
+  return detail ? { text, detail } : { text };
 }
 
 function parseDraft(content: string, previousPoster?: ImageSummaryDraft | null): SummaryResult {
@@ -226,8 +247,8 @@ function parseDraft(content: string, previousPoster?: ImageSummaryDraft | null):
           if (typeof heading !== 'string' || heading.trim() === '') continue;
           if (!Array.isArray(items)) continue;
           const clean = items
-            .filter((item): item is string => typeof item === 'string' && item.trim() !== '')
-            .map((item) => item.trim().slice(0, 120))
+            .map(readPosterPoint)
+            .filter((point): point is ImageSummaryPoint => point !== null)
             .slice(0, 8);
           if (clean.length > 0) {
             posterSections.push({ heading: heading.trim().slice(0, 60), items: clean });

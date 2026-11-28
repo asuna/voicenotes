@@ -7,7 +7,7 @@ import { VersionHistory } from '@/components/VersionHistory';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary } from '@/lib/i18n';
 import { resolveImageSummaryBlocks } from '@voicenotes/domain/poster';
-import type { ImageSummaryBlocks } from '@voicenotes/domain/poster';
+import type { ImageSummaryBlocks, PosterPoint } from '@voicenotes/domain/poster';
 import type {
   ImageSummaryLayout,
   ImageSummaryPalette,
@@ -40,7 +40,27 @@ export interface ImageSummaryPoster {
 type ImageSummaryDict = Dictionary['imgsummary'];
 
 const CARD_W = 720;
-const PAD = 48;
+const PAD = 44;
+const INNER = CARD_W - PAD * 2;
+
+/**
+ * Editorial poster tokens. The card is a shareable print, so it keeps the same
+ * warm paper regardless of the app theme; the four accent palettes give each
+ * regeneration its own colourway (ink accent + footer band).
+ */
+const PAPER = '#f4eee0';
+const PAPER_HI = '#faf5e9';
+const INK = '#1c1a16';
+const MUTED = '#6b6255';
+const HAIRLINE = 'rgba(28, 26, 22, 0.22)';
+
+/** Serif for display copy, mono for slugs and labels, sans for supporting text.
+ * Chinese serifs (Songti / Noto Serif CJK) are what make the magazine look. */
+const SERIF =
+  "'Songti SC', 'STSong', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Noto Serif', 'Times New Roman', serif";
+const MONO = "'SFMono-Regular', ui-monospace, 'JetBrains Mono', 'Courier New', monospace";
+const SANS =
+  "ui-sans-serif, system-ui, -apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif";
 
 /** Same deterministic CJK/latin width model as the mind map: no DOM measuring,
  * so SSR and the client lay the card out identically. */
@@ -81,22 +101,19 @@ function wrapText(text: string, budgetPx: number, maxLines: number): string[] {
   return lines;
 }
 
-/**
- * Accent palettes. Literal colours rather than CSS variables, so the PNG export
- * needs no extra resolution, and panels are drawn as low-opacity accent fills
- * over the themed surface so both light and dark mode keep their contrast.
- */
+/** Accent colours per card. `accent` marks numbers and labels, `band` fills the
+ * full-bleed footer that carries the follow-ups. */
 interface Palette {
   accent: string;
-  /** Text and marks drawn on a solid accent fill. */
-  onAccent: string;
+  band: string;
+  bandInk: string;
 }
 
 const PALETTES: Record<ImageSummaryPalette, Palette> = {
-  indigo: { accent: '#4f46e5', onAccent: '#ffffff' },
-  teal: { accent: '#0d9488', onAccent: '#ffffff' },
-  amber: { accent: '#b45309', onAccent: '#ffffff' },
-  rose: { accent: '#be123c', onAccent: '#ffffff' },
+  indigo: { accent: '#2b4a7d', band: '#161b26', bandInk: '#f4eee0' },
+  teal: { accent: '#1e6b57', band: '#15211c', bandInk: '#f4eee0' },
+  amber: { accent: '#a3541c', band: '#221a13', bandInk: '#f4eee0' },
+  rose: { accent: '#b0362c', band: '#201614', bandInk: '#f4eee0' },
 };
 
 const FALLBACK_LAYOUT: ImageSummaryLayout = 'stack';
@@ -113,25 +130,18 @@ interface Block {
   height: number;
 }
 
-/** One laid-out chunk: its elements plus the vertical space it consumed. */
-interface Block {
-  elements: ReactNode[];
-  height: number;
-}
-
 /** Block builders take the top edge they start at, so a column can stack them
  * without the caller threading `y` through closures. */
 type BlockBuilder = (y: number) => Block;
 
 interface BoxOptions {
   x: number;
-  y: number;
   width: number;
   accent: string;
 }
 
 /** Vertical gap between two blocks of the same card. */
-const BLOCK_GAP = 26;
+const BLOCK_GAP = 22;
 
 function measureText(text: string, size: number): number {
   let width = 0;
@@ -145,49 +155,12 @@ function wrapAt(text: string, budgetPx: number, size: number, maxLines: number):
   return wrapText(text, budgetPx * (14 / size), maxLines);
 }
 
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
 function metaLabel(dateLabel: string, durationLabel: string): string {
   return [dateLabel, durationLabel].filter(Boolean).join(' · ');
-}
-
-function brandBlock(brand: string, accent: string, fill: string): Block {
-  return {
-    elements: [
-      <circle key="brand-dot" cx={PAD + 4} cy={PAD + 6} r={4} fill={accent} />,
-      <text key="brand" x={PAD + 16} y={PAD + 11} fontSize={12} fontWeight={600} fill={fill}>
-        {brand}
-      </text>,
-    ],
-    height: 18,
-  };
-}
-
-interface HeadlineOptions {
-  x: number;
-  y: number;
-  width: number;
-  size: number;
-  maxLines: number;
-  fill: string;
-}
-
-function headlineBlock(text: string, options: HeadlineOptions): Block {
-  const lines = wrapAt(text, options.width, options.size, options.maxLines);
-  const lineHeight = Math.round(options.size * 1.3);
-  return {
-    elements: lines.map((line, index) => (
-      <text
-        key={`headline-${index}`}
-        x={options.x}
-        y={options.y + options.size + index * lineHeight}
-        fontSize={options.size}
-        fontWeight={700}
-        fill={options.fill}
-      >
-        {line}
-      </text>
-    )),
-    height: lines.length * lineHeight,
-  };
 }
 
 /** Runs builders top-down from `startY` and returns their combined height. */
@@ -206,280 +179,465 @@ function flowBlocks(
   return { elements, bottom: y };
 }
 
-/** Outline: numbered chapter chips that flow across the available width. */
-function outlineBlock(
-  chapters: string[],
-  options: BoxOptions & { onAccent: string; size?: number },
-): Block {
-  const size = options.size ?? 13;
-  const chipHeight = size + 8;
-  const rowGap = 10;
-  const chipGap = 16;
-  const elements: ReactNode[] = [];
-  let columnX = options.x;
-  let rowY = options.y;
-
-  for (const [index, chapter] of chapters.entries()) {
-    const badgeWidth = Math.max(chipHeight, 9 + String(index + 1).length * (size - 3));
-    const chipWidth = badgeWidth + 8 + measureText(chapter, size);
-    if (columnX > options.x && columnX + chipWidth > options.x + options.width) {
-      columnX = options.x;
-      rowY += chipHeight + rowGap;
-    }
-    const baseline = rowY + size + 1;
-    elements.push(
-      <rect
-        key={`chapter-${index}-badge`}
-        x={columnX}
-        y={rowY}
-        width={badgeWidth}
-        height={chipHeight}
-        rx={5}
-        fill={options.accent}
-      />,
-      <text
-        key={`chapter-${index}-number`}
-        x={columnX + badgeWidth / 2}
-        y={baseline}
-        textAnchor="middle"
-        fontSize={size - 2}
-        fontWeight={700}
-        fill={options.onAccent}
-      >
-        {index + 1}
+/** The masthead slug: brand on the left, the issue date on the right. */
+function slugBlock(brand: string, right: string): BlockBuilder {
+  return (y) => ({
+    elements: [
+      <text key="slug-left" x={PAD} y={y + 8} fontFamily={MONO} fontSize={8.5} letterSpacing={1.3} fill={INK}>
+        {brand.toUpperCase()}
       </text>,
       <text
-        key={`chapter-${index}-name`}
-        x={columnX + badgeWidth + 8}
-        y={baseline}
-        fontSize={size}
-        fontWeight={600}
-        fill="var(--fg)"
+        key="slug-right"
+        x={CARD_W - PAD}
+        y={y + 8}
+        textAnchor="end"
+        fontFamily={MONO}
+        fontSize={8.5}
+        letterSpacing={1.3}
+        fill={MUTED}
       >
-        {chapter}
+        {right.toUpperCase()}
       </text>,
-    );
-    columnX += chipWidth + chipGap;
-  }
-
-  return { elements, height: rowY - options.y + chipHeight };
+    ],
+    height: 10,
+  });
 }
 
-/** Golden lines: accent rule beside an italic verbatim quote. */
-function quotesBlock(
-  quotes: string[],
-  options: BoxOptions & { size?: number; fill?: string },
-): Block {
-  const size = options.size ?? 17;
-  const lineHeight = size + 7;
-  const elements: ReactNode[] = [];
-  let y = options.y;
+/** Full-bleed double rule: the magazine's masthead divider. */
+function doubleRuleBlock(): BlockBuilder {
+  return (y) => ({
+    elements: [
+      <line key="rule-a" x1={0} y1={y} x2={CARD_W} y2={y} stroke={INK} strokeOpacity={0.7} strokeWidth={1} />,
+      <line key="rule-b" x1={0} y1={y + 3} x2={CARD_W} y2={y + 3} stroke={INK} strokeOpacity={0.3} strokeWidth={1} />,
+    ],
+    height: 4,
+  });
+}
 
-  for (const [index, quote] of quotes.entries()) {
-    if (index > 0) y += 14;
-    const lines = wrapAt(`“${quote}”`, options.width - 18, size, 2);
-    const height = lines.length * lineHeight;
-    elements.push(
-      <rect
-        key={`quote-${index}-rule`}
-        x={options.x}
-        y={y + 2}
-        width={3}
-        height={height}
-        rx={1.5}
-        fill={options.accent}
-      />,
-    );
-    for (const [lineIndex, line] of lines.entries()) {
-      elements.push(
+/** Mono text width: a monospace glyph is ~0.62em, plus the tracking. */
+function measureMono(text: string, size: number): number {
+  return text.length * (size * 0.62 + 0.9);
+}
+
+/** Small mono label chip, the magazine's section marker. */
+function chipBlock(
+  label: string,
+  options: { x: number; fill: string; ink: string },
+): BlockBuilder {
+  const text = label.toUpperCase();
+  const size = 8.5;
+  const width = measureMono(text, size) + 14;
+  return (y) => {
+    // Several chips share one parent array, so the keys carry the position.
+    const key = `chip-${text}-${options.x}-${Math.round(y)}`;
+    return {
+      elements: [
+        <rect key={`${key}-bg`} x={options.x} y={y} width={width} height={size + 8} fill={options.fill} />,
         <text
-          key={`quote-${index}-${lineIndex}`}
-          x={options.x + 16}
-          y={y + size + lineIndex * lineHeight}
+          key={`${key}-label`}
+          x={options.x + 7}
+          y={y + size + 1}
+          fontFamily={MONO}
           fontSize={size}
-          fontStyle="italic"
-          fill={options.fill ?? 'var(--fg)'}
+          letterSpacing={0.9}
+          fill={options.ink}
+        >
+          {text}
+        </text>,
+      ],
+      height: size + 8,
+    };
+  };
+}
+
+/** Serif display line: the topic, a chapter name, a golden line. */
+function serifBlock(
+  text: string,
+  options: { x: number; width: number; size: number; maxLines: number; fill?: string; italic?: boolean; weight?: number },
+): BlockBuilder {
+  return (y) => {
+    const lines = wrapAt(text, options.width, options.size, options.maxLines);
+    const lineHeight = Math.round(options.size * 1.28);
+    return {
+      elements: lines.map((line, index) => (
+        <text
+          key={`serif-${index}`}
+          x={options.x}
+          y={y + options.size + index * lineHeight}
+          fontFamily={SERIF}
+          fontSize={options.size}
+          fontWeight={options.weight ?? 600}
+          fontStyle={options.italic ? 'italic' : 'normal'}
+          fill={options.fill ?? INK}
         >
           {line}
+        </text>
+      )),
+      height: lines.length * lineHeight,
+    };
+  };
+}
+
+/** Sans supporting line, muted and small. */
+function subLineBlock(text: string, options: { x: number; width: number; fill?: string }): BlockBuilder {
+  return (y) => {
+    const lines = wrapAt(text, options.width, 10.5, 2);
+    return {
+      elements: lines.map((line, index) => (
+        <text
+          key={`sub-${index}`}
+          x={options.x}
+          y={y + 9 + index * 15}
+          fontFamily={SANS}
+          fontSize={10.5}
+          letterSpacing={0.6}
+          fill={options.fill ?? MUTED}
+        >
+          {line}
+        </text>
+      )),
+      height: lines.length * 15,
+    };
+  };
+}
+
+/** Colourway spec: the figures the transcript states, as print-like tiles. */
+function statTilesBlock(stats: ImageSummaryStat[], options: BoxOptions): BlockBuilder {
+  return (y) => {
+    const gap = 12;
+    // Figures stay tile-sized; a single stat should not stretch across the page.
+    const tileWidth = Math.min(168, (options.width - gap * (stats.length - 1)) / stats.length);
+    const height = 58;
+    const elements: ReactNode[] = [];
+    for (const [index, stat] of stats.entries()) {
+      const x = options.x + index * (tileWidth + gap);
+      elements.push(
+        <rect
+          key={`stat-${index}-box`}
+          x={x}
+          y={y}
+          width={tileWidth}
+          height={height}
+          fill="none"
+          stroke={HAIRLINE}
+          strokeWidth={1}
+        />,
+        <text
+          key={`stat-${index}-value`}
+          x={x + 12}
+          y={y + 30}
+          fontFamily={SERIF}
+          fontSize={26}
+          fontWeight={700}
+          fill={options.accent}
+        >
+          {stat.value}
+        </text>,
+        <text
+          key={`stat-${index}-label`}
+          x={x + 12}
+          y={y + 46}
+          fontFamily={MONO}
+          fontSize={8.5}
+          letterSpacing={0.8}
+          fill={MUTED}
+        >
+          {stat.label.toUpperCase()}
         </text>,
       );
     }
-    y += height;
-  }
-
-  return { elements, height: y - options.y };
+    return { elements, height };
+  };
 }
 
-/** One-line points, bulleted. */
-function pointsBlock(points: string[], options: BoxOptions & { size?: number }): Block {
-  const size = options.size ?? 14;
-  const lineHeight = size + 6;
-  const elements: ReactNode[] = [];
-  let y = options.y;
-
-  for (const [index, point] of points.entries()) {
-    const lines = wrapAt(point, options.width - 16, size, 2);
-    elements.push(
-      <circle key={`point-${index}-dot`} cx={options.x + 4} cy={y + size * 0.6} r={2.5} fill={options.accent} />,
-    );
-    for (const [lineIndex, line] of lines.entries()) {
+/** The outline as a numbered table of contents. */
+function contentsBlock(chapters: string[], options: BoxOptions & { columns: number }): BlockBuilder {
+  return (y) => {
+    const columnGap = 22;
+    const columnWidth = (options.width - columnGap * (options.columns - 1)) / options.columns;
+    const rowHeight = 30;
+    const elements: ReactNode[] = [];
+    const rows = Math.ceil(chapters.length / options.columns);
+    for (const [index, chapter] of chapters.entries()) {
+      const column = Math.floor(index / rows);
+      const row = index % rows;
+      const x = options.x + column * (columnWidth + columnGap);
+      const rowY = y + row * rowHeight;
+      const lines = wrapAt(chapter, columnWidth - 30, 15, 1);
       elements.push(
         <text
-          key={`point-${index}-${lineIndex}`}
-          x={options.x + 16}
-          y={y + size - 1 + lineIndex * lineHeight}
-          fontSize={size}
-          fill="var(--fg)"
+          key={`toc-${index}-number`}
+          x={x}
+          y={rowY + 12}
+          fontFamily={MONO}
+          fontSize={9}
+          letterSpacing={0.9}
+          fill={options.accent}
         >
-          {line}
+          {pad2(index + 1)}
         </text>,
-      );
-    }
-    y += lines.length * lineHeight + 4;
-  }
-
-  return { elements, height: y - options.y };
-}
-
-/** Action items: empty checkboxes the reader can tick while reading. */
-function actionsBlock(
-  actions: string[],
-  options: BoxOptions & { size?: number },
-): Block {
-  const size = options.size ?? 14;
-  const lineHeight = size + 6;
-  const boxSize = size - 2;
-  const elements: ReactNode[] = [];
-  let y = options.y;
-
-  for (const [index, action] of actions.entries()) {
-    const lines = wrapAt(action, options.width - 26, size, 2);
-    elements.push(
-      <rect
-        key={`action-${index}-box`}
-        x={options.x}
-        y={y + 2}
-        width={boxSize}
-        height={boxSize}
-        rx={3.5}
-        fill="none"
-        stroke={options.accent}
-        strokeWidth={1.6}
-      />,
-    );
-    for (const [lineIndex, line] of lines.entries()) {
-      elements.push(
         <text
-          key={`action-${index}-${lineIndex}`}
-          x={options.x + 26}
-          y={y + size - 1 + lineIndex * lineHeight}
-          fontSize={size}
-          fill="var(--fg)"
-        >
-          {line}
-        </text>,
-      );
-    }
-    y += lines.length * lineHeight + 6;
-  }
-
-  return { elements, height: y - options.y };
-}
-
-/** Big-number tiles for the split layout's rail. */
-function statsBlock(stats: ImageSummaryStat[], options: BoxOptions): Block {
-  const elements: ReactNode[] = [];
-  let y = options.y;
-
-  for (const [index, stat] of stats.entries()) {
-    if (index > 0) y += 14;
-    elements.push(
-      <text
-        key={`stat-${index}-value`}
-        x={options.x}
-        y={y + 32}
-        fontSize={34}
-        fontWeight={700}
-        fill={options.accent}
-      >
-        {stat.value}
-      </text>,
-      <text key={`stat-${index}-label`} x={options.x} y={y + 54} fontSize={12} fill="var(--fg-muted)">
-        {stat.label}
-      </text>,
-    );
-    y += 60;
-  }
-
-  return { elements, height: y - options.y };
-}
-
-/** Timeline: the outline as numbered nodes on a rail. */
-function timelineBlock(
-  chapters: string[],
-  options: BoxOptions & { onAccent: string },
-): Block {
-  const railX = options.x + 11;
-  const contentX = options.x + 34;
-  const rowGap = 18;
-  const nodes: Array<{ y: number; lines: string[] }> = [];
-  let cursor = options.y;
-
-  for (const chapter of chapters) {
-    const nodeY = cursor + 11;
-    const lines = wrapAt(chapter, options.width - 34, 15, 2);
-    nodes.push({ y: nodeY, lines });
-    cursor += Math.max(24, lines.length * 22) + rowGap;
-  }
-
-  const elements: ReactNode[] = [];
-  const lastNode = nodes[nodes.length - 1];
-  if (nodes.length > 1) {
-    elements.push(
-      <line
-        key="rail"
-        x1={railX}
-        y1={nodes[0]!.y}
-        x2={railX}
-        y2={lastNode!.y}
-        stroke={options.accent}
-        strokeOpacity={0.3}
-        strokeWidth={2}
-      />,
-    );
-  }
-  for (const [index, node] of nodes.entries()) {
-    elements.push(
-      <circle key={`node-${index}`} cx={railX} cy={node.y} r={11} fill={options.accent} />,
-      <text
-        key={`node-number-${index}`}
-        x={railX}
-        y={node.y + 4}
-        textAnchor="middle"
-        fontSize={11}
-        fontWeight={700}
-        fill={options.onAccent}
-      >
-        {index + 1}
-      </text>,
-    );
-    for (const [lineIndex, line] of node.lines.entries()) {
-      elements.push(
-        <text
-          key={`node-${index}-line-${lineIndex}`}
-          x={contentX}
-          y={node.y + 5 + lineIndex * 22}
+          key={`toc-${index}-name`}
+          x={x + 26}
+          y={rowY + 13}
+          fontFamily={SERIF}
           fontSize={15}
           fontWeight={600}
-          fill="var(--fg)"
+          fill={INK}
         >
-          {line}
+          {lines[0] ?? chapter}
         </text>,
+        <line
+          key={`toc-${index}-rule`}
+          x1={x}
+          y1={rowY + rowHeight - 8}
+          x2={x + columnWidth}
+          y2={rowY + rowHeight - 8}
+          stroke={HAIRLINE}
+          strokeWidth={1}
+        />,
       );
     }
-  }
+    return { elements, height: rows * rowHeight };
+  };
+}
 
-  return { elements, height: cursor - rowGap - options.y };
+/** The points as a numbered index with a supporting second line each. */
+function indexBlock(points: PosterPoint[], options: BoxOptions & { size?: number; detailSize?: number }): BlockBuilder {
+  return (y) => {
+    const size = options.size ?? 15.5;
+    const detailSize = options.detailSize ?? 10.5;
+    const lineHeight = Math.round(size * 1.35);
+    const detailLineHeight = 14;
+    const indent = 28;
+    const elements: ReactNode[] = [];
+    let cursor = y;
+
+    for (const [index, point] of points.entries()) {
+      if (index > 0) {
+        elements.push(
+          <line
+            key={`index-${index}-rule`}
+            x1={options.x}
+            y1={cursor}
+            x2={options.x + options.width}
+            y2={cursor}
+            stroke={HAIRLINE}
+            strokeWidth={1}
+          />,
+        );
+        cursor += 9;
+      }
+      const lines = wrapAt(point.text, options.width - indent, size, 2);
+      elements.push(
+        <text
+          key={`index-${index}-number`}
+          x={options.x}
+          y={cursor + size - 3}
+          fontFamily={MONO}
+          fontSize={9}
+          letterSpacing={0.9}
+          fill={options.accent}
+        >
+          {pad2(index + 1)}
+        </text>,
+      );
+      for (const [lineIndex, line] of lines.entries()) {
+        elements.push(
+          <text
+            key={`index-${index}-text-${lineIndex}`}
+            x={options.x + indent}
+            y={cursor + size - 2 + lineIndex * lineHeight}
+            fontFamily={SERIF}
+            fontSize={size}
+            fontWeight={600}
+            fill={INK}
+          >
+            {line}
+          </text>,
+        );
+      }
+      cursor += lines.length * lineHeight;
+
+      if (point.detail) {
+        const detailLines = wrapAt(point.detail, options.width - indent, detailSize, 2);
+        for (const [lineIndex, line] of detailLines.entries()) {
+          elements.push(
+            <text
+              key={`index-${index}-detail-${lineIndex}`}
+              x={options.x + indent}
+              y={cursor + detailSize + lineIndex * detailLineHeight}
+              fontFamily={SANS}
+              fontSize={detailSize}
+              fill={MUTED}
+            >
+              {line}
+            </text>,
+          );
+        }
+        cursor += detailLines.length * detailLineHeight + 2;
+      }
+      cursor += 12;
+    }
+
+    return { elements, height: cursor - y };
+  };
+}
+
+/** Golden lines in a bordered pull-quote box. */
+function quoteBoxBlock(quotes: string[], options: BoxOptions): BlockBuilder {
+  return (y) => {
+    const pad = 18;
+    const innerWidth = options.width - pad * 2;
+    const size = 19;
+    const lineHeight = 27;
+    const quoteBlocks = quotes.map((quote) => wrapAt(`“${quote}”`, innerWidth, size, 2));
+    const quotesHeight = quoteBlocks.reduce((sum, lines) => sum + lines.length * lineHeight, 0);
+    const gap = quotes.length > 1 ? 14 : 0;
+    const height = pad + 18 + 12 + quotesHeight + gap + pad - 6;
+    const elements: ReactNode[] = [
+      <rect
+        key="quote-box"
+        x={options.x}
+        y={y}
+        width={options.width}
+        height={height}
+        fill={PAPER_HI}
+        stroke={HAIRLINE}
+        strokeWidth={1}
+      />,
+    ];
+    let cursor = y + pad;
+    elements.push(
+      ...chipBlock('金句 / PULL QUOTE', { x: options.x + pad, fill: options.accent, ink: PAPER })(cursor).elements,
+    );
+    cursor += 18 + 10;
+    for (const [index, lines] of quoteBlocks.entries()) {
+      if (index > 0) cursor += gap;
+      for (const [lineIndex, line] of lines.entries()) {
+        elements.push(
+          <text
+            key={`quote-${index}-${lineIndex}`}
+            x={options.x + pad}
+            y={cursor + size - 4 + lineIndex * lineHeight}
+            fontFamily={SERIF}
+            fontSize={size}
+            fontStyle="italic"
+            fill={INK}
+          >
+            {line}
+          </text>,
+        );
+      }
+      cursor += lines.length * lineHeight;
+    }
+    return { elements, height };
+  };
+}
+
+/** The follow-ups as a full-bleed dark band, twice as wide as the page text. */
+function actionsBandBlock(actions: string[], palette: Palette): BlockBuilder {
+  return (y) => {
+    const columns = actions.length > 1 ? 2 : 1;
+    const columnGap = 24;
+    const columnWidth = (INNER - columnGap * (columns - 1)) / columns;
+    const size = 12.5;
+    const lineHeight = 17;
+    const rows: Array<{ index: number; lines: string[] }> = actions.map((action, index) => ({
+      index,
+      lines: wrapAt(action, columnWidth - 18, size, 2),
+    }));
+    const rowCount = Math.ceil(rows.length / columns);
+    const rowHeights: number[] = [];
+    for (let row = 0; row < rowCount; row += 1) {
+      const cells = rows.slice(row * columns, row * columns + columns);
+      rowHeights[row] = Math.max(...cells.map((cell) => cell.lines.length * lineHeight + 8));
+    }
+    const top = 22;
+    const labelHeight = 20;
+    const bodyHeight = rowHeights.reduce((sum, value) => sum + value, 0);
+    const height = top + labelHeight + bodyHeight + 24;
+
+    const elements: ReactNode[] = [
+      <rect key="band" x={0} y={y} width={CARD_W} height={height} fill={palette.band} />,
+      <rect key="band-mark" x={PAD} y={y + top} width={26} height={3} fill={palette.accent} />,
+      <text
+        key="band-label"
+        x={PAD + 34}
+        y={y + top + 4}
+        fontFamily={MONO}
+        fontSize={8.5}
+        letterSpacing={1.2}
+        fill={palette.bandInk}
+        fillOpacity={0.72}
+      >
+        {'ACTION ITEMS / 行动项'}
+      </text>,
+    ];
+
+    let cursor = y + top + labelHeight;
+    for (const [row, rowHeight] of rowHeights.entries()) {
+      for (let column = 0; column < columns; column += 1) {
+        const cell = rows[row * columns + column];
+        if (!cell) continue;
+        const x = PAD + column * (columnWidth + columnGap);
+        elements.push(
+          <rect
+            key={`action-${cell.index}-box`}
+            x={x}
+            y={cursor + 1}
+            width={9}
+            height={9}
+            rx={1.5}
+            fill="none"
+            stroke={palette.accent}
+            strokeWidth={1.4}
+          />,
+        );
+        for (const [lineIndex, line] of cell.lines.entries()) {
+          elements.push(
+            <text
+              key={`action-${cell.index}-${lineIndex}`}
+              x={x + 18}
+              y={cursor + size - 2 + lineIndex * lineHeight}
+              fontFamily={SANS}
+              fontSize={size}
+              fill={palette.bandInk}
+            >
+              {line}
+            </text>,
+          );
+        }
+      }
+      cursor += rowHeight;
+    }
+
+    return { elements, height };
+  };
+}
+
+/** Page footer: source line on the left, the reading time on the right. */
+function footerBlock(dateLabel: string, durationLabel: string, brand: string): BlockBuilder {
+  return (y) => ({
+    elements: [
+      <text key="footer-left" x={PAD} y={y + 8} fontFamily={MONO} fontSize={8} letterSpacing={0.8} fill={MUTED}>
+        {`${brand.toUpperCase()} · ${dateLabel}`}
+      </text>,
+      <text
+        key="footer-right"
+        x={CARD_W - PAD}
+        y={y + 8}
+        textAnchor="end"
+        fontFamily={MONO}
+        fontSize={8}
+        letterSpacing={0.8}
+        fill={MUTED}
+      >
+        {durationLabel.toUpperCase()}
+      </text>,
+    ],
+    height: 10,
+  });
 }
 
 interface PosterContext {
@@ -491,338 +649,391 @@ interface PosterContext {
   durationLabel: string;
 }
 
-/** stack: brand, headline, meta, then every block in one column. */
-function renderStack({
-  poster,
-  palette,
-  blocks,
-  brand,
-  dateLabel,
-  durationLabel,
-}: PosterContext): RenderedPoster {
-  const inner = CARD_W - PAD * 2;
-  const brandRow = brandBlock(brand, palette.accent, 'var(--fg-muted)');
-  const elements = [...brandRow.elements];
-  let y = PAD + brandRow.height + 20;
-
-  const headline = headlineBlock(poster.headline, {
-    x: PAD,
-    y,
-    width: inner,
-    size: 28,
-    maxLines: 2,
-    fill: 'var(--fg)',
-  });
-  elements.push(...headline.elements);
-  y += headline.height + 8;
-
-  elements.push(
-    <text key="meta" x={PAD} y={y + 14} fontSize={13} fill="var(--fg-muted)">
-      {metaLabel(dateLabel, durationLabel)}
-    </text>,
-  );
-  y += 14 + 24;
-  elements.push(
-    <line key="divider" x1={PAD} y1={y} x2={CARD_W - PAD} y2={y} stroke="var(--border)" strokeWidth={1} />,
-  );
-  y += 30;
-
-  const builders: BlockBuilder[] = [];
-  if (blocks.outline.length > 0) {
-    builders.push((top) =>
-      outlineBlock(blocks.outline, {
-        x: PAD,
-        y: top,
-        width: inner,
-        accent: palette.accent,
-        onAccent: palette.onAccent,
-      }),
-    );
-  }
-  if (blocks.quotes.length > 0) {
-    builders.push((top) => quotesBlock(blocks.quotes, { x: PAD, y: top, width: inner, accent: palette.accent }));
-  }
-  if (blocks.points.length > 0) {
-    builders.push((top) => pointsBlock(blocks.points, { x: PAD, y: top, width: inner, accent: palette.accent }));
-  }
-  if (blocks.actions.length > 0) {
-    builders.push((top) => actionsBlock(blocks.actions, { x: PAD, y: top, width: inner, accent: palette.accent }));
-  }
-
-  const flow = flowBlocks(y, BLOCK_GAP, builders);
-  elements.push(...flow.elements);
-  return { height: flow.bottom + PAD, elements };
+/** The masthead used by every layout: slug, double rule, serif topic, sub line. */
+function mastheadBuilders(
+  context: PosterContext,
+  options: { size: number; sub: string },
+): BlockBuilder[] {
+  return [
+    slugBlock(context.brand, context.dateLabel),
+    doubleRuleBlock(),
+    serifBlock(context.poster.headline, {
+      x: PAD,
+      width: INNER,
+      size: options.size,
+      maxLines: 2,
+      weight: 700,
+    }),
+    subLineBlock(options.sub, { x: PAD, width: INNER }),
+  ];
 }
 
-/** split: a left rail of big-number tiles (the outline when the transcript has
- * no figures) beside the points, with the golden lines and follow-ups below. */
-function renderSplit({
-  poster,
-  palette,
-  blocks,
-  brand,
-  dateLabel,
-  durationLabel,
-}: PosterContext): RenderedPoster {
-  const inner = CARD_W - PAD * 2;
-  const columnGap = 28;
-  const railWidth = 216;
-  const rightWidth = inner - railWidth - columnGap;
+function summaryLine(blocks: ImageSummaryBlocks, durationLabel: string): string {
+  const parts = [`${blocks.outline.length} 章节`, `${blocks.points.length} 要点`];
+  if (blocks.actions.length > 0) parts.push(`${blocks.actions.length} 行动项`);
+  return [durationLabel, parts.join(' / ')].filter(Boolean).join(' · ');
+}
 
-  const brandRow = brandBlock(brand, palette.accent, 'var(--fg-muted)');
-  const elements = [...brandRow.elements];
-  elements.push(
-    <text key="meta" x={CARD_W - PAD} y={PAD + 11} fontSize={13} textAnchor="end" fill="var(--fg-muted)">
-      {metaLabel(dateLabel, durationLabel)}
-    </text>,
-  );
-  let y = PAD + brandRow.height + 14 + 20;
-
-  const headline = headlineBlock(poster.headline, {
-    x: PAD,
-    y,
-    width: inner,
-    size: 30,
-    maxLines: 2,
-    fill: 'var(--fg)',
-  });
-  elements.push(...headline.elements);
-  y += headline.height + 26;
-
-  const railTop = y;
+/** stack: one column — masthead, pull quote, contents, points, band. */
+function renderStack(context: PosterContext): RenderedPoster {
+  const { poster, palette, blocks } = context;
   const stats = poster.stats?.slice(0, 2) ?? [];
-  const railUsesStats = stats.length > 0;
-  const hasRail = railUsesStats || blocks.outline.length > 0;
-
-  const railBuilders: BlockBuilder[] = [];
-  if (railUsesStats) {
-    railBuilders.push((top) =>
-      statsBlock(stats, { x: PAD + 22, y: top, width: railWidth - 44, accent: palette.accent }),
-    );
-  } else if (blocks.outline.length > 0) {
-    railBuilders.push((top) =>
-      outlineBlock(blocks.outline, {
-        x: PAD + 18,
-        y: top,
-        width: railWidth - 36,
-        accent: palette.accent,
-        onAccent: palette.onAccent,
-        size: 12,
-      }),
-    );
+  const builders: BlockBuilder[] = [
+    ...mastheadBuilders(context, {
+      size: 40,
+      sub: summaryLine(blocks, context.durationLabel),
+    }),
+  ];
+  if (stats.length > 0) {
+    builders.push(statTilesBlock(stats, { x: PAD, width: INNER, accent: palette.accent }));
   }
-
-  let railBottom = railTop;
-  if (hasRail) {
-    const railFlow = flowBlocks(railTop + 20, 16, railBuilders);
-    railBottom = railFlow.bottom + 20;
-    elements.push(
-      <rect
-        key="rail-panel"
-        x={PAD}
-        y={railTop}
-        width={railWidth}
-        height={Math.max(railBottom - railTop, 56)}
-        rx={14}
-        fill={palette.accent}
-        fillOpacity={0.09}
-        stroke={palette.accent}
-        strokeOpacity={0.22}
-      />,
-    );
-    elements.push(...railFlow.elements);
-  }
-
-  const rightX = hasRail ? PAD + railWidth + columnGap : PAD;
-  const rightBoxWidth = hasRail ? rightWidth : inner;
-  const rightBuilders: BlockBuilder[] = [];
-  if (railUsesStats && blocks.outline.length > 0) {
-    rightBuilders.push((top) =>
-      outlineBlock(blocks.outline, {
-        x: rightX,
-        y: top,
-        width: rightBoxWidth,
-        accent: palette.accent,
-        onAccent: palette.onAccent,
-      }),
-    );
-  }
-  if (blocks.points.length > 0) {
-    rightBuilders.push((top) =>
-      pointsBlock(blocks.points, { x: rightX, y: top, width: rightBoxWidth, accent: palette.accent }),
-    );
-  }
-  const rightFlow = flowBlocks(railTop, 22, rightBuilders);
-  elements.push(...rightFlow.elements);
-
-  let bottom = Math.max(railBottom, rightFlow.bottom);
   if (blocks.quotes.length > 0) {
-    const quotes = quotesBlock(blocks.quotes, {
-      x: PAD,
-      y: bottom + 28,
-      width: inner,
-      accent: palette.accent,
-    });
-    elements.push(...quotes.elements);
-    bottom += 28 + quotes.height;
+    builders.push(quoteBoxBlock(blocks.quotes, { x: PAD, width: INNER, accent: palette.accent }));
   }
-  if (blocks.actions.length > 0) {
-    const actions = actionsBlock(blocks.actions, {
-      x: PAD,
-      y: bottom + 26,
-      width: inner,
-      accent: palette.accent,
-    });
-    elements.push(...actions.elements);
-    bottom += 26 + actions.height;
-  }
-
-  return { height: bottom + PAD, elements };
-}
-
-/** timeline: the outline read as a sequence, then the golden lines, points and
- * follow-ups underneath. */
-function renderTimeline({
-  poster,
-  palette,
-  blocks,
-  brand,
-  dateLabel,
-  durationLabel,
-}: PosterContext): RenderedPoster {
-  const inner = CARD_W - PAD * 2;
-  const brandRow = brandBlock(brand, palette.accent, 'var(--fg-muted)');
-  const elements = [...brandRow.elements];
-  elements.push(
-    <text key="meta" x={CARD_W - PAD} y={PAD + 11} fontSize={13} textAnchor="end" fill="var(--fg-muted)">
-      {metaLabel(dateLabel, durationLabel)}
-    </text>,
-  );
-  let y = PAD + brandRow.height + 14 + 20;
-
-  const headline = headlineBlock(poster.headline, {
-    x: PAD,
-    y,
-    width: inner,
-    size: 28,
-    maxLines: 2,
-    fill: 'var(--fg)',
-  });
-  elements.push(...headline.elements);
-  y += headline.height + 26;
-
-  const builders: BlockBuilder[] = [];
   if (blocks.outline.length > 0) {
-    builders.push((top) =>
-      timelineBlock(blocks.outline, {
+    builders.push(
+      chipBlock('目录 / CONTENTS', { x: PAD, fill: palette.accent, ink: PAPER }),
+      contentsBlock(blocks.outline, { x: PAD, width: INNER, accent: palette.accent, columns: 2 }),
+    );
+  }
+  if (blocks.points.length > 0) {
+    builders.push(
+      chipBlock('要点 / POINTS', { x: PAD, fill: palette.accent, ink: PAPER }),
+      indexBlock(blocks.points, { x: PAD, width: INNER, accent: palette.accent }),
+    );
+  }
+
+  const flow = flowBlocks(PAD + 22, BLOCK_GAP, builders);
+  const elements = [...flow.elements];
+  let bottom = flow.bottom;
+
+  if (blocks.actions.length > 0) {
+    const band = actionsBandBlock(blocks.actions, palette)(bottom + 30);
+    elements.push(...band.elements);
+    bottom += 30 + band.height;
+  }
+  const footer = footerBlock(context.dateLabel, context.durationLabel, context.brand)(bottom + 24);
+  elements.push(...footer.elements);
+
+  return { height: bottom + 24 + footer.height + 22, elements };
+}
+
+/** split: contents and figures in a narrow left rail, points on the right. */
+function renderSplit(context: PosterContext): RenderedPoster {
+  const { poster, palette, blocks } = context;
+  const stats = poster.stats?.slice(0, 2) ?? [];
+  const railWidth = 204;
+  const columnGap = 26;
+  const rightWidth = INNER - railWidth - columnGap;
+
+  const masthead = flowBlocks(
+    PAD + 22,
+    BLOCK_GAP,
+    mastheadBuilders(context, {
+      size: 34,
+      sub: summaryLine(blocks, context.durationLabel),
+    }),
+  );
+  const elements = [...masthead.elements];
+  let bottom = masthead.bottom + 8;
+
+  const railTop = bottom;
+  const railBuilders: BlockBuilder[] = [];
+  if (stats.length > 0) {
+    railBuilders.push(
+      statTilesBlock(stats, { x: PAD, width: railWidth, accent: palette.accent }),
+    );
+  }
+  if (blocks.outline.length > 0) {
+    railBuilders.push(
+      chipBlock('目录 / CONTENTS', { x: PAD, fill: palette.accent, ink: PAPER }),
+      contentsBlock(blocks.outline, {
         x: PAD,
-        y: top,
-        width: inner,
+        width: railWidth,
         accent: palette.accent,
-        onAccent: palette.onAccent,
+        columns: 1,
       }),
     );
   }
+  const rail = flowBlocks(railTop, 18, railBuilders);
+  elements.push(...rail.elements);
+
+  const rightTop = bottom;
+  const rightBuilders: BlockBuilder[] = [];
   if (blocks.quotes.length > 0) {
-    builders.push((top) => quotesBlock(blocks.quotes, { x: PAD, y: top, width: inner, accent: palette.accent }));
+    rightBuilders.push(
+      quoteBoxBlock(blocks.quotes, {
+        x: PAD + railWidth + columnGap,
+        width: rightWidth,
+        accent: palette.accent,
+      }),
+    );
   }
   if (blocks.points.length > 0) {
-    builders.push((top) => pointsBlock(blocks.points, { x: PAD, y: top, width: inner, accent: palette.accent }));
+    rightBuilders.push(
+      chipBlock('要点 / POINTS', {
+        x: PAD + railWidth + columnGap,
+        fill: palette.accent,
+        ink: PAPER,
+      }),
+      indexBlock(blocks.points, {
+        x: PAD + railWidth + columnGap,
+        width: rightWidth,
+        accent: palette.accent,
+        size: 14,
+      }),
+    );
   }
-  if (blocks.actions.length > 0) {
-    builders.push((top) => actionsBlock(blocks.actions, { x: PAD, y: top, width: inner, accent: palette.accent }));
-  }
+  const right = flowBlocks(rightTop, 18, rightBuilders);
+  elements.push(...right.elements);
 
-  const flow = flowBlocks(y, BLOCK_GAP, builders);
-  elements.push(...flow.elements);
-  return { height: flow.bottom + PAD, elements };
+  bottom = Math.max(rail.bottom, right.bottom);
+
+  if (blocks.actions.length > 0) {
+    const band = actionsBandBlock(blocks.actions, palette)(bottom + 30);
+    elements.push(...band.elements);
+    bottom += 30 + band.height;
+  }
+  const footer = footerBlock(context.dateLabel, context.durationLabel, context.brand)(bottom + 24);
+  elements.push(...footer.elements);
+
+  return { height: bottom + 24 + footer.height + 22, elements };
 }
 
-/** spotlight: a full-bleed accent band with the headline, then the outline and
- * points beside the golden lines and follow-ups. */
-function renderSpotlight({
-  poster,
-  palette,
-  blocks,
-  brand,
-  dateLabel,
-  durationLabel,
-}: PosterContext): RenderedPoster {
-  const inner = CARD_W - PAD * 2;
-  const headlineLines = wrapAt(poster.headline, inner, 32, 3);
-  const headlineSize = 32;
-  const lineHeight = 42;
-  const bandHeight = PAD + 18 + 22 + headlineLines.length * lineHeight + 14 + 32;
+/** timeline: the chapters run as a numbered strip across the page. */
+function chapterStripBlock(chapters: string[], options: BoxOptions): BlockBuilder {
+  return (y) => {
+    const size = 13;
+    const rowHeight = 24;
+    const gap = 20;
+    const elements: ReactNode[] = [];
+    let cursorX = options.x;
+    let cursorY = y;
+    for (const [index, chapter] of chapters.entries()) {
+      const numberWidth = measureText(pad2(index + 1), 8.5) + 8;
+      const nameWidth = measureText(chapter, size);
+      const cellWidth = numberWidth + nameWidth;
+      if (cursorX > options.x && cursorX + cellWidth > options.x + options.width) {
+        cursorX = options.x;
+        cursorY += rowHeight;
+      }
+      elements.push(
+        <text
+          key={`strip-${index}-number`}
+          x={cursorX}
+          y={cursorY + size - 1}
+          fontFamily={MONO}
+          fontSize={8.5}
+          letterSpacing={0.9}
+          fill={options.accent}
+        >
+          {pad2(index + 1)}
+        </text>,
+        <text
+          key={`strip-${index}-name`}
+          x={cursorX + numberWidth}
+          y={cursorY + size}
+          fontFamily={SERIF}
+          fontSize={size}
+          fontWeight={600}
+          fill={INK}
+        >
+          {chapter}
+        </text>,
+
+      );
+      cursorX += cellWidth + gap;
+    }
+    return { elements, height: cursorY - y + size + 4 };
+  };
+}
+
+function renderTimeline(context: PosterContext): RenderedPoster {
+  const { poster, palette, blocks } = context;
+  const stats = poster.stats?.slice(0, 2) ?? [];
+  const builders: BlockBuilder[] = [
+    ...mastheadBuilders(context, {
+      size: 36,
+      sub: summaryLine(blocks, context.durationLabel),
+    }),
+  ];
+  if (blocks.outline.length > 0) {
+    builders.push(
+      chipBlock('章节 / CHAPTERS', { x: PAD, fill: palette.accent, ink: PAPER }),
+      chapterStripBlock(blocks.outline, { x: PAD, width: INNER, accent: palette.accent }),
+    );
+  }
+  if (blocks.points.length > 0) {
+    builders.push(
+      chipBlock('要点 / POINTS', { x: PAD, fill: palette.accent, ink: PAPER }),
+      indexBlock(blocks.points, { x: PAD, width: INNER, accent: palette.accent }),
+    );
+  }
+  if (blocks.quotes.length > 0) {
+    builders.push(quoteBoxBlock(blocks.quotes, { x: PAD, width: INNER, accent: palette.accent }));
+  }
+  if (stats.length > 0) {
+    builders.push(statTilesBlock(stats, { x: PAD, width: INNER, accent: palette.accent }));
+  }
+
+  const flow = flowBlocks(PAD + 22, BLOCK_GAP, builders);
+  const elements = [...flow.elements];
+  let bottom = flow.bottom;
+
+  if (blocks.actions.length > 0) {
+    const band = actionsBandBlock(blocks.actions, palette)(bottom + 30);
+    elements.push(...band.elements);
+    bottom += 30 + band.height;
+  }
+  const footer = footerBlock(context.dateLabel, context.durationLabel, context.brand)(bottom + 24);
+  elements.push(...footer.elements);
+
+  return { height: bottom + 24 + footer.height + 22, elements };
+}
+
+/** spotlight: an inverted masthead band, a big pull quote, then two columns. */
+function renderSpotlight(context: PosterContext): RenderedPoster {
+  const { poster, palette, blocks } = context;
+  const stats = poster.stats?.slice(0, 2) ?? [];
+  const headlineLines = wrapAt(context.poster.headline, INNER, 40, 2);
+  const headlineHeight = headlineLines.length * 52;
+  const bandHeight = 30 + 12 + 22 + headlineHeight + 10 + 16 + 26;
 
   const elements: ReactNode[] = [
-    <rect key="band" x={0} y={0} width={CARD_W} height={bandHeight} fill={palette.accent} />,
-    <circle key="band-dot" cx={PAD + 4} cy={PAD + 6} r={4} fill={palette.onAccent} fillOpacity={0.7} />,
-    <text key="band-brand" x={PAD + 16} y={PAD + 11} fontSize={12} fontWeight={600} fill={palette.onAccent} fillOpacity={0.78}>
-      {brand}
+    <rect key="masthead-band" x={0} y={0} width={CARD_W} height={bandHeight} fill={palette.band} />,
+    <text
+      key="masthead-slug-left"
+      x={PAD}
+      y={30}
+      fontFamily={MONO}
+      fontSize={8.5}
+      letterSpacing={1.3}
+      fill={palette.bandInk}
+      fillOpacity={0.7}
+    >
+      {context.brand.toUpperCase()}
     </text>,
+    <text
+      key="masthead-slug-right"
+      x={CARD_W - PAD}
+      y={30}
+      textAnchor="end"
+      fontFamily={MONO}
+      fontSize={8.5}
+      letterSpacing={1.3}
+      fill={palette.bandInk}
+      fillOpacity={0.7}
+    >
+      {context.dateLabel.toUpperCase()}
+    </text>,
+    <line
+      key="masthead-rule"
+      x1={PAD}
+      y1={40}
+      x2={CARD_W - PAD}
+      y2={40}
+      stroke={palette.bandInk}
+      strokeOpacity={0.35}
+      strokeWidth={1}
+    />,
   ];
-  let y = PAD + 18 + 22;
   for (const [index, line] of headlineLines.entries()) {
     elements.push(
       <text
-        key={`band-headline-${index}`}
+        key={`masthead-headline-${index}`}
         x={PAD}
-        y={y + headlineSize + index * lineHeight}
-        fontSize={headlineSize}
+        y={74 + index * 52}
+        fontFamily={SERIF}
+        fontSize={40}
         fontWeight={700}
-        fill={palette.onAccent}
+        fill={palette.bandInk}
       >
         {line}
       </text>,
     );
   }
-  y += headlineLines.length * lineHeight + 8;
+  const subTop = 74 + headlineHeight;
   elements.push(
-    <text key="band-meta" x={PAD} y={y + 14} fontSize={12} fill={palette.onAccent} fillOpacity={0.82}>
-      {metaLabel(dateLabel, durationLabel)}
+    <rect key="masthead-mark" x={PAD} y={subTop + 6} width={26} height={2} fill={palette.accent} />,
+    <text
+      key="masthead-sub"
+      x={PAD + 34}
+      y={subTop + 11}
+      fontFamily={MONO}
+      fontSize={8.5}
+      letterSpacing={1}
+      fill={palette.bandInk}
+      fillOpacity={0.78}
+    >
+      {summaryLine(blocks, context.durationLabel).toUpperCase()}
     </text>,
   );
 
-  const bodyY = bandHeight + 36;
+  const bodyY = bandHeight + 26;
   const columnGap = 24;
-  const columnWidth = (inner - columnGap) / 2;
+  const columnWidth = (INNER - columnGap) / 2;
+  let bottom = bodyY;
 
-  const leftBuilders: BlockBuilder[] = [];
+  const builders: BlockBuilder[] = [];
+  if (blocks.quotes.length > 0) {
+    builders.push(quoteBoxBlock(blocks.quotes, { x: PAD, width: INNER, accent: palette.accent }));
+  }
+  const flow = flowBlocks(bodyY, BLOCK_GAP, builders);
+  elements.push(...flow.elements);
+  bottom = flow.bottom;
+
+  const railTop = bottom + (blocks.quotes.length > 0 ? 26 : 0);
+  const railBuilders: BlockBuilder[] = [];
   if (blocks.outline.length > 0) {
-    leftBuilders.push((top) =>
-      outlineBlock(blocks.outline, {
+    railBuilders.push(
+      chipBlock('目录 / CONTENTS', { x: PAD, fill: palette.accent, ink: PAPER }),
+      contentsBlock(blocks.outline, {
         x: PAD,
-        y: top,
         width: columnWidth,
         accent: palette.accent,
-        onAccent: palette.onAccent,
+        columns: 1,
       }),
     );
   }
+  if (stats.length > 0) {
+    railBuilders.push(
+      statTilesBlock(stats, { x: PAD, width: columnWidth, accent: palette.accent }),
+    );
+  }
+  const rail = flowBlocks(railTop, 18, railBuilders);
+  elements.push(...rail.elements);
+
+  const columnBuilders: BlockBuilder[] = [];
   if (blocks.points.length > 0) {
-    leftBuilders.push((top) =>
-      pointsBlock(blocks.points, { x: PAD, y: top, width: columnWidth, accent: palette.accent, size: 13 }),
+    columnBuilders.push(
+      chipBlock('要点 / POINTS', {
+        x: PAD + columnWidth + columnGap,
+        fill: palette.accent,
+        ink: PAPER,
+      }),
+      indexBlock(blocks.points, {
+        x: PAD + columnWidth + columnGap,
+        width: columnWidth,
+        accent: palette.accent,
+        size: 13.5,
+        detailSize: 10,
+      }),
     );
   }
-  const left = flowBlocks(bodyY, 22, leftBuilders);
-  elements.push(...left.elements);
+  const column = flowBlocks(railTop, 18, columnBuilders);
+  elements.push(...column.elements);
 
-  const rightX = PAD + columnWidth + columnGap;
-  const rightBuilders: BlockBuilder[] = [];
-  if (blocks.quotes.length > 0) {
-    rightBuilders.push((top) =>
-      quotesBlock(blocks.quotes, { x: rightX, y: top, width: columnWidth, accent: palette.accent, size: 18 }),
-    );
-  }
+  bottom = Math.max(rail.bottom, column.bottom, bottom);
+
   if (blocks.actions.length > 0) {
-    rightBuilders.push((top) =>
-      actionsBlock(blocks.actions, { x: rightX, y: top, width: columnWidth, accent: palette.accent, size: 13 }),
-    );
+    const band = actionsBandBlock(blocks.actions, palette)(bottom + 30);
+    elements.push(...band.elements);
+    bottom += 30 + band.height;
   }
-  const right = flowBlocks(bodyY, 22, rightBuilders);
-  elements.push(...right.elements);
+  const footer = footerBlock(context.dateLabel, context.durationLabel, context.brand)(bottom + 24);
+  elements.push(...footer.elements);
 
-  return { height: Math.max(left.bottom, right.bottom) + PAD, elements };
+  return { height: bottom + 24 + footer.height + 22, elements };
 }
 
 /** Pure layout pass: turns the poster content into positioned SVG elements.
@@ -935,7 +1146,8 @@ export function ImageSummaryCard({
         'font-family',
         'ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
       );
-      const bg = varValue('--surface');
+      // The card is paper, not app surface: the exported PNG keeps the stock.
+      const bg = PAPER;
       let markup = resolveVars(new XMLSerializer().serializeToString(clone));
       const openEnd = markup.indexOf('>');
       markup = `${markup.slice(0, openEnd)}><rect x="0" y="0" width="${CARD_W}" height="${height}" fill="${bg}" />${markup.slice(openEnd + 1)}`;
@@ -1029,7 +1241,8 @@ export function ImageSummaryCard({
         </p>
       ) : null}
       <div
-        className="rounded-lg border border-border bg-surface p-3"
+        className="rounded-lg border border-[rgba(28,26,22,0.14)] p-3"
+        style={{ backgroundColor: PAPER }}
         data-testid="imgsummary-poster"
         data-layout={poster.layout ?? FALLBACK_LAYOUT}
         data-palette={poster.palette ?? FALLBACK_PALETTE}

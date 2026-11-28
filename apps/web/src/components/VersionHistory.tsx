@@ -51,7 +51,10 @@ interface MindMapPayload {
 
 interface ImageSummaryPayload {
   headline: string;
-  sections: Array<{ heading: string; items: string[] }>;
+  sections: Array<{
+    heading: string;
+    items: Array<string | { text: string; detail?: string }>;
+  }>;
   quotes?: string[];
   actions?: string[];
 }
@@ -92,11 +95,16 @@ function imageSummaryOutline(payload: ImageSummaryPayload) {
           <li key={section.heading}>
             <span className="ds-version-node">{section.heading}</span>
             <ul>
-              {section.items.map((item, index) => (
-                <li key={`${index}-${item}`}>
-                  <span className="ds-version-node">{item}</span>
-                </li>
-              ))}
+              {section.items.map((item, index) => {
+                const text = typeof item === 'string' ? item : item.text;
+                const detail = typeof item === 'string' ? undefined : item.detail;
+                return (
+                  <li key={`${index}-${text}`}>
+                    <span className="ds-version-node">{text}</span>
+                    {detail ? <span className="ds-version-node opacity-60"> — {detail}</span> : null}
+                  </li>
+                );
+              })}
             </ul>
           </li>
         ))}

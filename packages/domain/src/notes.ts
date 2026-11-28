@@ -16,9 +16,16 @@ export interface NoteDraft {
 /** Poster-optimized summary content rendered as a shareable image card.
  * Deliberately terser than the note: the headline replaces the note title and
  * every item is one short line, so the card stays readable at a glance. */
+/** One point on the card. `detail` is the optional second line the editorial
+ * layouts print under it; rows written before it existed carry plain strings. */
+export interface ImageSummaryPoint {
+  text: string;
+  detail?: string;
+}
+
 export interface ImageSummarySection {
   heading: string;
-  items: string[];
+  items: Array<string | ImageSummaryPoint>;
 }
 
 /** Poster layout templates. The summary model picks one per generation and the

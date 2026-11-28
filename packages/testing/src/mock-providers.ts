@@ -250,8 +250,11 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                         quotes: ['团队审阅了转录链路'],
                         actions: ['确认发布时间'],
                         sections: [
-                          { heading: '概述', items: ['团队审阅了转录链路'] },
-                          { heading: '决策', items: ['确认发布时间'] },
+                          {
+                            heading: '概述',
+                            items: [{ text: '团队审阅了转录链路', detail: '记录了每个待办的负责人' }],
+                          },
+                          { heading: '决策', items: [{ text: '确认发布时间', detail: '下个发布窗口' }] },
                         ],
                       },
                       speakers: [
@@ -341,7 +344,17 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                     stats: [{ value: '', label: 'blank' }, { value: '42', label: 'budget' }, 'junk'],
                     quotes: ['ok quote', 42, '  spaced   out  '],
                     actions: ['a1', 'a2', 'a3', 'a4', 'a5'],
-                    sections: [{ heading: 'Overview', items: ['Team reviewed the pipeline'] }],
+                    sections: [
+                      {
+                        heading: 'Overview',
+                        items: [
+                          'plain string point',
+                          { text: 'object point', detail: '  spaced   detail  ' },
+                          { text: '   ' },
+                          42,
+                        ],
+                      },
+                    ],
                   },
                 }),
               },
@@ -376,8 +389,17 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                   quotes: ["Let's begin the review"],
                   actions: ['Confirm the release window', 'Draft the rollout checklist'],
                   sections: [
-                    { heading: 'Overview', items: ['Team reviewed the pipeline', 'Rollout checklist drafted'] },
-                    { heading: 'Decisions', items: ['Ship in the next release window'] },
+                    {
+                      heading: 'Overview',
+                      items: [
+                        { text: 'Team reviewed the pipeline', detail: 'Owner follow-ups recorded' },
+                        { text: 'Rollout checklist drafted', detail: 'Every item has an owner' },
+                      ],
+                    },
+                    {
+                      heading: 'Decisions',
+                      items: [{ text: 'Ship in the next release window', detail: 'No blockers raised' }],
+                    },
                   ],
                 },
                 speakers: [

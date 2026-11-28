@@ -114,6 +114,12 @@ test('the summary card tab renders the poster, regenerates and keeps versions', 
   await expect(poster).toHaveAttribute('data-layout', 'stack');
   await expect(poster).toHaveAttribute('data-palette', 'indigo');
 
+  // The card downloads as a PNG with the paper stock baked in.
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByTestId('imgsummary-export-png').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.png$/);
+
   // Manual regeneration lands a second version in the history and re-lays the
   // card out: the mock keeps asking for stack/indigo, so only the server's
   // rotation explains the change.

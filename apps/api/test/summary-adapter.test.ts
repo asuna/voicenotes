@@ -107,8 +107,17 @@ describe('OpenAI summary adapter contract', () => {
       quotes: ["Let's begin the review"],
       actions: ['Confirm the release window', 'Draft the rollout checklist'],
       sections: [
-        { heading: 'Overview', items: ['Team reviewed the pipeline', 'Rollout checklist drafted'] },
-        { heading: 'Decisions', items: ['Ship in the next release window'] },
+        {
+          heading: 'Overview',
+          items: [
+            { text: 'Team reviewed the pipeline', detail: 'Owner follow-ups recorded' },
+            { text: 'Rollout checklist drafted', detail: 'Every item has an owner' },
+          ],
+        },
+        {
+          heading: 'Decisions',
+          items: [{ text: 'Ship in the next release window', detail: 'No blockers raised' }],
+        },
       ],
     });
   });
@@ -152,6 +161,12 @@ describe('OpenAI summary adapter contract', () => {
     expect(draft.imageSummary?.quotes).toEqual(['ok quote', 'spaced out']);
     // Only the first four follow-ups survive.
     expect(draft.imageSummary?.actions).toEqual(['a1', 'a2', 'a3', 'a4']);
+    // Bare strings are normalised to {text}, detail whitespace collapses, and
+    // blank or non-object entries are dropped.
+    expect(draft.imageSummary?.sections[0]?.items).toEqual([
+      { text: 'plain string point' },
+      { text: 'object point', detail: 'spaced detail' },
+    ]);
   });
 });
 
@@ -168,7 +183,7 @@ describe('resolveImageSummaryBlocks', () => {
     ).toEqual({
       outline: ['Overview', 'Decisions'],
       quotes: ['q1'],
-      points: ['a', 'b', 'c'],
+      points: [{ text: 'a' }, { text: 'b' }, { text: 'c' }],
       actions: ['do it'],
     });
   });
@@ -191,7 +206,7 @@ describe('resolveImageSummaryBlocks', () => {
     expect(resolveImageSummaryBlocks({ sections: [section('Overview', ['a'])] })).toEqual({
       outline: ['Overview'],
       quotes: [],
-      points: ['a'],
+      points: [{ text: 'a' }],
       actions: [],
     });
   });

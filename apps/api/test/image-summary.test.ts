@@ -127,7 +127,10 @@ describe('image summaries generated with the summary stage (full-app seam)', () 
           stats: Array<{ value: string; label: string }>;
           quotes: string[];
           actions: string[];
-          sections: Array<{ heading: string; items: string[] }>;
+          sections: Array<{
+            heading: string;
+            items: Array<string | { text: string; detail?: string }>;
+          }>;
         };
         revision: number;
         generatedFromTranscriptRevision: number | null;
@@ -151,8 +154,8 @@ describe('image summaries generated with the summary stage (full-app seam)', () 
       'Decisions',
     ]);
     expect(body.imageSummary!.payload.sections[0]!.items).toEqual([
-      'Team reviewed the pipeline',
-      'Rollout checklist drafted',
+      { text: 'Team reviewed the pipeline', detail: 'Owner follow-ups recorded' },
+      { text: 'Rollout checklist drafted', detail: 'Every item has an owner' },
     ]);
     expect(body.imageSummary!.revision).toBe(1);
     expect(body.imageSummary!.generatedFromTranscriptRevision).toBe(body.transcript!.revision);

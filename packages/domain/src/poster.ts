@@ -4,25 +4,37 @@
  * so both the API and the browser renderer can use the same resolution.
  */
 
+/** One resolved point: the line plus the optional second line under it. */
+export interface PosterPoint {
+  text: string;
+  detail?: string;
+}
+
 export interface PosterSection {
   heading: string;
-  items: string[];
+  items: ReadonlyArray<string | PosterPoint>;
 }
 
 export interface ImageSummaryBlocks {
   outline: string[];
   quotes: string[];
-  points: string[];
+  points: PosterPoint[];
   actions: string[];
 }
 
-/** A card holds this many one-line points at most; the rest are dropped. */
+/** A card holds this many points at most; the rest are dropped. */
 export const IMAGE_SUMMARY_MAX_POINTS = 10;
+
+/** Old rows (and terse model output) store a point as a bare string. */
+export function normalizePosterPoint(item: string | PosterPoint): PosterPoint {
+  if (typeof item === 'string') return { text: item };
+  return item.detail ? { text: item.text, detail: item.detail } : { text: item.text };
+}
 
 /**
  * Resolves the poster blocks in reading order: the chapters become the outline,
  * their items the points, and the golden lines and follow-ups ride along. A row
- * written before quotes/actions existed still resolves (both come back empty).
+ * written before quotes/actions/detail existed still resolves.
  */
 export function resolveImageSummaryBlocks(poster: {
   sections: ReadonlyArray<PosterSection>;
@@ -34,6 +46,7 @@ export function resolveImageSummaryBlocks(poster: {
     quotes: [...(poster.quotes ?? [])].slice(0, 2),
     points: poster.sections
       .flatMap((section) => section.items)
+      .map(normalizePosterPoint)
       .slice(0, IMAGE_SUMMARY_MAX_POINTS),
     actions: [...(poster.actions ?? [])].slice(0, 4),
   };
