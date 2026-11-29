@@ -88,6 +88,15 @@ describe('OpenAI summary adapter contract', () => {
     });
   }, 30_000);
 
+  it('enforces the budget even when a cancel signal is attached', async () => {
+    // Regression: `input.signal ?? timeout` let the stage's cancel signal
+    // displace the budget, so a slow provider was never timed out.
+    const cancel = new AbortController();
+    await expect(
+      adapter.summarize({ ...input('slowtx'), timeoutMs: 300, signal: cancel.signal }),
+    ).rejects.toMatchObject({ stageErrorCode: 'provider_timeout' });
+  }, 15_000);
+
   it('exposes ProviderStageError as the failure boundary', async () => {
     try {
       await adapter.summarize(input('', 'bad-key'));

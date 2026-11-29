@@ -29,6 +29,7 @@ import {
   voiceSessions,
   type Db,
 } from '@voicenotes/db';
+import { providerTimeouts } from '../../lib/provider-timeouts.js';
 import type { AppDeps } from '../../app-deps.js';
 import { getTranscriptionAdapter } from './transcription-adapters.js';
 import { getSummaryAdapter } from './summary-adapters.js';
@@ -300,7 +301,7 @@ async function runSummaryStage(
       model: resolved.meta.model,
       baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
       credential: resolved.credential ?? '',
-      timeoutMs: 10 * 60 * 1000,
+      timeoutMs: providerTimeouts().summaryMs,
       signal: cancelController.signal,
     });
     stopHeartbeat();
@@ -695,7 +696,7 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
             ? { expectedSpeakers: sessionRows[0].expectedSpeakers }
             : {}),
         },
-        timeoutMs: 10 * 60 * 1000,
+        timeoutMs: providerTimeouts().transcriptionMs,
         signal: cancelController.signal,
       });
     } catch (error) {
@@ -1400,7 +1401,7 @@ async function summarizeManually(
     model: resolved.meta.model,
     baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
     credential: resolved.credential ?? '',
-    timeoutMs: 10 * 60 * 1000,
+    timeoutMs: providerTimeouts().summaryMs,
   });
   return { draft, provider: resolved.meta.provider, model: resolved.meta.model };
 }

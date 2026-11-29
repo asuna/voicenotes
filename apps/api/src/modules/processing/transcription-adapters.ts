@@ -6,6 +6,7 @@ import {
   type TranscriptionAdapter,
   type TranscriptionResult,
 } from '@voicenotes/domain';
+import { isAbortError, providerSignal } from '../../lib/provider-call.js';
 
 /** Errors from adapter calls, safe to surface as stage error codes. */
 export class ProviderStageError extends Error {
@@ -63,23 +64,22 @@ export function openAiTranscriptionAdapter(): TranscriptionAdapter {
         form.append('prompt', input.hotwords);
       }
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), input.timeoutMs);
+      // Budget + cancel combined: the timeout must not be displaced by the
+      // stage's cancel signal, and AbortSignal.timeout covers the body read.
+      const signal = providerSignal(input.timeoutMs, input.signal);
       let response: Response;
       try {
         response = await fetch(url, {
           method: 'POST',
           headers: { authorization: `Bearer ${input.credential}` },
           body: form,
-          signal: input.signal ?? controller.signal,
+          signal,
         });
       } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') {
+        if (isAbortError(error)) {
           throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
         }
         throw new ProviderStageError('provider_unreachable', 'Provider could not be reached.');
-      } finally {
-        clearTimeout(timer);
       }
 
       if (!response.ok) throw mapHttpError(response.status);
@@ -87,7 +87,12 @@ export function openAiTranscriptionAdapter(): TranscriptionAdapter {
       let body: unknown;
       try {
         body = await response.json();
-      } catch {
+      } catch (error) {
+        // A budget that expires while the body streams is a timeout, not a
+        // malformed response.
+        if (isAbortError(error)) {
+          throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
+        }
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned a response this integration cannot read.',
@@ -216,23 +221,22 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
       const speakersHint = typeof input.options.expectedSpeakers === 'number' ? input.options.expectedSpeakers : undefined;
       if (speakersHint) form.append('num_speakers', String(speakersHint));
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), input.timeoutMs);
+      // Budget + cancel combined: the timeout must not be displaced by the
+      // stage's cancel signal, and AbortSignal.timeout covers the body read.
+      const signal = providerSignal(input.timeoutMs, input.signal);
       let response: Response;
       try {
         response = await fetch(url, {
           method: 'POST',
           headers: { 'xi-api-key': input.credential },
           body: form,
-          signal: input.signal ?? controller.signal,
+          signal,
         });
       } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') {
+        if (isAbortError(error)) {
           throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
         }
         throw new ProviderStageError('provider_unreachable', 'Provider could not be reached.');
-      } finally {
-        clearTimeout(timer);
       }
 
       if (!response.ok) throw mapHttpError(response.status);
@@ -240,7 +244,12 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
       let body: unknown;
       try {
         body = await response.json();
-      } catch {
+      } catch (error) {
+        // A budget that expires while the body streams is a timeout, not a
+        // malformed response.
+        if (isAbortError(error)) {
+          throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
+        }
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned a response this integration cannot read.',
@@ -354,23 +363,22 @@ export function microsoftTranscriptionAdapter(): TranscriptionAdapter {
       }
       form.append('definition', JSON.stringify(definition));
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), input.timeoutMs);
+      // Budget + cancel combined: the timeout must not be displaced by the
+      // stage's cancel signal, and AbortSignal.timeout covers the body read.
+      const signal = providerSignal(input.timeoutMs, input.signal);
       let response: Response;
       try {
         response = await fetch(url, {
           method: 'POST',
           headers: { 'Ocp-Apim-Subscription-Key': input.credential },
           body: form,
-          signal: input.signal ?? controller.signal,
+          signal,
         });
       } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') {
+        if (isAbortError(error)) {
           throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
         }
         throw new ProviderStageError('provider_unreachable', 'Provider could not be reached.');
-      } finally {
-        clearTimeout(timer);
       }
 
       if (!response.ok) throw mapHttpError(response.status);
@@ -378,7 +386,12 @@ export function microsoftTranscriptionAdapter(): TranscriptionAdapter {
       let body: unknown;
       try {
         body = await response.json();
-      } catch {
+      } catch (error) {
+        // A budget that expires while the body streams is a timeout, not a
+        // malformed response.
+        if (isAbortError(error)) {
+          throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
+        }
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned a response this integration cannot read.',

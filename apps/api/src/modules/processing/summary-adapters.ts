@@ -14,6 +14,7 @@ import {
   type SummaryAdapter,
   type SummaryResult,
 } from '@voicenotes/domain';
+import { isAbortError, providerSignal } from '../../lib/provider-call.js';
 import { ProviderStageError } from './transcription-adapters.js';
 
 function mapHttpError(status: number): ProviderStageError {
@@ -320,8 +321,9 @@ function chatCompletionAdapter(provider: string): SummaryAdapter {
     provider,
     async summarize(input: SummarizeInput): Promise<SummaryResult> {
       const url = `${input.baseUrl.replace(/\/$/, '')}/chat/completions`;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), input.timeoutMs);
+      // The budget stays wired to the request even when a stage cancel signal
+      // is attached, and it covers reading the body too.
+      const signal = providerSignal(input.timeoutMs, input.signal);
       let response: Response;
       try {
         response = await fetch(url, {
@@ -338,15 +340,13 @@ function chatCompletionAdapter(provider: string): SummaryAdapter {
               { role: 'user', content: summarizePrompt(input) },
             ],
           }),
-          signal: input.signal ?? controller.signal,
+          signal,
         });
       } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') {
+        if (isAbortError(error)) {
           throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
         }
         throw new ProviderStageError('provider_unreachable', 'Provider could not be reached.');
-      } finally {
-        clearTimeout(timer);
       }
 
       if (!response.ok) throw mapHttpError(response.status);
@@ -354,7 +354,12 @@ function chatCompletionAdapter(provider: string): SummaryAdapter {
       let body: ChatCompletionResponse;
       try {
         body = (await response.json()) as ChatCompletionResponse;
-      } catch {
+      } catch (error) {
+        // The budget covers the body: a slow provider times out here instead of
+        // hanging, and the abort must not read as a malformed response.
+        if (isAbortError(error)) {
+          throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
+        }
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned a response this integration cannot read.',

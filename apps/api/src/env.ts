@@ -35,6 +35,16 @@ export const envSchema = z.object({
   /** Login attempts per IP per 5-minute window (RATE_LIMITS.login default). */
   VN_LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(20),
   /**
+   * Provider call budgets (ms). These are hard caps on one request body, and
+   * they always apply — a stage cancel signal no longer displaces them.
+   */
+  VN_SUMMARY_TIMEOUT_MS: z.coerce.number().int().min(1000).default(10 * 60 * 1000),
+  VN_TRANSCRIPTION_TIMEOUT_MS: z.coerce.number().int().min(1000).default(10 * 60 * 1000),
+  VN_ASK_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
+  /** A streaming answer aborts when no chunk arrives for this long. */
+  VN_ASK_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),
+  VN_EMBEDDING_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
+  /**
    * Google sign-in defaults. A System Administrator can override all three from
    * the operations page; these values apply until they do.
    */

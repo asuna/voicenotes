@@ -130,7 +130,15 @@ describe('OpenAI transcription adapter contract', () => {
     });
   }, 30_000);
 
-  it('exposes ProviderStageError as the failure boundary type', async () => {
+  it('enforces the budget even when a cancel signal is attached', async () => {
+    // Regression: a caller signal used to displace the budget entirely.
+    const cancel = new AbortController();
+    await expect(
+      adapter.transcribe({ ...input('slow'), timeoutMs: 300, signal: cancel.signal }),
+    ).rejects.toMatchObject({ stageErrorCode: 'provider_timeout' });
+  }, 15_000);
+
+  it('exposes ProviderStageError as the failure boundary', async () => {
     try {
       await adapter.transcribe(input('', 'bad-key'));
       expect.unreachable('should have thrown');

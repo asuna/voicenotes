@@ -183,6 +183,16 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
         'cache-control': 'no-cache',
         connection: 'keep-alive',
       });
+      // /askstall/ sends one delta, then only keep-alive comments: the client's
+      // idle guard must abort instead of waiting forever.
+      if (url.includes('/askstall/')) {
+        response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'partial ' } }] })}\n\n`);
+        const keepAlive = setInterval(() => {
+          if (!response.writableEnded) response.write(': keep-alive\n\n');
+        }, 150);
+        request.on('close', () => clearInterval(keepAlive));
+        return;
+      }
       // /askcode/ streams a marker inside inline code, which must stay literal;
       // /asksources/ cites one passage while retrieval returns several.
       const chunks = url.includes('/askcode/')

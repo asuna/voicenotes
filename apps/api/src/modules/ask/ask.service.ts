@@ -8,6 +8,7 @@ import { ProviderStageError } from '../processing/transcription-adapters.js';
 import { AskError, buildKeywordWorkspaceContext, buildSessionAskContext } from './ask-context.js';
 import { buildVectorWorkspaceContext } from './ask-index.js';
 import { getEmbeddingAdapter, streamChatAnswer } from './ask-adapters.js';
+import { providerTimeouts } from '../../lib/provider-timeouts.js';
 
 export interface AskProvider {
   provider: string;
@@ -111,7 +112,7 @@ export async function buildAskContext(params: {
         baseUrl: embedding.baseUrl,
         credential: embedding.credential,
         texts,
-        timeoutMs: 120_000,
+        timeoutMs: providerTimeouts().embeddingMs,
       });
     const built = await buildVectorWorkspaceContext({
       db: deps.db,
@@ -169,7 +170,8 @@ export async function streamAnswer(params: {
       baseUrl: params.provider.baseUrl,
       credential: params.provider.credential,
       messages: params.messages,
-      timeoutMs: 120_000,
+      timeoutMs: providerTimeouts().askMs,
+      idleTimeoutMs: providerTimeouts().askIdleMs,
       signal: params.signal,
     },
     params.onDelta,

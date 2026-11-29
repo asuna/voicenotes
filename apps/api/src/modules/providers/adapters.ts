@@ -1,3 +1,4 @@
+import { isAbortError } from '../../lib/provider-call.js';
 import type { Capability, ProviderConfigInput, ProviderValidationOutcome } from '@voicenotes/domain';
 
 /**
@@ -87,8 +88,9 @@ export async function probeMicrosoftSpeech(
     };
   }
   const url = `${config.baseUrl.replace(/\/$/, '')}/sts/v1.0/issueToken`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+  // Probes are internal (no caller signal), and the budget covers reading the
+  // response body too.
+  const signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -96,7 +98,7 @@ export async function probeMicrosoftSpeech(
         'content-type': 'application/x-www-form-urlencoded',
         'Ocp-Apim-Subscription-Key': config.credential ?? '',
       },
-      signal: controller.signal,
+      signal,
     });
     if (response.status === 401 || response.status === 403) {
       return {
@@ -124,10 +126,8 @@ export async function probeMicrosoftSpeech(
     }
     return { ok: true };
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') return providerTimeout();
+    if (isAbortError(error)) return providerTimeout();
     return providerUnreachable();
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -137,10 +137,11 @@ async function probeJson(
   shapeOk: (body: unknown) => boolean,
   config: NormalizedProviderConfig,
 ): Promise<ProviderValidationOutcome> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+  // Probes are internal (no caller signal), and the budget covers reading the
+  // response body too.
+  const signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { headers, signal: controller.signal });
+    const response = await fetch(url, { headers, signal });
     if (response.status === 401 || response.status === 403) {
       return {
         ok: false,
@@ -185,7 +186,7 @@ async function probeJson(
     }
     return { ok: true };
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') return providerTimeout();
+    if (isAbortError(error)) return providerTimeout();
     return providerUnreachable();
   }
 }
