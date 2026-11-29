@@ -1,5 +1,39 @@
 # voicenotes
 
+## 0.5.0
+
+### Minor Changes
+
+- 4880ee5: zh: 新增「图片总结」：摘要模型在生成摘要的同时产出海报式卡片内容（标题 + 短要点），会话阅读栏新增独立 tab 渲染成竖版图片卡片，可一键保存为 PNG、重新生成，并像摘要/思维导图一样保留历史版本。区别于节点式的思维导图。
+  en: New "Image summary": the summary model now also returns poster content (headline + short one-line items) alongside the note. The reading pane gains a dedicated tab that renders it as a portrait SVG card, downloadable as PNG, regenerable, with its own version history — a poster sibling to the node-based mind map.
+
+### Patch Changes
+
+- 93764f1: zh: 问答页支持导出对话：Markdown / 纯文本 / PDF / Word / HTML 五种格式（与转写导出同一套渲染器，字幕格式除外），导出的文档按 Q1/A1 编号排布，并带上每条回答的引用来源。
+  en: Ask conversations can now be exported as Markdown, plain text, PDF, Word or HTML — the same renderers as the transcript export, minus subtitles. The document numbers the turns Q1/A1 and lists each answer's cited sources.
+- 93764f1: zh: 问答对话不再因为点引用跳转而丢失：从引用跳到转写/摘要（或整页刷新）后回到「问答」，之前的提问、回答和输入框里没发出去的草稿都还在。对话按会话（或工作区）存在 sessionStorage 里，只在本浏览器标签页有效。
+  en: An Ask conversation survives jumping through a citation: after opening the transcript or note a citation points at (or a full reload), returning to the Ask tab keeps the previous questions, answers and the unsent draft. The chat is kept in sessionStorage per session (or per workspace), scoped to the browser tab.
+- 003146c: zh: 修问答页面的引用样式不统一：转录引用（跳转按钮）此前带着浏览器默认按钮外观，在同一句话里和笔记引用（链接）、无效引用（纯文本）长得不一样。现在三种引用共用 `.ask-citation`（强调色小字、悬停下划线、按钮重置默认外观）。顺带修了代码里的 `[8]` 会被误当引用、渲染成转义后的 Markdown 链接文本的问题。
+  en: Ask answers now render every inline citation the same way. Transcript citations are seek buttons, note citations are links and unknown markers are plain text, but only the button kept the browser's default chrome, so markers in one sentence looked different; all three now share `.ask-citation` (small accent text, underline on hover, button chrome reset). A `[8]` inside inline code is no longer mistaken for a citation and rendered as raw escaped Markdown link text.
+- 74eac05: zh: 问答引用把「文本」和「录音」拆成两个动作：正文里的 [n] 只跳文本（摘要段落高亮 / 转写定位），下方每条来源旁多一个 ▶ 时间 chip 专门听录音。摘要类引用原本没有时间可跳，现在服务端会把摘要片段与转写逐段比对（与思维导图同一套逐字/近似匹配，阈值更严，不插值），能在录音里定位到的摘要片段就带上时间，`▶ 12:05` 点一下即定位播放。
+  en: Ask citations now separate the text from the recording: an inline `[n]` opens the text it came from (the note excerpt, or the transcript at that moment), and each listed source gains a `▶ 12:05` chip that plays that passage. Note passages had no timing at all, so the server now matches them against the transcript segments with the mind map's tiered matcher at a stricter bar and without interpolation — a passage it can anchor carries the moment, and the audio chip seeks the player to it.
+- e68f99b: zh: 修问答「引用来源」和正文对不上：检索会把多条段落交给模型，但回答通常只引用其中两三条，之前面板会把检索到的段落全部列出来（正文 2 个引用、下面 15 条来源）。现在只列回答里真正用 `[n]` 引用到的段落；回答一个都没引用时才退回展示完整检索列表。导出对话时的引用清单也同步只看被引用的段落。
+  en: The Ask sources panel no longer claims more sources than the answer uses. Retrieval hands the model several passages but an answer typically cites two or three, so the panel used to list them all (two citations in the text, fifteen sources below). Only the passages an answer actually marks with `[n]` are listed now, falling back to the full retrieval set when the answer cites nothing; the exported conversation's source list follows the same rule.
+- 2df4c84: zh: 问答输入框右侧的「提问」按钮改为与输入框垂直居中对齐，输入多行变高后按钮仍在中间，而不是贴在底部。
+  en: The Ask send button now sits at the vertical centre of the composer field instead of its bottom edge, and stays centred when the field grows with a multi-line question.
+- 96716c2: zh: 问答「引用来源」只列被引用的片段后，其余检索片段仍然保留在下面「显示其余 N 条」里：展开就能看到全部检索片段，转写片段点一下仍会跳到对应录音时刻，所以想听某个结论对应的录音不会因为过滤而丢掉入口。
+  en: The cited-sources list stays honest without losing the audio: the passages retrieval found but the answer did not quote remain behind a "show N more" toggle under the answer, and its transcript chips still seek the player — so a conclusion can always be played back.
+- 141ee75: zh: 「图片总结」换成杂志/报刊风：固定暖米色纸张、衬线大标题、等宽小标签、细线分隔、编号目录与编号要点，行动项进底部通栏深色条；四款版式各有自己的配色（靛/松绿/赭石/朱红），排布依旧每次不同。要点现在可以带一行补充说明（模型额外产出 detail，≤30 字），旧卡片的一行要点与旧数据照常渲染。
+  en: The image summary is now an editorial print: warm paper stock, serif masthead, mono label chips, hairline rules, a numbered table of contents and a numbered points index, with the follow-ups in a full-bleed dark footer band. Each of the four layouts keeps its own colourway (indigo, teal, amber, vermilion) and still re-lays the card on every regeneration. Points can now carry a one-line supporting detail (the model returns a `detail`, ≤30 characters); older cards and older rows keep rendering with their single-line points.
+- d964afe: zh: 「图片总结」的内容结构定成五块：主题（标题）、大纲（章节编号）、金句（转录里的原话逐字摘录）、要点（章节下的一行要点）和行动项（带负责人或截止时间，仅当转录里说了）。金句与行动项是新增字段，旧版卡片没有它们也能照常渲染；四款版式都会把这些内容画出来，只是排布不同。
+  en: The image summary now carries five content blocks: the topic (headline), the outline (numbered chapters), the golden lines (quotes copied verbatim from the transcript), the points (one line per section item) and the action items (with an owner or deadline only when the transcript states one). Quotes and actions are new fields, older cards without them still render, and every layout draws all five blocks — only their arrangement changes.
+- b647276: zh: 「图片总结」不再每次都长一个样：摘要模型会为每张卡片挑一款版式（标题压顶单列 / 左右分栏 + 大数字 / 时间线 / 强调式横幅）和一套强调配色，重新生成时服务端强制换到下一种版式与配色，所以同一场会话每次都能得到排版不同的海报。
+  en: The image summary is no longer the same card every time: the summary model picks a layout template (stacked, split with big-number tiles, timeline, or a spotlight band) and an accent palette per card, and the server rotates both away from the previous card on every regeneration — so the same session yields a differently laid-out poster each time.
+- 2eac28a: zh: 供应商调用的超时现在真的会生效：摘要/转写此前用 `cancel signal ?? 超时 signal`，流水线传了取消信号，10 分钟上限就被整个绕过；现在取消与预算合并成一个 `AbortSignal`，超时也能覆盖读取响应体（慢速吐 body 会按超时处理，不再误报「响应无法解析」）。问答流式回答改成「总预算 + 空闲超时」双阈值：只有真正的内容增量会重置空闲计时，供应商只发 keep-alive 时会被中断。所有预算都可用环境变量调整：`VN_SUMMARY_TIMEOUT_MS`、`VN_TRANSCRIPTION_TIMEOUT_MS`、`VN_ASK_TIMEOUT_MS`、`VN_ASK_IDLE_TIMEOUT_MS`、`VN_EMBEDDING_TIMEOUT_MS`。
+  en: Provider timeouts now actually apply. Summary and transcription calls combined the caller's cancel signal and the budget with `signal ?? timeout`, so a stage cancel signal silently disabled the ten-minute cap; cancel and budget are now one combined `AbortSignal`, and the budget covers reading the response body too (a slow body is a timeout instead of a "malformed response"). Streamed answers use two budgets — a hard cap plus an idle guard that only real deltas reset, so keep-alive comments cannot hold a stalled answer open. Every budget is configurable: `VN_SUMMARY_TIMEOUT_MS`, `VN_TRANSCRIPTION_TIMEOUT_MS`, `VN_ASK_TIMEOUT_MS`, `VN_ASK_IDLE_TIMEOUT_MS`, `VN_EMBEDDING_TIMEOUT_MS`.
+- 02c3679: zh: 修复会话页左侧栏会话列表出现横向滚动条的问题：创建时间并入标题下方的元信息行（悬停可看完整日期），改为单列表格布局，过长会话标题以省略号截断。
+  en: Fix a horizontal scrollbar in the sessions sidebar list: the created time now folds into the meta line under the title (hover shows the full date), the table is single-column, and overly long session titles ellipsize instead of widening the rail.
+
 ## 0.4.9
 
 ### Patch Changes
