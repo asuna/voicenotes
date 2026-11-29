@@ -117,7 +117,7 @@ test.describe.serial('Ask AI', () => {
     // The answer renders as Markdown, and its `[1]` marker is a live citation
     // (a seek button here) rather than raw brackets in the text.
     await expect(page.getByTestId('ask-answer')).toBeVisible();
-    await expect(page.getByTestId('ask-answer').getByTestId('ask-citation')).toHaveCount(1);
+    await expect(page.getByTestId('ask-answer').getByTestId('ask-citation')).toHaveCount(2);
     // A transcript source is labelled with its time only; clicking it seeks the
     // shared player instead of navigating.
     const timeChip = page
@@ -307,5 +307,29 @@ test.describe.serial('Ask AI', () => {
     await page.goto(`/sessions?selected=${sessionId}&tab=ask`);
     await expect(page.getByTestId('ask-chat')).toContainText('This is the mock answer.');
     await expect(page.getByTestId('ask-input')).toHaveValue('再多问一句，但先不发出去');
+  });
+
+  test('lists only the sources the answer actually cites', async ({ page }, testInfo) => {
+    const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+    testInfo.skip(!mockBase, 'mock provider URL not provided');
+    test.skip(!sessionId, 'session ask test did not create a session');
+    await signIn(page);
+    // /asksources/ answers citing one passage while retrieval hands it several.
+    await configureProvider(page, mockBase!, 'summary', 'gpt-4o-mini', 'asksources');
+
+    await page.goto(`/sessions?selected=${sessionId}&tab=ask`);
+    await page.getByTestId('ask-input').fill('引用来源和正文对不上？');
+    await page.getByTestId('ask-send').click();
+    const answer = page.getByTestId('ask-answer');
+    await expect(answer).toContainText('Only the first passage is cited', { timeout: 30_000 });
+
+    // Retrieval returns a note chunk and transcript chunks; only the cited one
+    // is listed, so the panel cannot claim more sources than the text uses.
+    await expect(page.getByTestId('ask-citation')).toHaveCount(1);
+    await expect(page.getByTestId('ask-source')).toHaveCount(1);
+    await expect(page.getByTestId('ask-source').first()).toContainText('[1]');
+
+    // Restore the default summary base for the rest of the suite.
+    await configureProvider(page, mockBase!, 'summary', 'gpt-4o-mini');
   });
 });

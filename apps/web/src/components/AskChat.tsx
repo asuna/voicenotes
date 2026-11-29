@@ -102,6 +102,26 @@ function conversationTitle(messages: ChatMessage[]): string {
   return title.slice(0, 80);
 }
 
+/** `[n]` markers the answer actually points at. */
+function citedIndices(content: string): Set<number> {
+  const indices = new Set<number>();
+  for (const match of content.matchAll(/\[(\d+)\]/g)) indices.add(Number(match[1]));
+  return indices;
+}
+
+/**
+ * The sources worth listing under an answer: the ones its `[n]` markers point
+ * at. Retrieval hands the model more passages than it cites, so listing them
+ * all made the panel claim fifteen sources for a two-citation answer; a model
+ * that cites nothing falls back to the full list.
+ */
+function listedSources(message: ChatMessage): AskSource[] {
+  if (message.sources.length === 0) return [];
+  const cited = citedIndices(message.content);
+  if (cited.size === 0) return message.sources;
+  return message.sources.filter((source) => cited.has(source.index));
+}
+
 function formatClock(ms: number | undefined): string {
   if (ms === undefined) return '';
   const total = Math.floor(ms / 1000);
@@ -331,8 +351,8 @@ export function AskChat({
           messages: exportable.map((message) => ({
             role: message.role,
             text: message.content,
-            ...(message.sources.length > 0
-              ? { sources: message.sources.map((source) => sourceLabel(dict, source)) }
+            ...(listedSources(message).length > 0
+              ? { sources: listedSources(message).map((source) => sourceLabel(dict, source)) }
               : {}),
           })),
         }),
@@ -513,7 +533,7 @@ export function AskChat({
                         )}
                       </div>
                     )}
-                    {message.sources.length > 0 ? (
+                    {listedSources(message).length > 0 ? (
                       <div className="mt-2">
                         <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-fg-muted">
                           <Icon name="note" size={12} />
@@ -523,7 +543,7 @@ export function AskChat({
                           ) : null}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
-                          {message.sources.map((source) => (
+                          {listedSources(message).map((source) => (
                             <SourceChip
                               key={`${source.index}-${source.kind}-${source.voiceSessionId}-${source.startMs ?? 0}`}
                               dict={dict}

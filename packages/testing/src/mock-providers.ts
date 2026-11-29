@@ -183,10 +183,13 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
         'cache-control': 'no-cache',
         connection: 'keep-alive',
       });
-      // /askcode/ streams a marker inside inline code, which must stay literal.
+      // /askcode/ streams a marker inside inline code, which must stay literal;
+      // /asksources/ cites one passage while retrieval returns several.
       const chunks = url.includes('/askcode/')
         ? ['项目白板 [1] 与代码 `[8]`。']
-        : ['This is the ', 'mock answer. ', '[1]'];
+        : url.includes('/asksources/')
+          ? ['Only the first passage is cited [1].']
+          : ['This is the ', 'mock answer. ', '[1] [2]'];
       for (const text of chunks) {
         response.write(
           `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`,
