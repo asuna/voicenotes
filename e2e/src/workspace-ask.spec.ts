@@ -38,6 +38,7 @@ async function configureProvider(
   mockBase: string,
   capability: 'transcription' | 'summary' | 'embedding',
   model: string,
+  scenario = '',
 ): Promise<void> {
   const response = await page.request.put('/api/settings/provider-configs', {
     headers: { 'x-csrf-token': await currentCsrf(page) },
@@ -46,7 +47,7 @@ async function configureProvider(
       capability,
       provider: 'openai',
       model,
-      baseUrl: `${mockBase}/openai/v1`,
+      baseUrl: `${mockBase}${scenario ? `/${scenario}` : ''}/openai/v1`,
       credential: 'good-key',
     },
   });
@@ -239,5 +240,38 @@ test.describe.serial('Ask AI', () => {
       headers: { 'x-csrf-token': await currentCsrf(page) },
       data: { retrievalMode: 'keyword' },
     });
+  });
+
+  test('gives every inline citation one look and leaves code spans alone', async ({ page }, testInfo) => {
+    const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+    testInfo.skip(!mockBase, 'mock provider URL not provided');
+    await signIn(page);
+    // /askcode/ streams an answer with a live marker and a marker inside code.
+    await configureProvider(page, mockBase!, 'summary', 'gpt-4o-mini', 'askcode');
+
+    await page.goto('/ask');
+    await page.getByTestId('ask-input').fill('电视墙是怎么做的？');
+    await page.getByTestId('ask-send').click();
+    const answer = page.getByTestId('ask-answer');
+    await expect(answer).toContainText('项目白板', { timeout: 30_000 });
+
+    // A transcript marker is a seek button and a note marker is a link, but
+    // both carry the same citation class, so the prose reads uniformly.
+    const citations = page.getByTestId('ask-citation');
+    await expect(citations).toHaveCount(1);
+    await expect(citations.first()).toHaveClass(/ask-citation/);
+    const shape = await citations.first().evaluate((el) => el.tagName);
+    expect(['A', 'BUTTON']).toContain(shape);
+
+    // A backticked marker is a code sample: it stays literal and is not turned
+    // into Markdown link syntax.
+    await expect(answer.locator('code')).toHaveText('[8]');
+    await expect(answer).not.toContainText('](#cite-');
+
+    // The source list below keeps its own pill look.
+    await expect(page.getByTestId('ask-source').first()).toBeVisible();
+
+    // Restore the default summary base for the rest of the suite.
+    await configureProvider(page, mockBase!, 'summary', 'gpt-4o-mini');
   });
 });

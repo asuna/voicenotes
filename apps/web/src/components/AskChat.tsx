@@ -434,7 +434,8 @@ function SourceChip({
 /**
  * Turns `[n]` markers into in-document links before Markdown parsing, so a
  * citation inside bold text, a bullet or a paragraph still becomes a chip.
- * Fenced code keeps its brackets: `[0]` in a snippet is not a citation.
+ * Code keeps its brackets, fenced or inline: `[0]` in a snippet is not a
+ * citation.
  */
 function linkCitations(text: string): string {
   let fenced = false;
@@ -446,13 +447,22 @@ function linkCitations(text: string): string {
         return line;
       }
       if (fenced) return line;
-      return line.replace(/\[(\d+)\](?!\()/g, (_match, index: string) => `[\\[${index}\\]](#cite-${index})`);
+      // Inline code keeps its brackets too: `[8]` in a snippet is not a citation.
+      return line
+        .split(/(`+[^`]*`+)/)
+        .map((segment, position) =>
+          position % 2 === 1
+            ? segment
+            : segment.replace(/\[(\d+)\](?!\()/g, (_match, index: string) => `[\\[${index}\\]](#cite-${index})`),
+        )
+        .join('');
     })
     .join('\n');
 }
 
 const CITATION_HREF = '#cite-';
-const CITATION_CLASS = 'mx-0.5 inline-flex align-baseline text-[0.7rem] font-semibold text-accent hover:underline';
+/** One look for link, seek button and unlinked marker (see .ask-citation). */
+const CITATION_CLASS = 'ask-citation';
 
 /**
  * Assistant answers arrive as Markdown (models emit bullets, bold and tables

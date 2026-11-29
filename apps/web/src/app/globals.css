@@ -538,6 +538,25 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .ask-answer pre { padding: 0.7rem 0.8rem; font-size: 0.8rem; }
 .ask-answer table { font-size: 0.82rem; }
 .ask-answer th, .ask-answer td { padding: 0.35rem 0.5rem; }
+/* Inline answer citations: the transcript marker (button), the note marker
+   (link) and an unknown marker (span) share one look. The button resets the UA
+   chrome, otherwise it alone renders as a boxed control in the prose. */
+.ask-citation {
+  display: inline;
+  margin-inline: 0.15rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: inherit;
+  vertical-align: baseline;
+  text-decoration: none;
+}
+.ask-citation:hover { text-decoration: underline; }
+.ask-citation:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 /* The regenerate control sits at the top of the note card, above the note. */
 .note-preview-controls { margin: 0 0 1.5rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--border); }
 .note-preview-controls > .error-banner { margin-top: 1rem; }
