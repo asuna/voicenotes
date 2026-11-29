@@ -538,9 +538,9 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .ask-answer pre { padding: 0.7rem 0.8rem; font-size: 0.8rem; }
 .ask-answer table { font-size: 0.82rem; }
 .ask-answer th, .ask-answer td { padding: 0.35rem 0.5rem; }
-/* Inline answer citations: the transcript marker (button), the note marker
-   (link) and an unknown marker (span) share one look. The button resets the UA
-   chrome, otherwise it alone renders as a boxed control in the prose. */
+/* Inline answer citations: a known marker (link) and an unknown one (span)
+   share one look, so the prose stays uniform. The button reset is kept for any
+   future inline control that borrows this class. */
 .ask-citation {
   display: inline;
   margin-inline: 0.15rem;

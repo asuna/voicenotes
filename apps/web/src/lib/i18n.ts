@@ -305,6 +305,7 @@ interface Dict {
     uncitedSources: string;
     showUncitedSources: string;
     hideUncitedSources: string;
+    playMoment: string;
   };
   settings: {
     title: string;
@@ -1229,6 +1230,7 @@ const zh: Dict = {
     uncitedSources: '未被引用的检索片段（{count}）',
     showUncitedSources: '显示其余 {count} 条（可跳转录音）',
     hideUncitedSources: '收起其余片段',
+    playMoment: '播放这段录音',
   },
   settings: {
     title: '设置',
@@ -2023,6 +2025,7 @@ const en: Dict = {
     uncitedSources: 'Also retrieved, not cited ({count})',
     showUncitedSources: 'Show {count} more (jump to the audio)',
     hideUncitedSources: 'Hide the other passages',
+    playMoment: 'Play this moment',
   },
   settings: {
     title: 'Settings',

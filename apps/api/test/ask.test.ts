@@ -4,7 +4,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import { notes } from '@voicenotes/db';
 import { startApiHarness, type ApiHarness } from './harness.js';
 
 const execFileAsync = promisify(execFile);
@@ -166,8 +167,31 @@ describe('Ask AI (full-app seam)', () => {
     expect(sources.some((source) => source.kind === 'transcript')).toBe(true);
     expect(sources.some((source) => typeof source.startMs === 'number')).toBe(true);
 
-    expect(answerText(frames)).toBe('This is the mock answer. [1]');
+    expect(answerText(frames)).toBe('This is the mock answer. [1] [2]');
     expect(frames.at(-1)?.event).toBe('done');
+  });
+
+  it('anchors a note passage to the recording moment it paraphrases', async () => {
+    const client = await configuredClient();
+    const voiceSessionId = await completedSession(client);
+
+    // The mock note is unrelated to the mock transcript, so give it a line the
+    // transcript actually said; ask sources carry the moment for note passages.
+    await harness.db
+      .update(notes)
+      .set({ plaintext: 'Overview\n• Let us begin the review.\n• The pipeline ships next week.' })
+      .where(eq(notes.voiceSessionId, voiceSessionId));
+
+    const response = await client.post(`/api/sessions/${voiceSessionId}/ask`, {
+      question: 'What did the review start with?',
+    });
+    expect(response.status).toBe(200);
+    const sources = parseSse(await response.text()).find((frame) => frame.event === 'sources')!.data
+      .sources as Array<{ kind: string; startMs?: number; excerpt: string }>;
+    const noteSource = sources.find((source) => source.kind === 'note');
+    expect(noteSource).toBeDefined();
+    // "Let us begin the review" vs "Let's begin the review." at 2 s.
+    expect(noteSource!.startMs).toBe(2_000);
   });
 
   it('answers workspace questions from the sessions that match the question', async () => {
@@ -191,7 +215,7 @@ describe('Ask AI (full-app seam)', () => {
     expect(sourcesFrame!.data.mode).toBe('keyword');
     const sources = sourcesFrame!.data.sources as Array<{ voiceSessionId: string }>;
     expect(sources.some((source) => source.voiceSessionId === budgetSession)).toBe(true);
-    expect(answerText(frames)).toBe('This is the mock answer. [1]');
+    expect(answerText(frames)).toBe('This is the mock answer. [1] [2]');
     expect(frames.at(-1)?.event).toBe('done');
   });
 
@@ -212,7 +236,7 @@ describe('Ask AI (full-app seam)', () => {
     const sources = sourcesFrame!.data.sources as Array<{ voiceSessionId: string }>;
     expect(sources.length).toBeGreaterThan(0);
     expect(sources.some((source) => source.voiceSessionId === voiceSessionId)).toBe(true);
-    expect(answerText(frames)).toBe('This is the mock answer. [1]');
+    expect(answerText(frames)).toBe('This is the mock answer. [1] [2]');
 
     const afterFirstAsk = await chunkCount();
     expect(afterFirstAsk).toBeGreaterThan(0);

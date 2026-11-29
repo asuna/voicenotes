@@ -120,6 +120,90 @@ const MAX_MATCH_WINDOW = 4;
  * more of it (0.5 for one segment, 0.65 for two, 0.8 for three, 0.95 for four). */
 const WINDOW_STRICTNESS = 0.15;
 
+/** Case/punctuation-insensitive form used by both matchers, so "Q4 路线图"
+ * matches "q4路线图?". */
+function normalizeForMatch(value: string): string {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
+/** Unique character bigrams — the similarity unit for fuzzy anchoring. */
+function charBigrams(value: string): Set<string> {
+  const grams = new Set<string>();
+  for (let index = 0; index < value.length - 1; index += 1) grams.add(value.slice(index, index + 2));
+  return grams;
+}
+
+/** Share of the label's bigrams present in a window; window-length-insensitive. */
+function bigramContainment(labelGrams: Set<string>, into: Set<string>): number {
+  if (labelGrams.size === 0) return 0;
+  let hits = 0;
+  for (const gram of labelGrams) if (into.has(gram)) hits += 1;
+  return hits / labelGrams.size;
+}
+
+/** How far a window clears the bar for its width; negative means it does not.
+ * An exact substring counts as full containment. */
+function windowMargin(
+  windowText: string,
+  labelNorm: string,
+  labelGrams: Set<string>,
+  windowGrams: Set<string>,
+  width: number,
+  threshold = FUZZY_ANCHOR_THRESHOLD,
+): number {
+  const contained = windowText.includes(labelNorm)
+    ? 1
+    : bigramContainment(labelGrams, windowGrams);
+  return contained - (threshold + WINDOW_STRICTNESS * (width - 1));
+}
+
+/** Citations need stronger evidence than a mind-map label: a heading or a two
+ * word bullet otherwise overlaps unrelated speech often enough to anchor. */
+const CITATION_ANCHOR_THRESHOLD = 0.75;
+
+/**
+ * The transcript moment a piece of text most likely came from, or null when no
+ * window clears the bar. Same tiered matcher as the mind map (exact substring,
+ * then character-bigram containment with a width-strictness bar) but WITHOUT
+ * interpolation: a citation must never invent a moment it cannot support.
+ */
+export function findTextMoment(
+  text: string,
+  segments: MindMapTimestampSource[],
+): number | null {
+  const labelNorm = normalizeForMatch(text);
+  if (labelNorm === '') return null;
+  const labelGrams = charBigrams(labelNorm);
+  if (labelGrams.size === 0) return null;
+
+  const flat = [...segments]
+    .sort((left, right) => left.startMs - right.startMs)
+    .map((segment) => normalizeForMatch(segment.text));
+
+  let best = { score: 0, index: -1 };
+  for (let start = 0; start < flat.length; start += 1) {
+    let windowText = '';
+    for (let width = 1; width <= MAX_MATCH_WINDOW && start + width <= flat.length; width += 1) {
+      windowText += flat[start + width - 1]!;
+      const margin = windowMargin(
+        windowText,
+        labelNorm,
+        labelGrams,
+        charBigrams(windowText),
+        width,
+        CITATION_ANCHOR_THRESHOLD,
+      );
+      // Strictly greater keeps the earliest, tightest window.
+      if (margin > best.score) best = { score: margin, index: start };
+    }
+  }
+  if (best.index < 0) return null;
+  return segments.slice().sort((left, right) => left.startMs - right.startMs)[best.index]?.startMs ?? null;
+}
+
 /**
  * Anchors outline nodes to the recording with a tiered, purely mechanical
  * matcher (no LLM guesswork), so every timestamp is a real segment start:
@@ -142,30 +226,11 @@ export function attachMindMapTimestamps(
   node: MindMapNode,
   segments: MindMapTimestampSource[],
 ): MindMapNode {
-  const normalize = (value: string): string =>
-    value
-      .normalize('NFKC')
-      .toLowerCase()
-      .replace(/[\s\p{P}\p{S}]+/gu, '');
-  /** Unique character bigrams — the similarity unit for fuzzy anchoring. */
-  const bigrams = (value: string): Set<string> => {
-    const grams = new Set<string>();
-    for (let index = 0; index < value.length - 1; index += 1) grams.add(value.slice(index, index + 2));
-    return grams;
-  };
-  /** Share of the label's bigrams present in a window; window-length-insensitive. */
-  const containment = (labelGrams: Set<string>, into: Set<string>): number => {
-    if (labelGrams.size === 0) return 0;
-    let hits = 0;
-    for (const gram of labelGrams) if (into.has(gram)) hits += 1;
-    return hits / labelGrams.size;
-  };
-
   // Timeline order: interpolation steps through these indexes, so an index has
   // to be a point in time.
   const flat = [...segments]
     .sort((left, right) => left.startMs - right.startMs)
-    .map((segment) => ({ startMs: segment.startMs, norm: normalize(segment.text) }));
+    .map((segment) => ({ startMs: segment.startMs, norm: normalizeForMatch(segment.text) }));
 
   // Outline (pre-)order decides where an unanchored node lands: it is a point
   // between the resolved nodes around it in the outline, not in time.
@@ -176,8 +241,8 @@ export function attachMindMapTimestamps(
   };
   collect(node);
   const labels = nodes.map((current) => {
-    const norm = normalize(current.label);
-    return { norm, grams: bigrams(norm) };
+    const norm = normalizeForMatch(current.label);
+    return { norm, grams: charBigrams(norm) };
   });
   const best = nodes.map(() => ({ score: 0, index: -1 }));
 
@@ -187,7 +252,7 @@ export function attachMindMapTimestamps(
     let text = '';
     for (let width = 1; width <= MAX_MATCH_WINDOW && start + width <= flat.length; width += 1) {
       text += flat[start + width - 1]!.norm;
-      const windowGrams = bigrams(text);
+      const windowGrams = charBigrams(text);
       for (let label = 0; label < labels.length; label += 1) {
         const { norm, grams } = labels[label]!;
         // A one-character label is too weak a signal to anchor anywhere.
@@ -195,8 +260,7 @@ export function attachMindMapTimestamps(
         // Widen the window only as far as the evidence justifies: the score is the
         // label share above that width's bar, so a tight window beats a wide one
         // that merely reaches the same overlap.
-        const margin = (text.includes(norm) ? 1 : containment(grams, windowGrams))
-          - (FUZZY_ANCHOR_THRESHOLD + WINDOW_STRICTNESS * (width - 1));
+        const margin = windowMargin(text, norm, grams, windowGrams, width);
         if (margin < 0) continue;
         // Strictly greater keeps the earliest start, and within one start the
         // tightest window, because starts then widths are visited in that order.

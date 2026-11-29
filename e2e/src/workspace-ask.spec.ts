@@ -118,20 +118,29 @@ test.describe.serial('Ask AI', () => {
     // (a seek button here) rather than raw brackets in the text.
     await expect(page.getByTestId('ask-answer')).toBeVisible();
     await expect(page.getByTestId('ask-answer').getByTestId('ask-citation')).toHaveCount(2);
-    // A transcript source is labelled with its time only; clicking it seeks the
-    // shared player instead of navigating.
-    const timeChip = page
+    // The text and the recording are cited separately: the audio chip seeks the
+    // shared player, the text chip opens the transcript at that same moment.
+    const audioChip = page
+      .getByTestId('ask-audio')
+      .filter({ hasText: /\d+:\d{2}/ })
+      .first();
+    await expect(audioChip).toBeVisible();
+    const clock = ((await audioChip.innerText()).match(/\d+:\d{2}/) ?? ['0:00'])[0]!;
+    const expectedSeconds = Number(clock.split(':')[0]) * 60 + Number(clock.split(':')[1]);
+    await audioChip.click();
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector('audio')?.currentTime ?? -1), {
+        timeout: 15_000,
+      })
+      .toBeGreaterThanOrEqual(expectedSeconds);
+
+    const textChip = page
       .getByTestId('ask-source')
       .filter({ hasText: /^\[\d+\]\s*\d+:\d{2}$/ })
       .first();
-    await expect(timeChip).toBeVisible();
-    await timeChip.click();
-    await expect(page).toHaveURL(new RegExp(`selected=${sessionId}`));
-    const seeked = await page.evaluate(() => {
-      const audio = document.querySelector('audio');
-      return audio ? audio.currentTime : -1;
-    });
-    expect(seeked).toBeGreaterThanOrEqual(0);
+    await expect(textChip).toBeVisible();
+    await textChip.click();
+    await expect(page).toHaveURL(/tab=transcript&t=\d+/);
   });
 
   test('a note citation marks the paragraphs it came from', async ({ page }, testInfo) => {
@@ -330,17 +339,14 @@ test.describe.serial('Ask AI', () => {
     await expect(page.getByTestId('ask-source').first()).toContainText('[1]');
 
     // The passages the answer did not quote stay one click away: a conclusion
-    // can still be played back from the transcript chip it lands on.
+    // can still be played back from the audio chip of the transcript passage.
     await page.getByTestId('ask-sources-expand').click();
-    const extraTimeChip = page
-      .getByTestId('ask-source')
-      .filter({ hasText: /^\[\d+\]\s*\d+:\d{2}$/ })
-      .first();
-    await expect(extraTimeChip).toBeVisible();
-    const extraClock = ((await extraTimeChip.innerText()).match(/\d+:\d{2}/) ?? ['0:00'])[0]!;
+    const extraAudio = page.getByTestId('ask-audio').first();
+    await expect(extraAudio).toBeVisible();
+    const extraClock = ((await extraAudio.innerText()).match(/\d+:\d{2}/) ?? ['0:00'])[0]!;
     const extraSeconds =
       Number(extraClock.split(':')[0]) * 60 + Number(extraClock.split(':')[1]);
-    await extraTimeChip.click();
+    await extraAudio.click();
     await expect
       .poll(() => page.evaluate(() => document.querySelector('audio')?.currentTime ?? -1), {
         timeout: 15_000,

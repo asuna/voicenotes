@@ -111,7 +111,7 @@ _Avoid_: Public Note, Shared Session
 ### Ask AI
 
 **Ask AI（问答）**:
-A grounded answer generated from numbered transcript and note passages the asker can already read. Session ask reads one voice session; workspace ask reads the whole workspace knowledge base. Answers are never saved as domain content. Retrieval hands the model more passages than it cites, and only the passages an answer marks with `[n]` are listed as its **Cited Sources** — the list never claims more than the text uses, falls back to the full retrieval set when the answer cites nothing, and keeps the remaining passages one toggle away so any conclusion can still be played back.
+A grounded answer generated from numbered transcript and note passages the asker can already read. Session ask reads one voice session; workspace ask reads the whole workspace knowledge base. Answers are never saved as domain content. Retrieval hands the model more passages than it cites, and only the passages an answer marks with `[n]` are listed as its **Cited Sources** — the list never claims more than the text uses, falls back to the full retrieval set when the answer cites nothing, and keeps the remaining passages one toggle away. Text and recording are separate actions: a citation opens the text, while each source's audio chip plays the moment it came from — note passages carry the transcript moment they paraphrase, matched mechanically and never interpolated.
 _Avoid_: Chatbot, Assistant
 
 **Knowledge Base（知识库）**:

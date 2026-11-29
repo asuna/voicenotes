@@ -94,7 +94,10 @@ function exportLabel(format: ChatExportFormat, dict: Dictionary): string {
 function sourceLabel(dict: Dictionary, source: AskSource): string {
   const clock = formatClock(source.startMs);
   const label = source.kind === 'note' ? dict.ask.sourceNote : clock || dict.ask.sourceTranscript;
-  return `[${source.index}] ${label} · ${source.sessionTitle}`;
+  // A note passage can carry the moment it paraphrases, so the exported
+  // citation records where it is in the recording too.
+  const at = clock ? ` ${clock}` : '';
+  return `[${source.index}] ${label}${at} · ${source.sessionTitle}`;
 }
 
 function conversationTitle(messages: ChatMessage[]): string {
@@ -140,9 +143,7 @@ const NOTE_HIGHLIGHT_CHARS = 400;
 function sourceHref(source: AskSource): string {
   const tab = source.kind === 'note' ? 'note' : 'transcript';
   const moment =
-    source.kind === 'transcript' && source.startMs !== undefined
-      ? `&t=${Math.max(0, Math.round(source.startMs))}`
-      : '';
+    source.startMs !== undefined ? `&t=${Math.max(0, Math.round(source.startMs))}` : '';
   const highlight =
     source.kind === 'note' && source.excerpt
       ? `&hl=${encodeURIComponent(source.excerpt.slice(0, NOTE_HIGHLIGHT_CHARS))}`
@@ -519,7 +520,7 @@ export function AskChat({
                     ) : (
                       <div className="rounded-xl border border-border bg-surface px-3 py-2">
                         {message.content ? (
-                          <AnswerBody content={message.content} sources={message.sources} onSeek={onSeek} />
+                          <AnswerBody content={message.content} sources={message.sources} />
                         ) : message.stopped ? (
                           <span className="text-xs text-fg-muted">{dict.ask.stop}</span>
                         ) : (
@@ -603,9 +604,12 @@ function SourcesPanel({
           <span className="rounded bg-surface px-1 text-[10px]">vector</span>
         ) : null}
       </div>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         {listed.map((source) => (
-          <SourceChip key={chipKey(source)} dict={dict} source={source} onSeek={onSeek} />
+          <span key={chipKey(source)} className="inline-flex items-center gap-1">
+            <SourceChip dict={dict} source={source} />
+            <AudioChip dict={dict} source={source} onSeek={onSeek} />
+          </span>
         ))}
       </div>
       {uncited.length === 0 ? null : expanded ? (
@@ -613,9 +617,12 @@ function SourcesPanel({
           <p className="mb-1 mt-2 text-[11px] text-fg-muted">
             {fill(dict.ask.uncitedSources, { count: uncited.length })}
           </p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             {uncited.map((source) => (
-              <SourceChip key={chipKey(source)} dict={dict} source={source} onSeek={onSeek} />
+              <span key={chipKey(source)} className="inline-flex items-center gap-1">
+                <SourceChip dict={dict} source={source} />
+                <AudioChip dict={dict} source={source} onSeek={onSeek} />
+              </span>
             ))}
           </div>
           <button
@@ -641,15 +648,7 @@ function SourcesPanel({
   );
 }
 
-function SourceChip({
-  dict,
-  source,
-  onSeek,
-}: {
-  dict: Dictionary;
-  source: AskSource;
-  onSeek?: (ms: number) => void;
-}) {
+function SourceChip({ dict, source }: { dict: Dictionary; source: AskSource }) {
   const clock = source.startMs === undefined ? null : formatClock(source.startMs);
   // A transcript citation is the moment it came from; the kind and session name
   // stay in the tooltip, so the chip is just the time you can jump to.
@@ -659,24 +658,51 @@ function SourceChip({
   }`;
   const className =
     'inline-flex max-w-[260px] items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-fg-muted no-underline hover:text-fg';
-  if (onSeek && source.startMs !== undefined) {
+  return (
+    <a className={className} href={sourceHref(source)} title={title} data-testid="ask-source">
+      <span className="font-semibold text-accent">[{source.index}]</span>
+      <span className="truncate">{label}</span>
+    </a>
+  );
+}
+
+/**
+ * The recording side of a source. Note passages get the moment they paraphrase
+ * (matched server-side), so every cited passage can be listened to next to the
+ * text chip without the two sharing one click.
+ */
+function AudioChip({
+  dict,
+  source,
+  onSeek,
+}: {
+  dict: Dictionary;
+  source: AskSource;
+  onSeek?: (ms: number) => void;
+}) {
+  if (source.startMs === undefined) return null;
+  const clock = formatClock(source.startMs);
+  const title = `${dict.ask.playMoment} · ${source.sessionTitle} ${clock}`;
+  const className =
+    'inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-accent no-underline hover:text-fg';
+  if (onSeek) {
     return (
       <button
         type="button"
         className={className}
         title={title}
-        data-testid="ask-source"
         onClick={() => onSeek(source.startMs!)}
+        data-testid="ask-audio"
       >
-        <span className="font-semibold text-accent">[{source.index}]</span>
-        <span className="truncate">{label}</span>
+        <Icon name="play" size={11} />
+        <span>{clock}</span>
       </button>
     );
   }
   return (
-    <a className={className} href={sourceHref(source)} title={title} data-testid="ask-source">
-      <span className="font-semibold text-accent">[{source.index}]</span>
-      <span className="truncate">{label}</span>
+    <a className={className} href={sourceHref(source)} title={title} data-testid="ask-audio">
+      <Icon name="play" size={11} />
+      <span>{clock}</span>
     </a>
   );
 }
@@ -711,7 +737,7 @@ function linkCitations(text: string): string {
 }
 
 const CITATION_HREF = '#cite-';
-/** One look for link, seek button and unlinked marker (see .ask-citation). */
+/** One look for a citation link and an unlinked marker (see .ask-citation). */
 const CITATION_CLASS = 'ask-citation';
 
 /**
@@ -720,15 +746,7 @@ const CITATION_CLASS = 'ask-citation';
  * markers stay interactive: session scope seeks the shared player, workspace
  * scope opens the cited session. Ordinary links open outside the app.
  */
-function AnswerBody({
-  content,
-  sources,
-  onSeek,
-}: {
-  content: string;
-  sources: AskSource[];
-  onSeek?: (ms: number) => void;
-}) {
+function AnswerBody({ content, sources }: { content: string; sources: AskSource[] }) {
   const markdown = useMemo(() => linkCitations(content), [content]);
   return (
     <div className="markdown-body ask-answer" data-testid="ask-answer">
@@ -741,19 +759,9 @@ function AnswerBody({
               const source = sources.find((candidate) => candidate.index === index);
               // A marker the model invented has nothing to open: keep the text.
               if (!source) return <span className={CITATION_CLASS}>{children}</span>;
-              if (onSeek && source.startMs !== undefined) {
-                return (
-                  <button
-                    type="button"
-                    className={CITATION_CLASS}
-                    title={source.sessionTitle}
-                    onClick={() => onSeek(source.startMs!)}
-                    data-testid="ask-citation"
-                  >
-                    {children}
-                  </button>
-                );
-              }
+              // The citation points at the TEXT it came from (note excerpt or
+              // transcript moment); listening is a separate control, so the two
+              // are never conflated.
               return (
                 <a
                   className={CITATION_CLASS}

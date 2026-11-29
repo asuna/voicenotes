@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, isNull, or, sql } from 'drizzle-orm';
-import type { AskSource } from '@voicenotes/domain';
+import { findTextMoment, type AskSource } from '@voicenotes/domain';
 import {
   notes,
   speakers,
@@ -290,6 +290,29 @@ export async function loadSessionContent(
   };
 }
 
+/** Lines too short to anchor: a heading or a single word also appears by
+ * accident, and a citation must not point at the wrong minute. */
+const MIN_ANCHOR_CHARS = 10;
+
+/**
+ * The recording moment a note excerpt came from. The note is generated from the
+ * same transcript, so its bullet lines are paraphrases the matcher can anchor;
+ * the first line that clears the bar wins, and an excerpt nothing matches stays
+ * without a moment (a citation must not invent one).
+ */
+function noteMoment(excerpt: string, content: SessionContent): number | null {
+  const segments = content.transcript?.segments;
+  if (!segments || segments.length === 0) return null;
+  const sources = segments.map((segment) => ({ text: segment.text, startMs: segment.startMs }));
+  for (const line of excerpt.split('\n')) {
+    const text = line.replace(/^[-*•]\s*/, '').trim();
+    if ([...text].length < MIN_ANCHOR_CHARS) continue;
+    const moment = findTextMoment(text, sources);
+    if (moment !== null) return moment;
+  }
+  return null;
+}
+
 function sourcesForSession(
   content: SessionContent,
   terms: string[],
@@ -306,11 +329,15 @@ function sourcesForSession(
         ? [...noteChunks].sort((a, b) => scoreText(b, terms) - scoreText(a, terms))
         : noteChunks;
     for (const chunk of ranked.slice(0, noteLimit)) {
+      // A note passage carries the moment it paraphrases, so its citation can
+      // be listened to as well as read.
+      const moment = noteMoment(chunk, content);
       sources.push({
         index,
         kind: 'note',
         voiceSessionId: content.id,
         sessionTitle: content.title,
+        ...(moment !== null ? { startMs: moment } : {}),
         excerpt: chunk.slice(0, EXCERPT_CHARS),
       });
       index += 1;
