@@ -1,5 +1,5 @@
 import type { EmbeddingAdapter, EmbeddingInput } from '@voicenotes/domain';
-import { isAbortError, providerSignal } from '../../lib/provider-call.js';
+import { isAbortError, networkErrorDetail, providerSignal } from '../../lib/provider-call.js';
 import { ProviderStageError } from '../processing/transcription-adapters.js';
 
 const EMBEDDING_TIMEOUT_MS = 60_000;
@@ -71,7 +71,11 @@ function openAiEmbeddingAdapter(provider: string): EmbeddingAdapter {
         if (isAbortError(error)) {
           throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
         }
-        throw new ProviderStageError('provider_unreachable', 'Provider could not be reached.');
+        throw new ProviderStageError(
+          'provider_unreachable',
+          'Provider could not be reached.',
+          networkErrorDetail(error),
+        );
       }
     },
   };
@@ -194,7 +198,11 @@ export async function streamChatAnswer(
         idle.signal.aborted ? 'Provider stopped streaming.' : 'Provider did not respond in time.',
       );
     }
-    throw new ProviderStageError('provider_unreachable', 'Provider could not be reached.');
+    throw new ProviderStageError(
+          'provider_unreachable',
+          'Provider could not be reached.',
+          networkErrorDetail(error),
+        );
   } finally {
     if (idleTimer) clearTimeout(idleTimer);
   }

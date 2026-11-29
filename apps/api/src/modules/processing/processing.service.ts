@@ -447,9 +447,16 @@ async function runSummaryStage(
     debugLog('summary_succeeded');
   } catch (error) {
     stopHeartbeat();
-    const stageError = error as { stageErrorCode?: string; message?: string };
+    const stageError = error as {
+      stageErrorCode?: string;
+      message?: string;
+      detail?: string;
+    };
     const errorCode = stageError.stageErrorCode ?? 'internal_error';
-    const summary = stageError.message ?? 'Processing failed.';
+    // The detail is a network/diagnostic code we produced (ECONNRESET, ...),
+    // never a provider body; it makes "could not be reached" actionable.
+    const base = stageError.message ?? 'Processing failed.';
+    const summary = stageError.detail ? `${base} (${stageError.detail})` : base;
     await finishAttempt('failed', errorCode, summary);
     await db
       .update(processingStages)
@@ -831,10 +838,16 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
   } catch (error) {
     stopHeartbeat();
     debugLog('failed', { code: (error as { stageErrorCode?: string }).stageErrorCode });
-    const stageError = error as { stageErrorCode?: string; message?: string };
+    const stageError = error as {
+      stageErrorCode?: string;
+      message?: string;
+      detail?: string;
+    };
     const errorCode = stageError.stageErrorCode ?? 'internal_error';
-    // Summary stays safe: error text we generate, never provider bodies.
-    const summary = stageError.message ?? 'Processing failed.';
+    // Summary stays safe: error text we generate, never provider bodies. The
+    // detail is our own network code (ECONNRESET, ...).
+    const base = stageError.message ?? 'Processing failed.';
+    const summary = stageError.detail ? `${base} (${stageError.detail})` : base;
     await finishAttempt('failed', errorCode, summary);
     await db
       .update(processingStages)

@@ -136,6 +136,8 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
       if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
       if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
       if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      // /nomodels/ serves chat but no model list: a summary probe must still pass.
+      if (url.includes('/nomodels/')) return respond(404, { error: { message: 'not found' } });
       if (isSlowAll) {
         setTimeout(() => respond(200, { object: 'list', data: [{ id: 'whisper-1' }] }), 6_000);
         return;
@@ -242,6 +244,9 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
     if (url.endsWith('/chat/completions')) {
       if (!authorized) return respond(401, { error: { message: 'bad key' } });
       if (url.includes('/ratelimited/')) return respond(429, { error: { message: 'rate limited' } });
+      // /chatfails/ answers the model list but not chat: the exact shape of a
+      // provider whose validation passes and whose generation fails.
+      if (url.includes('/chatfails/')) return respond(500, { error: { message: 'upstream unavailable' } });
       if (url.includes('/slowtx/')) {
         setTimeout(
           () =>

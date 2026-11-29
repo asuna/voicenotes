@@ -235,6 +235,7 @@ function CapabilityForm({
           {dict.providers.clear}
         </button>
       </div>
+      <p className="field-hint m-0">{dict.providers.validateHint}</p>
     </form>
   );
 }

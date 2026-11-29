@@ -391,6 +391,7 @@ interface Dict {
     credential: string;
     credentialHint: string;
     validate: string;
+    validateHint: string;
     save: string;
     clear: string;
     saving: string;
@@ -1404,6 +1405,8 @@ const zh: Dict = {
     credential: 'API 密钥',
     credentialHint: '留空表示保留已保存的密钥；输入空值即清除。',
     validate: '验证',
+    validateHint:
+      '摘要会真实调用一次模型（最多 1 token），因此能同时验证服务地址、模型和密钥；转录与嵌入只校验模型列表。',
     save: '保存',
     clear: '清除配置',
     saving: '保存中…',
@@ -2245,6 +2248,8 @@ const en: Dict = {
     credential: 'API key',
     credentialHint: 'Leave empty to keep the stored key; submit an empty value to clear it.',
     validate: 'Validate',
+    validateHint:
+      'Summary sends one real completion (1 token), so the URL, model and key are proven together; transcription and embeddings only check the model list.',
     save: 'Save',
     clear: 'Clear configuration',
     saving: 'Saving…',

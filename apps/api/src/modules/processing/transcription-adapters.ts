@@ -6,11 +6,17 @@ import {
   type TranscriptionAdapter,
   type TranscriptionResult,
 } from '@voicenotes/domain';
-import { isAbortError, providerSignal } from '../../lib/provider-call.js';
+import { isAbortError, networkErrorDetail, providerSignal } from '../../lib/provider-call.js';
 
-/** Errors from adapter calls, safe to surface as stage error codes. */
+/** Errors from adapter calls, safe to surface as stage error codes. `detail`
+ * carries a short network/diagnostic hint (a fetch error code such as
+ * ECONNRESET) that the attempt summary appends — never a provider body. */
 export class ProviderStageError extends Error {
-  constructor(readonly stageErrorCode: string, message: string) {
+  constructor(
+    readonly stageErrorCode: string,
+    message: string,
+    readonly detail?: string,
+  ) {
     super(message);
     this.name = 'ProviderStageError';
   }
@@ -79,7 +85,11 @@ export function openAiTranscriptionAdapter(): TranscriptionAdapter {
         if (isAbortError(error)) {
           throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
         }
-        throw new ProviderStageError('provider_unreachable', 'Provider could not be reached.');
+        throw new ProviderStageError(
+          'provider_unreachable',
+          'Provider could not be reached.',
+          networkErrorDetail(error),
+        );
       }
 
       if (!response.ok) throw mapHttpError(response.status);
@@ -236,7 +246,11 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
         if (isAbortError(error)) {
           throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
         }
-        throw new ProviderStageError('provider_unreachable', 'Provider could not be reached.');
+        throw new ProviderStageError(
+          'provider_unreachable',
+          'Provider could not be reached.',
+          networkErrorDetail(error),
+        );
       }
 
       if (!response.ok) throw mapHttpError(response.status);
@@ -378,7 +392,11 @@ export function microsoftTranscriptionAdapter(): TranscriptionAdapter {
         if (isAbortError(error)) {
           throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
         }
-        throw new ProviderStageError('provider_unreachable', 'Provider could not be reached.');
+        throw new ProviderStageError(
+          'provider_unreachable',
+          'Provider could not be reached.',
+          networkErrorDetail(error),
+        );
       }
 
       if (!response.ok) throw mapHttpError(response.status);

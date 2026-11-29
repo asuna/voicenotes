@@ -191,6 +191,95 @@ async function probeJson(
   }
 }
 
+/** A real model answer takes longer than a model-list probe; keep the test
+ * honest but bounded. */
+const CHAT_PROBE_TIMEOUT_MS = 20_000;
+
+/**
+ * POST {baseUrl}/chat/completions with a one-token prompt — the path the summary
+ * pipeline actually uses. A model-list probe alone passes on endpoints that
+ * cannot serve chat (a proxy whose upstream chat route is broken, a key without
+ * chat permission, an unknown model), which is how a "test passed" ends in
+ * provider_unreachable at generation time.
+ */
+export async function probeChatCompletion(
+  config: NormalizedProviderConfig,
+): Promise<ProviderValidationOutcome> {
+  if (!config.model) {
+    return { ok: false, reason: 'provider_invalid_config', message: 'A model is required.' };
+  }
+  const url = `${config.baseUrl.replace(/\/$/, '')}/chat/completions`;
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${config.credential ?? ''}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: config.model,
+        messages: [{ role: 'user', content: 'ping' }],
+        max_tokens: 1,
+        response_format: { type: 'json_object' },
+      }),
+      signal: AbortSignal.timeout(CHAT_PROBE_TIMEOUT_MS),
+    });
+    if (response.status === 401 || response.status === 403) {
+      return {
+        ok: false,
+        reason: 'provider_auth_failed',
+        message: 'Provider rejected the credential. Check the API key.',
+      };
+    }
+    if (response.status === 429) return providerRateLimited();
+    if (response.status >= 500) {
+      return {
+        ok: false,
+        reason: 'provider_unreachable',
+        message: `Provider reported a server error (HTTP ${response.status}) on the chat endpoint.`,
+      };
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        reason: 'provider_invalid_config',
+        message: `Chat completion was rejected (HTTP ${response.status}). Check the model and the key's permissions.`,
+      };
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(await response.text());
+    } catch {
+      return {
+        ok: false,
+        reason: 'provider_malformed_response',
+        message: 'Provider returned a response this integration cannot read.',
+      };
+    }
+    if (!Array.isArray((body as { choices?: unknown }).choices)) {
+      return {
+        ok: false,
+        reason: 'provider_malformed_response',
+        message: 'Provider returned an unexpected chat response shape.',
+      };
+    }
+    return { ok: true };
+  } catch (error) {
+    if (isAbortError(error)) {
+      return {
+        ok: false,
+        reason: 'provider_timeout',
+        message: `Provider did not answer the chat endpoint within ${CHAT_PROBE_TIMEOUT_MS / 1000}s.`,
+      };
+    }
+    return {
+      ok: false,
+      reason: 'provider_unreachable',
+      message: 'Provider chat endpoint could not be reached. Check the base URL and network.',
+    };
+  }
+}
+
 export function openAiAdapter(capability: Capability): ProviderAdapter {
   return {
     provider: 'openai',
@@ -199,7 +288,9 @@ export function openAiAdapter(capability: Capability): ProviderAdapter {
       if (!config.credential) {
         return { ok: false, reason: 'provider_invalid_config', message: 'API key is required.' };
       }
-      return probeOpenAiModels(config);
+      // Summary is the capability with a usable probe: a real (tiny) completion
+      // proves the credential, model and chat route together.
+      return capability === 'summary' ? probeChatCompletion(config) : probeOpenAiModels(config);
     },
   };
 }
@@ -245,7 +336,7 @@ export function openAiCompatibleAdapter(capability: 'summary' | 'embedding' = 's
       if (!config.credential) {
         return { ok: false, reason: 'provider_invalid_config', message: 'API key is required.' };
       }
-      return probeOpenAiModels(config);
+      return capability === 'summary' ? probeChatCompletion(config) : probeOpenAiModels(config);
     },
   };
 }

@@ -23,3 +23,20 @@ export function isAbortError(error: unknown): boolean {
   const name = (error as { name?: unknown }).name;
   return name === 'AbortError' || name === 'TimeoutError';
 }
+
+/**
+ * A short, safe diagnostic for a failed provider fetch: the underlying error
+ * code (ECONNRESET, ENOTFOUND, UND_ERR_SOCKET, ...) or a trimmed message.
+ * Request bodies, headers and credentials never appear here.
+ */
+export function networkErrorDetail(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const cause = (error as { cause?: { code?: unknown; message?: unknown } }).cause;
+  if (cause && typeof cause.code === 'string' && cause.code !== '') return cause.code.slice(0, 60);
+  const message = (error as { message?: unknown }).message;
+  if (typeof message === 'string' && message.trim() !== '') return message.trim().slice(0, 120);
+  if (cause && typeof cause.message === 'string' && cause.message.trim() !== '') {
+    return cause.message.trim().slice(0, 120);
+  }
+  return undefined;
+}

@@ -143,6 +143,46 @@ describe('provider configuration (full-app seam)', () => {
     expect(await wrongShape.json()).toMatchObject({ ok: false, reason: 'provider_malformed_response' });
   }, 30_000);
 
+  it('validates the summary capability through the chat endpoint it will use', async () => {
+    const { client } = await authedClient();
+    const base = {
+      scope: 'instance',
+      capability: 'summary',
+      provider: 'openai',
+      credential: 'good-key',
+      model: 'gpt-4o-mini',
+    };
+
+    // A real (one-token) completion against the mock.
+    const ok = await client.post('/api/settings/provider-configs/validate', {
+      ...base,
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+    });
+    expect(await ok.json()).toMatchObject({ ok: true });
+
+    // Chat works even though the endpoint serves no model list: the old
+    // `/models` probe failed here, the chat probe is what the pipeline needs.
+    const noModels = await client.post('/api/settings/provider-configs/validate', {
+      ...base,
+      baseUrl: `${harness.mockProviders.baseUrl}/nomodels/openai/v1`,
+    });
+    expect(await noModels.json()).toMatchObject({ ok: true });
+
+    // The model list answers but chat does not: validation must catch it here
+    // instead of letting generation fail with provider_unreachable.
+    const chatFails = await client.post('/api/settings/provider-configs/validate', {
+      ...base,
+      baseUrl: `${harness.mockProviders.baseUrl}/chatfails/openai/v1`,
+    });
+    expect(await chatFails.json()).toMatchObject({ ok: false, reason: 'provider_unreachable' });
+
+    const unreachable = await client.post('/api/settings/provider-configs/validate', {
+      ...base,
+      baseUrl: 'http://127.0.0.1:9/openai/v1',
+    });
+    expect(await unreachable.json()).toMatchObject({ ok: false, reason: 'provider_unreachable' });
+  }, 30_000);
+
   it('validates provider/capability compatibility', async () => {
     const { client } = await authedClient();
     const mismatch = await client.put('/api/settings/provider-configs', {

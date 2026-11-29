@@ -14,7 +14,7 @@ import {
   type SummaryAdapter,
   type SummaryResult,
 } from '@voicenotes/domain';
-import { isAbortError, providerSignal } from '../../lib/provider-call.js';
+import { isAbortError, networkErrorDetail, providerSignal } from '../../lib/provider-call.js';
 import { ProviderStageError } from './transcription-adapters.js';
 
 function mapHttpError(status: number): ProviderStageError {
@@ -346,7 +346,11 @@ function chatCompletionAdapter(provider: string): SummaryAdapter {
         if (isAbortError(error)) {
           throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
         }
-        throw new ProviderStageError('provider_unreachable', 'Provider could not be reached.');
+        throw new ProviderStageError(
+          'provider_unreachable',
+          'Provider could not be reached.',
+          networkErrorDetail(error),
+        );
       }
 
       if (!response.ok) throw mapHttpError(response.status);
