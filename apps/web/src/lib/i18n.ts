@@ -275,6 +275,9 @@ interface Dict {
     generateFailed: string;
     exportPng: string;
     exportFailed: string;
+    busy: string;
+    noTranscript: string;
+    noPoster: string;
   };
   ask: {
     tab: string;
@@ -418,6 +421,7 @@ interface Dict {
   ops: {
     health: string;
     usage: string;
+    logs: string;
     queue: string;
     recordings: string;
     users: string;
@@ -493,6 +497,47 @@ interface Dict {
       envHint: string;
       writeOnlyHint: string;
     };
+  };
+  logs: {
+    title: string;
+    hint: string;
+    source: string;
+    requests: string;
+    failures: string;
+    time: string;
+    level: string;
+    request: string;
+    status: string;
+    duration: string;
+    actor: string;
+    workspace: string;
+    stage: string;
+    provider: string;
+    error: string;
+    session: string;
+    anonymous: string;
+    instanceScope: string;
+    searchPlaceholder: string;
+    pathPlaceholder: string;
+    path: string;
+    method: string;
+    from: string;
+    to: string;
+    clearFilters: string;
+    allLevels: string;
+    allStatuses: string;
+    allMethods: string;
+    allStages: string;
+    allProviders: string;
+    allErrors: string;
+    allWorkspaces: string;
+    emptyRequests: string;
+    emptyFailures: string;
+    pageInfo: string;
+    pageSize: string;
+    prev: string;
+    next: string;
+    stages: { transcription: string; summary: string };
   };
   audit: {
     title: string;
@@ -1002,6 +1047,7 @@ const zh: Dict = {
   ops: {
     health: '服务健康',
     usage: '用量',
+    logs: '运行日志',
     queue: '处理队列',
     recordings: '录音数',
     users: '用户管理',
@@ -1078,6 +1124,47 @@ const zh: Dict = {
         '环境变量 VN_GOOGLE_CLIENT_ID / VN_GOOGLE_CLIENT_SECRET 提供默认值；此处保存的值会覆盖它们。清除后回落到环境变量。',
       writeOnlyHint: 'Client Secret 保存后不会再显示，只能替换或清除。',
     },
+  },
+  logs: {
+    title: '运行日志',
+    hint: '接口请求与处理失败记录：只有路径、状态码、错误码和耗时，不含请求体、凭据或内容。保留 7 天（VN_REQUEST_LOG_RETENTION_DAYS 可调）。',
+    source: '日志类型',
+    requests: '请求日志',
+    failures: '失败日志',
+    time: '时间',
+    level: '级别',
+    request: '请求',
+    status: '状态',
+    duration: '耗时',
+    actor: '用户',
+    workspace: '工作空间',
+    stage: '阶段',
+    provider: '供应商',
+    error: '错误',
+    session: '会话',
+    anonymous: '未登录',
+    instanceScope: '实例',
+    searchPlaceholder: '搜索路径、request id、用户或消息',
+    pathPlaceholder: '路径前缀，如 /api/sessions',
+    path: '路径',
+    method: '方法',
+    from: '起',
+    to: '止',
+    clearFilters: '清除筛选',
+    allLevels: '全部级别',
+    allStatuses: '全部状态',
+    allMethods: '全部方法',
+    allStages: '全部阶段',
+    allProviders: '全部供应商',
+    allErrors: '全部错误',
+    allWorkspaces: '全部工作空间',
+    emptyRequests: '没有匹配的请求日志。',
+    emptyFailures: '没有匹配的失败记录。',
+    pageInfo: '第 {page}/{pages} 页 · 共 {total} 条',
+    pageSize: '每页',
+    prev: '上一页',
+    next: '下一页',
+    stages: { transcription: '转写', summary: '摘要' },
   },
   audit: {
     title: '操作审计',
@@ -1200,6 +1287,9 @@ const zh: Dict = {
     generateFailed: '生成失败，请重试。',
     exportPng: '保存图片',
     exportFailed: '保存失败，请重试。',
+    busy: '摘要正在生成，等这次生成结束后再试。',
+    noTranscript: '这段会话还没有转录稿，无法生成图片总结。',
+    noPoster: '模型这次没有返回海报内容，请重新生成。',
   },
   ask: {
     tab: '问答',
@@ -1797,6 +1887,7 @@ const en: Dict = {
   ops: {
     health: 'Service health',
     usage: 'Usage',
+    logs: 'Logs',
     queue: 'Processing queue',
     recordings: 'Recordings',
     users: 'Users',
@@ -1873,6 +1964,47 @@ const en: Dict = {
         'VN_GOOGLE_CLIENT_ID / VN_GOOGLE_CLIENT_SECRET provide the defaults; anything saved here overrides them. Clearing falls back to the environment.',
       writeOnlyHint: 'The client secret is never shown again; it can only be replaced or cleared.',
     },
+  },
+  logs: {
+    title: 'Runtime logs',
+    hint: 'API requests and provider failures: paths, status codes, error codes and latency only — never bodies, credentials or content. Kept for 7 days (VN_REQUEST_LOG_RETENTION_DAYS).',
+    source: 'Log source',
+    requests: 'Requests',
+    failures: 'Failures',
+    time: 'Time',
+    level: 'Level',
+    request: 'Request',
+    status: 'Status',
+    duration: 'Latency',
+    actor: 'Actor',
+    workspace: 'Workspace',
+    stage: 'Stage',
+    provider: 'Provider',
+    error: 'Error',
+    session: 'Session',
+    anonymous: 'Anonymous',
+    instanceScope: 'Instance',
+    searchPlaceholder: 'Search path, request id, actor or message',
+    pathPlaceholder: 'Path prefix, e.g. /api/sessions',
+    path: 'Path',
+    method: 'Method',
+    from: 'From',
+    to: 'To',
+    clearFilters: 'Clear filters',
+    allLevels: 'All levels',
+    allStatuses: 'All statuses',
+    allMethods: 'All methods',
+    allStages: 'All stages',
+    allProviders: 'All providers',
+    allErrors: 'All errors',
+    allWorkspaces: 'All workspaces',
+    emptyRequests: 'No request logs match these filters.',
+    emptyFailures: 'No failures match these filters.',
+    pageInfo: 'Page {page}/{pages} · {total} rows',
+    pageSize: 'Rows',
+    prev: 'Previous',
+    next: 'Next',
+    stages: { transcription: 'Transcription', summary: 'Summary' },
   },
   audit: {
     title: 'Audit log',
@@ -1995,6 +2127,9 @@ const en: Dict = {
     generateFailed: 'Could not generate the summary card. Please try again.',
     exportPng: 'Save image',
     exportFailed: 'Save failed. Please try again.',
+    busy: 'A summary is still being generated. Try again once it finishes.',
+    noTranscript: 'This session has no transcript yet, so there is no summary card to build.',
+    noPoster: 'The model did not return poster content this time. Try generating again.',
   },
   ask: {
     tab: 'Ask AI',

@@ -183,6 +183,13 @@
       "when": 1795627353634,
       "tag": "0025_square_unicorn",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795954706111,
+      "tag": "0026_burly_bushwacker",
+      "breakpoints": true
     }
   ]
 }

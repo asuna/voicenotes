@@ -4,8 +4,13 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { eq } from 'drizzle-orm';
-import { imageSummaries } from '@voicenotes/db';
+import { and, eq } from 'drizzle-orm';
+import {
+  imageSummaries,
+  processingAttempts,
+  processingStages,
+  voiceSessions,
+} from '@voicenotes/db';
 import { startApiHarness, type ApiHarness } from './harness.js';
 
 const execFileAsync = promisify(execFile);
@@ -258,6 +263,85 @@ describe('image summaries generated with the summary stage (full-app seam)', () 
       .from(imageSummaries)
       .where(eq(imageSummaries.voiceSessionId, voiceSessionId));
     expect(rows).toHaveLength(1);
+  });
+
+  it('generates even when a summary stage was left pending by a lost job', async () => {
+    const client = await configuredClient();
+    const voiceSessionId = await completedSession(client);
+
+    // A queue hint can be lost (Redis reset, failed enqueue): the stage row
+    // stays pending with nobody working on it and must not lock the card.
+    await harness.db
+      .update(processingStages)
+      .set({ status: 'pending', cancelRequestedAt: null, updatedAt: new Date(Date.now() - 20 * 60 * 1000) })
+      .where(
+        and(
+          eq(processingStages.voiceSessionId, voiceSessionId),
+          eq(processingStages.stage, 'summary'),
+          eq(processingStages.purpose, 'current'),
+        ),
+      );
+
+    const generate = await client.post(`/api/sessions/${voiceSessionId}/image-summary/generate`, {});
+    expect(generate.status).toBe(200);
+    const detail = await client.get(`/api/sessions/${voiceSessionId}`);
+    const body = (await detail.json()) as { imageSummary: { revision: number } | null };
+    expect(body.imageSummary?.revision).toBe(2);
+  });
+
+  it('still refuses while the note stage is genuinely running', async () => {
+    const client = await configuredClient();
+    const voiceSessionId = await completedSession(client);
+    const stageRows = await harness.db
+      .select({ id: processingStages.id })
+      .from(processingStages)
+      .where(
+        and(
+          eq(processingStages.voiceSessionId, voiceSessionId),
+          eq(processingStages.stage, 'summary'),
+          eq(processingStages.purpose, 'current'),
+        ),
+      );
+    const stageId = stageRows[0]!.id;
+    await harness.db
+      .update(processingStages)
+      .set({ status: 'running', updatedAt: new Date() })
+      .where(eq(processingStages.id, stageId));
+    await harness.db.insert(processingAttempts).values({
+      id: '33333333-3333-7333-8333-333333333333',
+      stageId,
+      attemptNumber: 2,
+      idempotencyKey: `${stageId}:2`,
+      status: 'running',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      leaseExpiresAt: new Date(Date.now() + 60_000),
+    });
+
+    const generate = await client.post(`/api/sessions/${voiceSessionId}/image-summary/generate`, {});
+    expect(generate.status).toBe(409);
+    const failure = (await generate.json()) as { error?: { details?: { reason?: string } } };
+    expect(failure.error?.details?.reason).toBe('stage_active');
+  });
+
+  it('ignores a note preview that is still generating', async () => {
+    const client = await configuredClient();
+    const voiceSessionId = await completedSession(client);
+    const sessionRows = await harness.db
+      .select({ workspaceId: voiceSessions.workspaceId })
+      .from(voiceSessions)
+      .where(eq(voiceSessions.id, voiceSessionId));
+    await harness.db.insert(processingStages).values({
+      id: '44444444-4444-7444-8444-444444444444',
+      voiceSessionId,
+      workspaceId: sessionRows[0]!.workspaceId,
+      stage: 'summary',
+      purpose: 'preview',
+      status: 'pending',
+    });
+
+    const generate = await client.post(`/api/sessions/${voiceSessionId}/image-summary/generate`, {});
+    expect(generate.status).toBe(200);
   });
 
   it('conflicts with no_poster when the provider returns no poster content', async () => {

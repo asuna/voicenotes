@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { processingAttempts, processingStages, transcripts } from '@voicenotes/db';
+import { processingAttempts, processingStages, transcripts, voiceSessions } from '@voicenotes/db';
 import { errorOf } from '@voicenotes/testing';
 import { startApiHarness, type ApiHarness } from './harness.js';
 
@@ -247,6 +247,119 @@ describe('cancel, recover, and retry processing stages (full-app seam)', () => {
     const rows = await harness.db.select().from(transcripts);
     expect(rows).toHaveLength(0); // the late provider result was discarded
   }, 60_000);
+
+  it('requeues a stalled summary stage as summary work', async () => {
+    const client = await authedWithProvider();
+    const voiceSessionId = await uploadWav(client);
+    await waitForStage(client, voiceSessionId, 'succeeded');
+    const sessionRows = await harness.db
+      .select({ workspaceId: voiceSessions.workspaceId })
+      .from(voiceSessions)
+      .where(eq(voiceSessions.id, voiceSessionId));
+    const stageId = '55555555-5555-7555-8555-555555555555';
+    await harness.db.insert(processingStages).values({
+      id: stageId,
+      voiceSessionId,
+      workspaceId: sessionRows[0]!.workspaceId,
+      stage: 'summary',
+      status: 'running',
+    });
+    await harness.db.insert(processingAttempts).values({
+      id: '66666666-6666-7666-8666-666666666666',
+      stageId,
+      attemptNumber: 1,
+      idempotencyKey: `${stageId}:1`,
+      status: 'running',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      leaseExpiresAt: new Date(Date.now() - 60_000),
+    });
+
+    // A stub queue: the point is which job the sweep enqueues for that stage.
+    const added: Array<{ name: string; stage: unknown }> = [];
+    const { recoverStalledAttempts } = await import('../src/modules/processing/processing.service.js');
+    const recovered = await recoverStalledAttempts({
+      db: harness.db,
+      mediaStore: harness.mediaStore,
+      cipher: harness.cipher,
+      processingQueue: {
+        add: async (name: string, data: { stage?: unknown }) => {
+          added.push({ name, stage: data?.stage });
+          return {};
+        },
+      } as never,
+    });
+    expect(recovered).toBe(1);
+    expect(added).toEqual([{ name: 'summary', stage: 'summary' }]);
+  });
+
+  it('fails a stage nobody is working on anymore', async () => {
+    const client = await authedWithProvider();
+    const voiceSessionId = await uploadWav(client);
+    await waitForStage(client, voiceSessionId, 'succeeded');
+    const stageRows = await harness.db.select().from(processingStages);
+    const stageId = stageRows[0]!.id;
+    // The queue hint is gone and no attempt is running: a dead pending stage.
+    await harness.db
+      .update(processingStages)
+      .set({ status: 'pending', updatedAt: new Date(Date.now() - 20 * 60 * 1000) })
+      .where(eq(processingStages.id, stageId));
+
+    const { recoverOrphanedStages } = await import('../src/modules/processing/processing.service.js');
+    expect(await recoverOrphanedStages(harness.db)).toBe(1);
+    const after = (await harness.db.select().from(processingStages))[0]!;
+    expect(after.status).toBe('failed');
+    expect(after.lastErrorCode).toBe('stage_stalled');
+    // Running the sweep again is a no-op.
+    expect(await recoverOrphanedStages(harness.db)).toBe(0);
+  });
+
+  it('clears the cancel flag when a summary stage is queued again', async () => {
+    const client = await authedWithProvider();
+    const voiceSessionId = await uploadWav(client);
+    await waitForStage(client, voiceSessionId, 'succeeded');
+    const sessionRows = await harness.db
+      .select({ workspaceId: voiceSessions.workspaceId })
+      .from(voiceSessions)
+      .where(eq(voiceSessions.id, voiceSessionId));
+    const workspaceId = sessionRows[0]!.workspaceId;
+    const stageId = '77777777-7777-7777-8777-777777777777';
+    await harness.db.insert(processingStages).values({
+      id: stageId,
+      voiceSessionId,
+      workspaceId,
+      stage: 'summary',
+      status: 'cancelled',
+      cancelRequestedAt: new Date(),
+    });
+
+    const saved = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(saved.status).toBe(200);
+
+    const { enqueueSummaryStage } = await import('../src/modules/processing/processing.service.js');
+    const result = await enqueueSummaryStage(
+      {
+        db: harness.db,
+        mediaStore: harness.mediaStore,
+        cipher: harness.cipher,
+        processingQueue: { add: async () => ({}) } as never,
+      },
+      voiceSessionId,
+      workspaceId,
+    );
+    expect(result).toEqual({ stageId });
+    const after = (await harness.db.select().from(processingStages).where(eq(processingStages.id, stageId)))[0]!;
+    expect(after.status).toBe('pending');
+    // A leftover cancel flag would make the worker refuse to claim the stage.
+    expect(after.cancelRequestedAt).toBeNull();
+  });
 
   it('recovers stages after a simulated worker crash', async () => {
     const client = await authedWithProvider();

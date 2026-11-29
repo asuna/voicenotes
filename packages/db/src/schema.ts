@@ -721,6 +721,38 @@ export const auditEvents = pgTable(
   (table) => [index('audit_events_created_idx').on(table.createdAt)],
 );
 /**
+ * Ops request log (instance administrator only). One row per API request that
+ * reached a handler: method, path, status, latency and the stable error code —
+ * never request bodies, credentials or note/transcript content. Pruned by the
+ * worker after the retention window.
+ */
+export const requestLogs = pgTable(
+  'request_logs',
+  {
+    id: uuid('id').primaryKey(),
+    level: text('level').notNull(),
+    method: text('method').notNull(),
+    /** Path only: the query string can carry tokens and one-time links. */
+    path: text('path').notNull(),
+    statusCode: integer('status_code').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    requestId: text('request_id').notNull(),
+    actorUserId: uuid('actor_user_id'),
+    actorEmail: text('actor_email'),
+    workspaceId: uuid('workspace_id'),
+    errorCode: text('error_code'),
+    message: text('message'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('request_logs_created_idx').on(table.createdAt),
+    index('request_logs_level_idx').on(table.level, table.createdAt),
+    index('request_logs_status_idx').on(table.statusCode, table.createdAt),
+    index('request_logs_workspace_idx').on(table.workspaceId, table.createdAt),
+  ],
+);
+
+/**
  * Per-workspace transcription tuning. One row per workspace; `hotwords` is a
  * newline-separated term list biased into providers that support vocabulary
  * prompting (OpenAI-compatible `prompt`).

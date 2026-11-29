@@ -5,6 +5,7 @@ import {
   processingAttempts,
   processingStages,
   recordings,
+  requestLogs,
   voiceSessions,
   type Db,
 } from '@voicenotes/db';
@@ -380,6 +381,220 @@ export function registerOpsRoutes(app: FastifyInstance, deps: AppDeps): void {
       page: query.page,
       pageSize: query.pageSize,
       actions: actions.map((entry) => entry.action),
+    };
+  });
+
+  /**
+   * Ops request log: who called what, with which outcome and how long it took.
+   * Path-only (the query string can carry tokens), and never bodies. Filtering
+   * and paging run in SQL because the table is append-only and pruned.
+   */
+  app.get('/api/ops/logs', { preHandler: [app.requireAuth, requireAdmin] }, async (request) => {
+    const query = parseBody(request.query ?? {}, z.object({
+      page: z.coerce.number().int().min(1).max(10_000).default(1),
+      pageSize: z.coerce.number().int().min(1).max(100).default(25),
+      order: z.enum(['asc', 'desc']).default('desc'),
+      level: z.enum(['info', 'warn', 'error']).optional(),
+      method: z.string().max(12).optional(),
+      status: z.enum(['2xx', '3xx', '4xx', '5xx']).optional(),
+      path: z.string().max(200).optional(),
+      errorCode: z.string().max(80).optional(),
+      workspaceId: z.uuid().optional(),
+      from: z.string().datetime().optional(),
+      to: z.string().datetime().optional(),
+      q: z.string().max(120).optional(),
+    }));
+    const pattern = query.q?.trim() ? `%${query.q.trim()}%` : null;
+    const statusRange =
+      query.status === '2xx' ? [200, 300]
+      : query.status === '3xx' ? [300, 400]
+      : query.status === '4xx' ? [400, 500]
+      : query.status === '5xx' ? [500, 600]
+      : null;
+    const filters = [
+      query.level ? eq(requestLogs.level, query.level) : undefined,
+      query.method ? eq(requestLogs.method, query.method.toUpperCase()) : undefined,
+      statusRange
+        ? and(
+            sql`${requestLogs.statusCode} >= ${statusRange[0]}`,
+            sql`${requestLogs.statusCode} < ${statusRange[1]}`,
+          )
+        : undefined,
+      query.path?.trim() ? ilike(requestLogs.path, `${query.path.trim()}%`) : undefined,
+      query.errorCode ? eq(requestLogs.errorCode, query.errorCode) : undefined,
+      query.workspaceId ? eq(requestLogs.workspaceId, query.workspaceId) : undefined,
+      query.from ? sql`${requestLogs.createdAt} >= ${new Date(query.from)}` : undefined,
+      query.to ? sql`${requestLogs.createdAt} <= ${new Date(query.to)}` : undefined,
+      pattern
+        ? or(
+            ilike(requestLogs.path, pattern),
+            ilike(requestLogs.requestId, pattern),
+            ilike(requestLogs.actorEmail, pattern),
+            ilike(requestLogs.message, pattern),
+          )
+        : undefined,
+    ].filter((filter): filter is NonNullable<typeof filter> => filter !== undefined);
+    const where = filters.length > 0 ? and(...filters) : undefined;
+
+    const rows = await deps.db
+      .select({
+        id: requestLogs.id,
+        level: requestLogs.level,
+        method: requestLogs.method,
+        path: requestLogs.path,
+        statusCode: requestLogs.statusCode,
+        durationMs: requestLogs.durationMs,
+        requestId: requestLogs.requestId,
+        actorUserId: requestLogs.actorUserId,
+        actorEmail: requestLogs.actorEmail,
+        workspaceId: requestLogs.workspaceId,
+        workspaceName: workspaces.name,
+        errorCode: requestLogs.errorCode,
+        message: requestLogs.message,
+        createdAt: requestLogs.createdAt,
+      })
+      .from(requestLogs)
+      .leftJoin(workspaces, eq(workspaces.id, requestLogs.workspaceId))
+      .where(where)
+      .orderBy(
+        query.order === 'asc' ? asc(requestLogs.createdAt) : desc(requestLogs.createdAt),
+        desc(requestLogs.id),
+      )
+      .limit(query.pageSize)
+      .offset((query.page - 1) * query.pageSize);
+
+    const totals = await deps.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(requestLogs)
+      .where(where);
+
+    const errorCodes = await deps.db
+      .selectDistinct({ errorCode: requestLogs.errorCode })
+      .from(requestLogs)
+      .where(isNotNull(requestLogs.errorCode))
+      .orderBy(asc(requestLogs.errorCode));
+
+    const workspaceOptions = await deps.db
+      .select({ id: workspaces.id, name: workspaces.name })
+      .from(workspaces)
+      .orderBy(asc(workspaces.name));
+
+    return {
+      logs: rows.map((row) => ({
+        ...row,
+        actorEmail: row.actorEmail ?? null,
+        workspaceId: row.workspaceId ?? null,
+        workspaceName: row.workspaceName ?? null,
+        errorCode: row.errorCode ?? null,
+        message: row.message ?? null,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total: totals[0]?.count ?? 0,
+      page: query.page,
+      pageSize: query.pageSize,
+      errorCodes: errorCodes.map((entry) => entry.errorCode).filter((code): code is string => code !== null),
+      workspaces: workspaceOptions,
+    };
+  });
+
+  /**
+   * Provider/stage failures: the durable record of what was attempted with
+   * which provider and how it ended. This is the log that explains a session
+   * stuck on a provider, without reading container output.
+   */
+  app.get('/api/ops/failures', { preHandler: [app.requireAuth, requireAdmin] }, async (request) => {
+    const query = parseBody(request.query ?? {}, z.object({
+      page: z.coerce.number().int().min(1).max(10_000).default(1),
+      pageSize: z.coerce.number().int().min(1).max(100).default(25),
+      order: z.enum(['asc', 'desc']).default('desc'),
+      stage: z.enum(['transcription', 'summary']).optional(),
+      provider: z.string().max(60).optional(),
+      errorCode: z.string().max(80).optional(),
+      workspaceId: z.uuid().optional(),
+      from: z.string().datetime().optional(),
+      to: z.string().datetime().optional(),
+      q: z.string().max(120).optional(),
+    }));
+    const pattern = query.q?.trim() ? `%${query.q.trim()}%` : null;
+    const filters = [
+      eq(processingAttempts.status, 'failed'),
+      query.stage ? eq(processingStages.stage, query.stage) : undefined,
+      query.provider ? eq(processingAttempts.provider, query.provider) : undefined,
+      query.errorCode ? eq(processingAttempts.errorCode, query.errorCode) : undefined,
+      query.workspaceId ? eq(processingStages.workspaceId, query.workspaceId) : undefined,
+      query.from ? sql`${processingAttempts.finishedAt} >= ${new Date(query.from)}` : undefined,
+      query.to ? sql`${processingAttempts.finishedAt} <= ${new Date(query.to)}` : undefined,
+      pattern
+        ? or(
+            ilike(voiceSessions.title, pattern),
+            ilike(processingAttempts.errorSummary, pattern),
+            ilike(processingAttempts.errorCode, pattern),
+          )
+        : undefined,
+    ].filter((filter): filter is NonNullable<typeof filter> => filter !== undefined);
+    const where = and(...filters);
+
+    const rows = await deps.db
+      .select({
+        id: processingAttempts.id,
+        stage: processingStages.stage,
+        attemptNumber: processingAttempts.attemptNumber,
+        provider: processingAttempts.provider,
+        model: processingAttempts.model,
+        errorCode: processingAttempts.errorCode,
+        errorSummary: processingAttempts.errorSummary,
+        finishedAt: processingAttempts.finishedAt,
+        voiceSessionId: processingStages.voiceSessionId,
+        sessionTitle: voiceSessions.title,
+        workspaceId: processingStages.workspaceId,
+        workspaceName: workspaces.name,
+      })
+      .from(processingAttempts)
+      .innerJoin(processingStages, eq(processingStages.id, processingAttempts.stageId))
+      .innerJoin(voiceSessions, eq(voiceSessions.id, processingStages.voiceSessionId))
+      .leftJoin(workspaces, eq(workspaces.id, processingStages.workspaceId))
+      .where(where)
+      .orderBy(
+        query.order === 'asc'
+          ? asc(sql`coalesce(${processingAttempts.finishedAt}, ${processingAttempts.startedAt})`)
+          : desc(sql`coalesce(${processingAttempts.finishedAt}, ${processingAttempts.startedAt})`),
+        desc(processingAttempts.id),
+      )
+      .limit(query.pageSize)
+      .offset((query.page - 1) * query.pageSize);
+
+    const totals = await deps.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(processingAttempts)
+      .innerJoin(processingStages, eq(processingStages.id, processingAttempts.stageId))
+      .innerJoin(voiceSessions, eq(voiceSessions.id, processingStages.voiceSessionId))
+      .where(where);
+
+    const errorCodes = await deps.db
+      .selectDistinct({ errorCode: processingAttempts.errorCode })
+      .from(processingAttempts)
+      .where(and(eq(processingAttempts.status, 'failed'), isNotNull(processingAttempts.errorCode)))
+      .orderBy(asc(processingAttempts.errorCode));
+
+    const providers = await deps.db
+      .selectDistinct({ provider: processingAttempts.provider })
+      .from(processingAttempts)
+      .where(eq(processingAttempts.status, 'failed'))
+      .orderBy(asc(processingAttempts.provider));
+
+    return {
+      failures: rows.map((row) => ({
+        ...row,
+        errorCode: row.errorCode ?? null,
+        errorSummary: row.errorSummary ?? null,
+        finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
+        workspaceName: row.workspaceName ?? null,
+      })),
+      total: totals[0]?.count ?? 0,
+      page: query.page,
+      pageSize: query.pageSize,
+      errorCodes: errorCodes.map((entry) => entry.errorCode).filter((code): code is string => code !== null),
+      providers: providers.map((entry) => entry.provider),
     };
   });
 

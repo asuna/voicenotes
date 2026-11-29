@@ -152,6 +152,10 @@ _Avoid_: Job, Pipeline Task
 An append-only record of a user action: who did what, in which workspace, and when. It carries identifiers and a safe summary only — never note, transcript, or credential content.
 _Avoid_: Log line, Activity Feed
 
+**Request Log（运行日志）**:
+The System Administrator's operational trail: one row per finished API request (level, method, path, status, latency, request id, actor, workspace, stable error code) plus the durable provider/stage failures. Paths only — a query string can carry tokens — and no bodies or credentials. It is best-effort, pruned after the retention window, and readable from the ops page.
+_Avoid_: Server Log, Debug Log
+
 **Retention Policy（保留策略）**:
 A workspace rule defining when recordings become eligible for automatic permanent deletion while derived text remains.
 _Avoid_: Expiry

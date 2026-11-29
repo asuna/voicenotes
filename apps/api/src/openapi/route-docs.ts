@@ -1292,6 +1292,52 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     },
     response: { 200: ok, 403: forbidden },
   },
+  'GET /api/ops/logs': {
+    tag: 'Ops',
+    summary: 'Request log for the System Administrator',
+    description:
+      'One row per finished API request: level, method, path (no query string), status, latency, request id, actor and workspace ids, and the stable error code. Bodies and credentials are never stored. Paging, sorting and filters run in SQL; rows are pruned after the retention window.',
+    query: {
+      type: 'object',
+      properties: {
+        page: { type: 'integer', minimum: 1 },
+        pageSize: { type: 'integer', enum: [10, 25, 50, 100] },
+        order: { type: 'string', enum: ['asc', 'desc'] },
+        level: { type: 'string', enum: ['info', 'warn', 'error'] },
+        method: { type: 'string' },
+        status: { type: 'string', enum: ['2xx', '3xx', '4xx', '5xx'] },
+        path: { type: 'string', description: 'Path prefix.' },
+        errorCode: { type: 'string' },
+        workspaceId: { type: 'string', format: 'uuid' },
+        from: { type: 'string', format: 'date-time' },
+        to: { type: 'string', format: 'date-time' },
+        q: { type: 'string', description: 'Matches path, request id, actor email and message.' },
+      },
+    },
+    response: { 200: ok, 403: forbidden },
+  },
+  'GET /api/ops/failures': {
+    tag: 'Ops',
+    summary: 'Failed provider/stage attempts',
+    description:
+      'The durable failure record: stage, attempt number, provider and model, stable error code and safe summary, with the session and workspace it belongs to. Server-paged and filterable.',
+    query: {
+      type: 'object',
+      properties: {
+        page: { type: 'integer', minimum: 1 },
+        pageSize: { type: 'integer', enum: [10, 25, 50, 100] },
+        order: { type: 'string', enum: ['asc', 'desc'] },
+        stage: { type: 'string', enum: ['transcription', 'summary'] },
+        provider: { type: 'string' },
+        errorCode: { type: 'string' },
+        workspaceId: { type: 'string', format: 'uuid' },
+        from: { type: 'string', format: 'date-time' },
+        to: { type: 'string', format: 'date-time' },
+        q: { type: 'string', description: 'Matches session title, error code and summary.' },
+      },
+    },
+    response: { 200: ok, 403: forbidden },
+  },
   'GET /api/ops/usage': { tag: 'Ops', summary: 'Usage counters', response: { 200: ok, 403: forbidden } },
 };
 

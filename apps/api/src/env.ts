@@ -45,6 +45,15 @@ export const envSchema = z.object({
   VN_ASK_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),
   VN_EMBEDDING_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
   /**
+   * Ops request log (instance administrator view). Failures are always
+   * available from the processing attempts; this switch covers request rows.
+   */
+  VN_REQUEST_LOG_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  VN_REQUEST_LOG_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(7),
+  /**
    * Google sign-in defaults. A System Administrator can override all three from
    * the operations page; these values apply until they do.
    */

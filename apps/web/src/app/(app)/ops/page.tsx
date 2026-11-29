@@ -3,6 +3,7 @@ import { apiFetch } from '@/lib/api-server';
 import { getDictionary, getLocale } from '@/lib/prefs';
 import { UserAdministration, type AdminUserDto } from '@/components/UserAdministration';
 import { AuditLog } from '@/components/AuditLog';
+import { LogsPanel } from '@/components/LogsPanel';
 import { ProviderSettings, type ProviderConfigMetaDto } from '@/components/ProviderSettings';
 import { GoogleOAuthSettings, type GoogleOAuthDto } from '@/components/GoogleOAuthSettings';
 import { PageTabs } from '@/components/PageTabs';
@@ -11,7 +12,7 @@ export const metadata = { title: 'System administration' };
 
 /** Keep the tab ids on the server: a 'use client' module's exports are client
  *  references here, not usable values. */
-const OPS_TAB_IDS = ['users', 'providers', 'audit', 'system'] as const;
+const OPS_TAB_IDS = ['users', 'providers', 'audit', 'logs', 'system'] as const;
 type OpsTab = (typeof OPS_TAB_IDS)[number];
 
 interface OpsHealth {
@@ -112,6 +113,7 @@ export default async function OpsPage({
           { id: 'users', label: dict.ops.users },
           { id: 'providers', label: dict.providers.title },
           { id: 'audit', label: dict.audit.title },
+          { id: 'logs', label: dict.ops.logs },
           { id: 'system', label: dict.ops.system },
         ]}
       >
@@ -137,6 +139,7 @@ export default async function OpsPage({
           )
         ) : null}
         {activeTab === 'audit' ? <AuditLog dict={dict} locale={locale} /> : null}
+        {activeTab === 'logs' ? <LogsPanel dict={dict} locale={locale} /> : null}
         {activeTab === 'system' ? (
           <div className="ops-grid">
             <section className="content-panel">

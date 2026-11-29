@@ -21,5 +21,10 @@ export function createProcessingWorker(
   );
 }
 
-export { executeProcessingJob, recoverStalledAttempts, pruneNotePreviews } from './processing.service.js';
+export {
+  executeProcessingJob,
+  recoverStalledAttempts,
+  recoverOrphanedStages,
+  pruneNotePreviews,
+} from './processing.service.js';
 export { ensureTranscriptionStage, enqueueTranscriptionStage, enqueueSummaryStage } from './processing.service.js';

@@ -36,6 +36,11 @@ import { registerExportRoutes } from './modules/exports/export.routes.js';
 import { registerLifecycleRoutes } from './modules/lifecycle/lifecycle.routes.js';
 import { registerNotificationRoutes } from './modules/notifications/notification.routes.js';
 import { registerOpsRoutes } from './modules/ops/ops.routes.js';
+import {
+  isLoggedRequest,
+  logLevelForStatus,
+  recordRequestLog,
+} from './modules/ops/request-log.js';
 import { registerWorkspaceRoutes } from './modules/workspaces/workspace.routes.js';
 import { registerVersionRoutes } from './modules/versions/version.routes.js';
 import { registerAskRoutes } from './modules/ask/ask.routes.js';
@@ -97,6 +102,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.decorateRequest('sessionId', null);
   /** How this request authenticated; null when the route is unauthenticated. */
   app.decorateRequest('authKind', null);
+  /** Stable error code/message of the response envelope, for the ops log. */
+  app.decorateRequest('requestErrorCode', null);
+  app.decorateRequest('requestErrorMessage', null);
 
   // Issue a CSRF token cookie on safe /api requests (double-submit pattern).
   app.addHook('onRequest', async (request, reply) => {
@@ -244,6 +252,49 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
   });
 
+  /**
+   * The ops log records the stable error code, but error envelopes are sent
+   * from several places (thrown AppErrors, explicit route replies, the not-found
+   * handler). Reading the outgoing payload once covers all of them.
+   */
+  app.addHook('onSend', async (request, reply, payload) => {
+    if (reply.statusCode < 400 || typeof payload !== 'string' || !payload.startsWith('{')) {
+      return payload;
+    }
+    try {
+      const parsed = JSON.parse(payload) as { error?: { code?: unknown; message?: unknown } };
+      if (typeof parsed.error?.code === 'string') request.requestErrorCode = parsed.error.code;
+      if (typeof parsed.error?.message === 'string') request.requestErrorMessage = parsed.error.message;
+    } catch {
+      // Not the JSON error envelope: nothing to record.
+    }
+    return payload;
+  });
+
+  /**
+   * Ops request log: one row per finished request, so the System Administrator
+   * can answer "what failed and when" without reading container logs. The log's
+   * own traffic and health probes are skipped; writes are best-effort.
+   */
+  app.addHook('onResponse', async (request, reply) => {
+    if (!env.VN_REQUEST_LOG_ENABLED) return;
+    const path = (request.raw.url ?? request.url).split('?')[0] ?? request.url;
+    if (!isLoggedRequest(path)) return;
+    recordRequestLog(db, {
+      level: logLevelForStatus(reply.statusCode),
+      method: request.method,
+      path,
+      statusCode: reply.statusCode,
+      durationMs: Math.max(0, Math.round(reply.elapsedTime)),
+      requestId: request.id,
+      actorUserId: request.currentUser?.id ?? null,
+      actorEmail: request.currentUser?.email ?? null,
+      workspaceId: request.workspaceContext?.workspaceId ?? null,
+      errorCode: request.requestErrorCode,
+      message: request.requestErrorMessage,
+    });
+  });
+
   app.setNotFoundHandler((_request, reply) => {
     return reply.code(404).send({
       error: { code: ErrorCode.NotFound, message: 'Not found.' },
@@ -289,6 +340,8 @@ declare module 'fastify' {
     sessionId: string | null;
     authKind: 'session' | 'api_token' | null;
     csrfCookiePending?: string;
+    requestErrorCode: string | null;
+    requestErrorMessage: string | null;
   }
   interface FastifyInstance {
     requireAuth: (request: FastifyRequest) => Promise<void>;

@@ -10,9 +10,9 @@ import {
 } from '@voicenotes/db';
 import { pruneNotePreviews, runLifecycleSweep } from '@voicenotes/api/processing';
 import { createProcessingQueue } from '@voicenotes/queue';
-import { recoverStalledAttempts } from '@voicenotes/api/processing';
+import { recoverOrphanedStages, recoverStalledAttempts } from '@voicenotes/api/processing';
 import { createProcessingWorker } from '@voicenotes/api/processing';
-import { createCredentialCipher } from '@voicenotes/api';
+import { createCredentialCipher, pruneRequestLogs } from '@voicenotes/api';
 
 const REDIS_URL = process.env.REDIS_URL;
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -21,6 +21,9 @@ if (!REDIS_URL || !DATABASE_URL) {
   console.error('REDIS_URL and DATABASE_URL are required');
   process.exit(1);
 }
+
+/** Ops request-log retention; mirrors VN_REQUEST_LOG_RETENTION_DAYS (default 7). */
+const REQUEST_LOG_RETENTION_DAYS = Number(process.env.VN_REQUEST_LOG_RETENTION_DAYS ?? 7);
 
 const connection = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 const db = createDb(DATABASE_URL);
@@ -59,16 +62,23 @@ const housekeeping = setInterval(() => {
   pruneNotePreviews(db).catch((error: unknown) => {
     console.error(JSON.stringify({ event: 'preview_housekeeping_failed', error: String(error) }));
   });
+  pruneRequestLogs(db, REQUEST_LOG_RETENTION_DAYS).catch((error: unknown) => {
+    console.error(JSON.stringify({ event: 'request_log_prune_failed', error: String(error) }));
+  });
   runLifecycleSweep({ db, mediaStore }).catch((error: unknown) => {
     console.error(JSON.stringify({ event: 'lifecycle_sweep_failed', error: String(error) }));
   });
 }, HOUSEKEEPING_INTERVAL_MS);
 
-// Stalled-attempt recovery: expired leases return stages to the queue.
+// Stalled-attempt recovery: expired leases return stages to the queue, and
+// stages nobody is working on are failed so sessions stop claiming to run.
 const RECOVERY_INTERVAL_MS = 30 * 1000;
 const recovery = setInterval(() => {
   recoverStalledAttempts({ db, mediaStore, cipher, processingQueue }).catch((error: unknown) => {
     console.error(JSON.stringify({ event: 'recovery_failed', error: String(error) }));
+  });
+  recoverOrphanedStages(db).catch((error: unknown) => {
+    console.error(JSON.stringify({ event: 'orphan_sweep_failed', error: String(error) }));
   });
 }, RECOVERY_INTERVAL_MS);
 

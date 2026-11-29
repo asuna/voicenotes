@@ -39,6 +39,15 @@ export interface ImageSummaryPoster {
 
 type ImageSummaryDict = Dictionary['imgsummary'];
 
+/** The generate endpoint refuses with a stable `reason`; say what actually
+ * happened instead of a generic failure the reader cannot act on. */
+function generateFailureMessage(reason: string | undefined, messages: ImageSummaryDict): string {
+  if (reason === 'stage_active') return messages.busy;
+  if (reason === 'no_transcript') return messages.noTranscript;
+  if (reason === 'no_poster') return messages.noPoster;
+  return messages.generateFailed;
+}
+
 const CARD_W = 720;
 const PAD = 44;
 const INNER = CARD_W - PAD * 2;
@@ -1088,22 +1097,25 @@ export function ImageSummaryCard({
 }) {
   const router = useRouter();
   const [generating, setGenerating] = useState(false);
-  const [generateFailed, setGenerateFailed] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
   const [exportFailed, setExportFailed] = useState(false);
 
   async function generate() {
     if (generating) return;
     setGenerating(true);
-    setGenerateFailed(false);
+    setGenerateError(null);
     try {
       const response = await apiFetch(`/api/sessions/${sessionId}/image-summary/generate`, { method: 'POST' });
       if (!response.ok) {
-        setGenerateFailed(true);
+        const payload = (await response.json().catch(() => null)) as {
+          error?: { details?: { reason?: string } };
+        } | null;
+        setGenerateError(generateFailureMessage(payload?.error?.details?.reason, dict));
         return;
       }
       router.refresh();
     } catch {
-      setGenerateFailed(true);
+      setGenerateError(dict.generateFailed);
     } finally {
       setGenerating(false);
     }
@@ -1195,9 +1207,9 @@ export function ImageSummaryCard({
         </p>
         <div className="flex items-center gap-2">
           {triggerButton('imgsummary-generate')}
-          {generateFailed ? (
+          {generateError ? (
             <span className="text-xs text-[var(--danger)]" role="alert">
-              {dict.generateFailed}
+              {generateError}
             </span>
           ) : null}
         </div>
@@ -1230,9 +1242,9 @@ export function ImageSummaryCard({
           {dict.stale}
         </p>
       ) : null}
-      {generateFailed ? (
+      {generateError ? (
         <p className="text-xs text-[var(--danger)] mb-2" role="alert" data-testid="imgsummary-generate-failed">
-          {dict.generateFailed}
+          {generateError}
         </p>
       ) : null}
       {exportFailed ? (

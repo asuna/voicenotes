@@ -1,4 +1,4 @@
-import { and, eq, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, lt, sql } from 'drizzle-orm';
 import type { Queue } from 'bullmq';
 import {
   AppError,
@@ -943,24 +943,70 @@ export async function recoverStalledAttempts(
       recovered += 1;
       const stageRow = (
         await db
-          .select({ voiceSessionId: processingStages.voiceSessionId })
+          .select({ voiceSessionId: processingStages.voiceSessionId, stage: processingStages.stage })
           .from(processingStages)
           .where(eq(processingStages.id, attempt.stageId))
           .limit(1)
       )[0];
       if (stageRow) {
+        // Requeue the work the stage actually holds: sending a stalled summary
+        // back as a transcription ran the wrong job for that stage row.
         await deps.processingQueue.add(
-          'transcription',
+          stageRow.stage,
           {
             idempotencyKey: `${attempt.stageId}:${attempt.attemptNumber + 1}`,
             stageId: attempt.stageId,
             voiceSessionId: stageRow.voiceSessionId,
-            stage: 'transcription',
+            stage: stageRow.stage,
           },
           { removeOnComplete: 100, removeOnFail: 100 },
         );
       }
     }
+  }
+  return recovered;
+}
+
+/** A pending/running stage with no live attempt for this long is dead state:
+ * its queue hint is gone (Redis reset, a failed enqueue) or a cancel left it
+ * pending, so nothing will ever pick it up. */
+const ORPHANED_STAGE_MS = 15 * 60 * 1000;
+
+/**
+ * Fails stages nobody is working on anymore, so a session stops claiming to be
+ * generating and the user can retry. Safe to run repeatedly next to
+ * recoverStalledAttempts, which handles the attempts themselves.
+ */
+export async function recoverOrphanedStages(db: Db, now: Date = new Date()): Promise<number> {
+  const candidates = await db
+    .select({
+      id: processingStages.id,
+      status: processingStages.status,
+      updatedAt: processingStages.updatedAt,
+    })
+    .from(processingStages)
+    .where(
+      and(
+        sql`${processingStages.status} in ('pending', 'running')`,
+        lt(processingStages.updatedAt, new Date(now.getTime() - ORPHANED_STAGE_MS)),
+      ),
+    )
+    .limit(50);
+
+  let recovered = 0;
+  for (const stage of candidates) {
+    if (await isStageInFlight(db, stage, now)) continue;
+    const failed = await db
+      .update(processingStages)
+      .set({
+        status: 'failed',
+        lastErrorCode: 'stage_stalled',
+        lastErrorSummary: 'Nothing was processing this stage anymore; retry to continue.',
+        updatedAt: now,
+      })
+      .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} in ('pending', 'running')`))
+      .returning({ id: processingStages.id });
+    if (failed.length > 0) recovered += 1;
   }
   return recovered;
 }
@@ -1293,6 +1339,35 @@ async function upsertImageSummary(
 }
 
 /**
+ * Whether a stage is genuinely in flight. A stage only deserves to block manual
+ * actions while an attempt holds a live lease, or while it was queued so
+ * recently that the worker may still pick it up. A stage whose queue hint was
+ * lost (Redis reset, failed enqueue) or one left `pending` after a cancel must
+ * not lock the session forever.
+ */
+async function isStageInFlight(
+  db: Db,
+  stage: { id: string; status: StageStatus; updatedAt: Date },
+  now: Date = new Date(),
+): Promise<boolean> {
+  if (stage.status !== 'pending' && stage.status !== 'running') return false;
+  const live = await db
+    .select({ id: processingAttempts.id })
+    .from(processingAttempts)
+    .where(
+      and(
+        eq(processingAttempts.stageId, stage.id),
+        eq(processingAttempts.status, 'running'),
+        gt(processingAttempts.leaseExpiresAt, now),
+      ),
+    )
+    .limit(1);
+  if (live[0]) return true;
+  // A queued stage gets one lease of grace before it counts as lost.
+  return stage.status === 'pending' && now.getTime() - stage.updatedAt.getTime() < LEASE_MS;
+}
+
+/**
  * Shared preflight for manual generation endpoints (mind map, summary card):
  * refuses while a summary stage is in flight, and loads the transcript plus
  * the labelled text the summarizer expects. Throws Conflict with a stable
@@ -1308,18 +1383,25 @@ async function loadManualSummaryInputs(
   transcriptText: string;
   noteLanguage: string | null;
 }> {
+  // Only the note-generating stage blocks: a preview has its own purpose, and a
+  // stage whose job was lost is not work in progress.
   const active = await deps.db
-    .select({ id: processingStages.id })
+    .select({
+      id: processingStages.id,
+      status: processingStages.status,
+      updatedAt: processingStages.updatedAt,
+    })
     .from(processingStages)
     .where(
       and(
         eq(processingStages.voiceSessionId, voiceSessionId),
         eq(processingStages.stage, 'summary'),
+        eq(processingStages.purpose, 'current'),
         sql`${processingStages.status} in ('pending', 'running')`,
       ),
     )
     .limit(1);
-  if (active[0]) {
+  if (active[0] && (await isStageInFlight(deps.db, active[0]))) {
     throw new AppError(ErrorCode.Conflict, 'Wait for note generation to finish first.', {
       reason: 'stage_active',
     });
@@ -1470,16 +1552,21 @@ export async function enqueueSummaryStage(
   workspaceId: string,
 ): Promise<{ stageId: string } | { conflict: 'note_exists' | 'no_transcript' | 'stage_active' | 'no_provider' }> {
   const existing = await deps.db
-    .select({ id: processingStages.id, status: processingStages.status })
+    .select({
+      id: processingStages.id,
+      status: processingStages.status,
+      updatedAt: processingStages.updatedAt,
+    })
     .from(processingStages)
     .where(
       and(
         eq(processingStages.voiceSessionId, voiceSessionId),
         eq(processingStages.stage, 'summary'),
+        eq(processingStages.purpose, 'current'),
       ),
     )
     .limit(1);
-  if (existing[0] && ['pending', 'running'].includes(existing[0].status)) {
+  if (existing[0] && (await isStageInFlight(deps.db, existing[0]))) {
     return { conflict: 'stage_active' };
   }
 
@@ -1520,7 +1607,17 @@ export async function enqueueSummaryStage(
     stageId = existing[0].id;
     await deps.db
       .update(processingStages)
-      .set({ status: 'pending', providerSnapshot: snapshot, updatedAt: new Date() })
+      // A cancelled stage keeps cancel_requested_at set, and the worker refuses
+      // to claim such a stage: regenerating must clear it or the row would sit
+      // pending forever.
+      .set({
+        status: 'pending',
+        providerSnapshot: snapshot,
+        cancelRequestedAt: null,
+        lastErrorCode: null,
+        lastErrorSummary: null,
+        updatedAt: new Date(),
+      })
       .where(eq(processingStages.id, stageId));
   } else {
     stageId = newId();
