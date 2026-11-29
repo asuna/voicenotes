@@ -1037,6 +1037,43 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     produces: ['text/event-stream'],
     response: { 200: { description: 'SSE stream', content: { 'text/event-stream': { schema: { type: 'string' } } } }, 409: conflict },
   },
+  'POST /api/ask/export': {
+    tag: 'Ask',
+    summary: 'Export the Ask conversation as a document',
+    description:
+      'The chat lives in the browser, so the client posts it back. Formats match the transcript export minus subtitles; nothing is read from the database and the payload is capped.',
+    produces: ['application/octet-stream'],
+    query: {
+      type: 'object',
+      required: ['format'],
+      properties: { format: { type: 'string', enum: ['md', 'txt', 'pdf', 'docx', 'html'] } },
+    },
+    body: {
+      type: 'object',
+      required: ['messages'],
+      properties: {
+        title: { type: 'string', maxLength: 200 },
+        messages: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 200,
+          items: {
+            type: 'object',
+            required: ['role', 'text'],
+            properties: {
+              role: { type: 'string', enum: ['user', 'assistant'] },
+              text: { type: 'string', maxLength: 20000 },
+              sources: { type: 'array', maxItems: 24, items: { type: 'string', maxLength: 300 } },
+            },
+          },
+        },
+      },
+    },
+    response: {
+      200: { type: 'string', format: 'binary', description: 'The exported file.' },
+      400: validation,
+    },
+  },
   'GET /api/workspace/ask-settings': {
     tag: 'Ask',
     summary: 'Workspace Ask AI settings',

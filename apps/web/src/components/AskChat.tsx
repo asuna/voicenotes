@@ -6,8 +6,12 @@ import remarkGfm from 'remark-gfm';
 import type { AskSource } from '@voicenotes/domain';
 import { Icon } from '@/components/Icon';
 import { useTranscriptPlayer } from '@/components/TranscriptPlayer';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { apiFetch, readWorkspaceCookie } from '@/lib/api-client';
+import { fileNameFromDisposition, saveBlob } from '@/lib/download';
 import type { Dictionary } from '@/lib/i18n';
 import { askQuestion, type AskHistoryMessage } from '@/lib/ask-stream';
+import { showToast } from '@/lib/toast';
 
 type Scope = 'session' | 'workspace';
 
@@ -20,6 +24,82 @@ interface ChatMessage {
   phase?: 'retrieving' | 'indexing' | 'streaming';
   stopped?: boolean;
   error?: { code: string; message: string };
+}
+
+/**
+ * The conversation outlives the component: a citation jumps to the transcript or
+ * note tab, which unmounts this chat, so the messages and the unsent draft are
+ * kept in sessionStorage under the scope they belong to. A restored message is
+ * settled (a stream cannot resume), and storage failures never block chatting.
+ */
+const CHAT_STORAGE_VERSION = 1;
+
+interface StoredChat {
+  version: number;
+  messages: ChatMessage[];
+  draft: string;
+}
+
+function chatStorageKey(scope: Scope, sessionId: string | undefined): string {
+  // A session id is already unique; the workspace scope needs the active
+  // workspace so switching workspaces does not restore another one's chat.
+  if (sessionId) return `vn.ask.session.${sessionId}`;
+  return `vn.ask.workspace.${readWorkspaceCookie() ?? 'default'}`;
+}
+
+function readStoredChat(key: string): StoredChat | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const parsed = JSON.parse(window.sessionStorage.getItem(key) ?? 'null') as StoredChat | null;
+    if (!parsed || parsed.version !== CHAT_STORAGE_VERSION || !Array.isArray(parsed.messages)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredChat(key: string, messages: ChatMessage[], draft: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const settled = messages
+      .filter((message) => message.content.trim() !== '' || message.error)
+      .map((message) => ({ ...message, phase: undefined }));
+    if (settled.length === 0 && draft.trim() === '') {
+      window.sessionStorage.removeItem(key);
+      return;
+    }
+    const stored: StoredChat = { version: CHAT_STORAGE_VERSION, messages: settled, draft };
+    window.sessionStorage.setItem(key, JSON.stringify(stored));
+  } catch {
+    // Storage disabled or full: the chat still works, it just will not survive.
+  }
+}
+
+/** Chat exports use the note/transcript formats minus subtitles. */
+const EXPORT_FORMATS = ['md', 'txt', 'pdf', 'docx', 'html'] as const;
+type ChatExportFormat = (typeof EXPORT_FORMATS)[number];
+
+function exportLabel(format: ChatExportFormat, dict: Dictionary): string {
+  if (format === 'md') return dict.export.markdown;
+  if (format === 'txt') return dict.export.plainText;
+  if (format === 'pdf') return dict.export.pdf;
+  if (format === 'docx') return dict.export.word;
+  return dict.export.html;
+}
+
+/** Citation label carried into the exported document. */
+function sourceLabel(dict: Dictionary, source: AskSource): string {
+  const clock = formatClock(source.startMs);
+  const label = source.kind === 'note' ? dict.ask.sourceNote : clock || dict.ask.sourceTranscript;
+  return `[${source.index}] ${label} · ${source.sessionTitle}`;
+}
+
+function conversationTitle(messages: ChatMessage[]): string {
+  const first = messages.find((message) => message.role === 'user' && message.content.trim() !== '');
+  const title = first?.content.replace(/\s+/g, ' ').trim() ?? '';
+  return title.slice(0, 80);
 }
 
 function formatClock(ms: number | undefined): string {
@@ -58,22 +138,44 @@ export function AskChat({
   dict,
   endpoint,
   scope,
+  sessionId,
   onSeek,
 }: {
   dict: Dictionary;
   endpoint: string;
   scope: Scope;
+  /** Session scope only: keys the stored conversation. */
+  sessionId?: string;
   onSeek?: (ms: number) => void;
 }) {
+  const storageKey = chatStorageKey(scope, sessionId);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [phase, setPhase] = useState<'retrieving' | 'indexing' | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const counter = useRef(0);
   const pendingIdRef = useRef<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Restore once, after hydration (sessionStorage does not exist on the server).
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (restoredRef.current) return;
+    restoredRef.current = true;
+    const stored = readStoredChat(storageKey);
+    if (!stored) return;
+    setMessages(stored.messages.map((message) => ({ ...message, phase: undefined })));
+    setInput(stored.draft);
+    counter.current = stored.messages.length;
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (!restoredRef.current) return;
+    writeStoredChat(storageKey, messages, input);
+  }, [storageKey, messages, input]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
@@ -209,6 +311,79 @@ export function AskChat({
     setPhase(null);
   };
 
+  const exportable = messages.filter(
+    (message) => message.content.trim() !== '' && !message.error,
+  );
+
+  /**
+   * Exports the conversation through the same renderers as a note: the chat only
+   * lives in the browser, so it is posted back and the server returns the file.
+   */
+  async function downloadConversation(format: ChatExportFormat): Promise<void> {
+    if (exporting || exportable.length === 0) return;
+    setExporting(true);
+    try {
+      const response = await apiFetch(`/api/ask/export?format=${format}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          title: conversationTitle(exportable) || dict.ask.title,
+          messages: exportable.map((message) => ({
+            role: message.role,
+            text: message.content,
+            ...(message.sources.length > 0
+              ? { sources: message.sources.map((source) => sourceLabel(dict, source)) }
+              : {}),
+          })),
+        }),
+      });
+      if (!response.ok) {
+        showToast(dict.ask.exportFailed, 'error');
+        return;
+      }
+      const blob = await response.blob();
+      const fileName = fileNameFromDisposition(response.headers.get('content-disposition'));
+      saveBlob(blob, fileName ?? `ask.${format}`);
+    } catch {
+      showToast(dict.ask.exportFailed, 'error');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const exportMenu =
+    messages.length === 0 ? null : (
+      <div className="mb-2 flex flex-none items-center justify-end">
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="ds-btn ds-btn-ghost ds-btn-sm"
+              disabled={exporting || exportable.length === 0}
+              data-testid="ask-export"
+            >
+              <Icon name="download" size={13} />
+              <span>{exporting ? dict.ask.exporting : dict.ask.exportChat}</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-44 p-1" data-testid="ask-export-menu">
+            {EXPORT_FORMATS.map((format) => (
+              <button
+                key={format}
+                type="button"
+                className="ds-btn ds-btn-ghost ds-btn-sm w-full justify-start"
+                disabled={exporting}
+                onClick={() => void downloadConversation(format)}
+                data-testid={`ask-export-${format}`}
+              >
+                {exportLabel(format, dict)}
+              </button>
+            ))}
+          </PopoverContent>
+        </Popover>
+      </div>
+    );
+
   const suggestions = scope === 'session' ? dict.ask.suggestionsSession : dict.ask.suggestionsWorkspace;
   const pendingLabel =
     phase === 'indexing' ? dict.ask.indexing : phase === 'retrieving' ? dict.ask.retrieving : dict.ask.thinking;
@@ -302,6 +477,7 @@ export function AskChat({
         </div>
       ) : (
         <>
+          {exportMenu}
           <div className="min-h-0 flex-1 overflow-y-auto pr-1" aria-live="polite">
             <div className="flex flex-col gap-4">
               {messages.map((message) =>
@@ -386,6 +562,7 @@ export function SessionAskChat({ dict, sessionId }: { dict: Dictionary; sessionI
       dict={dict}
       endpoint={`/api/sessions/${sessionId}/ask`}
       scope="session"
+      sessionId={sessionId}
       onSeek={(ms) => player.seekTo(ms)}
     />
   );

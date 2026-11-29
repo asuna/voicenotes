@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import { showToast } from '@/lib/toast';
+import { fileNameFromDisposition, saveBlob } from '@/lib/download';
 import { Icon } from '@/components/Icon';
 import { ConfirmPopover } from '@/components/ui/confirm-popover';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -24,28 +25,6 @@ type ExportFormat = (typeof EXPORT_FORMATS)[number];
 function exportLabel(format: ExportFormat, dict: Dictionary): string {
   if (format === 'md') return dict.sessions.exportText;
   return format.toUpperCase();
-}
-
-function fileNameFromDisposition(header: string | null): string | null {
-  if (!header) return null;
-  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header);
-  if (utf8?.[1]) {
-    try {
-      return decodeURIComponent(utf8[1]);
-    } catch {
-      // Fall through to the ASCII form below.
-    }
-  }
-  return /filename="?([^";]+)"?/i.exec(header)?.[1] ?? null;
-}
-
-function saveBlob(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-  URL.revokeObjectURL(url);
 }
 
 /**

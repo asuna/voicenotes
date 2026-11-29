@@ -17,7 +17,7 @@ import { renderNotePdf } from './note-pdf.js';
 import { renderNoteDocx } from './note-docx.js';
 import { renderNoteHtml } from './note-html.js';
 
-function safeFileName(title: string, extension: string): string {
+export function safeFileName(title: string, extension: string): string {
   const cleaned = title
     .replace(/[\\/:*?"<>|\x00-\x1f]/g, '')
     .trim()
@@ -176,7 +176,7 @@ async function loadOwnedTranscriptSegments(
   }));
 }
 
-function sendText(
+export function sendExportFile(
   reply: FastifyReply,
   content: string,
   fileName: string,
@@ -221,7 +221,7 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
       if (format === 'srt') {
         const subtitle = wantsTranscript ? await loadOwnedTranscriptSrt(db, id, workspaceId) : null;
         if (!subtitle) throw new AppError(ErrorCode.NotFound, 'Transcript not available for export.');
-        return sendText(reply, subtitle.text, safeFileName(subtitle.sessionTitle, 'srt'), 'application/x-subrip; charset=utf-8');
+        return sendExportFile(reply, subtitle.text, safeFileName(subtitle.sessionTitle, 'srt'), 'application/x-subrip; charset=utf-8');
       }
 
       const title = note?.noteTitle ?? transcript!.sessionTitle;
@@ -237,14 +237,14 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
           note ? `# ${note.noteTitle}\n\n${note.markdown}` : '',
           transcript ? `## Transcript\n\n${transcript.text}` : '',
         ].filter(Boolean);
-        return sendText(reply, sections.join('\n\n'), filename);
+        return sendExportFile(reply, sections.join('\n\n'), filename);
       }
       if (format === 'txt') {
         const sections = [
           note ? `${note.noteTitle}\n\n${projectNote(note.blocks as NoteBlock[]).plaintext}` : '',
           transcript ? `Transcript\n\n${transcript.text}` : '',
         ].filter(Boolean);
-        return sendText(reply, sections.join('\n\n'), filename, 'text/plain; charset=utf-8');
+        return sendExportFile(reply, sections.join('\n\n'), filename, 'text/plain; charset=utf-8');
       }
 
       if (format === 'html') {
@@ -255,7 +255,7 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
           transcript: transcript?.text ?? null,
           exportedAt: new Date(),
         });
-        return sendText(reply, html, filename, 'text/html; charset=utf-8');
+        return sendExportFile(reply, html, filename, 'text/html; charset=utf-8');
       }
 
       const bytes = format === 'pdf'
@@ -281,7 +281,7 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
       const workspaceId = request.workspaceContext!.workspaceId;
       const note = await loadOwnedSessionNote(db, id, workspaceId);
       if (!note) throw new AppError(ErrorCode.NotFound, 'Note not available for export.');
-      return sendText(reply, note.markdown, safeFileName(note.noteTitle, 'md'));
+      return sendExportFile(reply, note.markdown, safeFileName(note.noteTitle, 'md'));
     },
   );
 
@@ -293,7 +293,7 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps): void 
       const workspaceId = request.workspaceContext!.workspaceId;
       const transcript = await loadOwnedTranscriptText(db, id, workspaceId);
       if (!transcript) throw new AppError(ErrorCode.NotFound, 'Transcript not available for export.');
-      return sendText(reply, transcript.text, safeFileName(transcript.sessionTitle, 'txt'), 'text/plain; charset=utf-8');
+      return sendExportFile(reply, transcript.text, safeFileName(transcript.sessionTitle, 'txt'), 'text/plain; charset=utf-8');
     },
   );
 

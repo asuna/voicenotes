@@ -39,6 +39,7 @@ import { registerOpsRoutes } from './modules/ops/ops.routes.js';
 import { registerWorkspaceRoutes } from './modules/workspaces/workspace.routes.js';
 import { registerVersionRoutes } from './modules/versions/version.routes.js';
 import { registerAskRoutes } from './modules/ask/ask.routes.js';
+import { registerAskExportRoutes } from './modules/ask/ask-export.routes.js';
 import { registerApiTokenRoutes } from './modules/api-tokens/api-token.routes.js';
 import { registerOpenApi, registerOpenApiRoute } from './openapi/openapi.js';
 import { resolveSession } from './modules/instance/instance.service.js';
@@ -273,6 +274,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerWorkspaceRoutes(app, deps);
   registerVersionRoutes(app, deps);
   registerAskRoutes(app, deps);
+  registerAskExportRoutes(app, deps);
   registerApiTokenRoutes(app, deps);
   registerOpenApiRoute(app);
 

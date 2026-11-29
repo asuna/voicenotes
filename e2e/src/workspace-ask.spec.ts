@@ -274,4 +274,38 @@ test.describe.serial('Ask AI', () => {
     // Restore the default summary base for the rest of the suite.
     await configureProvider(page, mockBase!, 'summary', 'gpt-4o-mini');
   });
+
+  test('keeps the conversation and draft through a citation jump and exports it', async ({ page }, testInfo) => {
+    const mockBase = process.env.VN_E2E_MOCK_PROVIDERS_URL;
+    testInfo.skip(!mockBase, 'mock provider URL not provided');
+    test.skip(!sessionId, 'session ask test did not create a session');
+    await signIn(page);
+    // The citation test above switched the summary base; put it back.
+    await configureProvider(page, mockBase!, 'summary', 'gpt-4o-mini');
+
+    await page.goto(`/sessions?selected=${sessionId}&tab=ask`);
+    await page.getByTestId('ask-input').fill('What did the team review?');
+    await page.getByTestId('ask-send').click();
+    await expect(page.getByTestId('ask-chat')).toContainText('This is the mock answer.', {
+      timeout: 30_000,
+    });
+    await page.getByTestId('ask-input').fill('再多问一句，但先不发出去');
+
+    // The chat exports in the formats the transcript supports, minus subtitles.
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByTestId('ask-export').click();
+    await expect(page.getByTestId('ask-export-srt')).toHaveCount(0);
+    await page.getByTestId('ask-export-md').click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.md$/);
+
+    // A citation jump unmounts the chat. Coming back keeps both the
+    // conversation and the question that was still being typed.
+    const noteChip = page.getByTestId('ask-source').filter({ hasText: /摘要|Note/ }).first();
+    await noteChip.click();
+    await expect(page).toHaveURL(/tab=note/);
+    await page.goto(`/sessions?selected=${sessionId}&tab=ask`);
+    await expect(page.getByTestId('ask-chat')).toContainText('This is the mock answer.');
+    await expect(page.getByTestId('ask-input')).toHaveValue('再多问一句，但先不发出去');
+  });
 });

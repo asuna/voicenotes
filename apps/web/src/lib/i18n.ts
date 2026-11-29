@@ -299,6 +299,9 @@ interface Dict {
     suggestionsSession: string[];
     suggestionsWorkspace: string[];
     disclaimer: string;
+    exportChat: string;
+    exporting: string;
+    exportFailed: string;
   };
   settings: {
     title: string;
@@ -1217,6 +1220,9 @@ const zh: Dict = {
     suggestionsSession: ['这次会议的关键决定是什么？', '有哪些待办事项和负责人？', '用三句话总结这段录音。'],
     suggestionsWorkspace: ['最近讨论了哪些主题？', '哪些会话提到了预算？', '汇总近期的决定和待办。'],
     disclaimer: '回答由 AI 生成，请核对引用来源。',
+    exportChat: '导出对话',
+    exporting: '导出中…',
+    exportFailed: '导出失败，请重试。',
   },
   settings: {
     title: '设置',
@@ -2005,6 +2011,9 @@ const en: Dict = {
     suggestionsSession: ['What were the key decisions?', 'What action items and owners came up?', 'Summarize this recording in three sentences.'],
     suggestionsWorkspace: ['What topics came up recently?', 'Which sessions mention the budget?', 'Summarize recent decisions and follow-ups.'],
     disclaimer: 'AI-generated; check the cited sources.',
+    exportChat: 'Export chat',
+    exporting: 'Exporting…',
+    exportFailed: 'Export failed. Please try again.',
   },
   settings: {
     title: 'Settings',
