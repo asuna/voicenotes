@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api-server';
+import { fill } from '@/lib/format';
 import { getDictionary, getLocale } from '@/lib/prefs';
 import { UploadForm } from '@/components/UploadForm';
 import { Recorder } from '@/components/Recorder';
@@ -34,10 +35,6 @@ interface ShareDto {
 
 const LIVE_STATUSES = ['transcribing', 'generating_note', 'queued_transcription', 'queued_note'];
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function fill(template: string, values: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
-}
 
 function formatHours(ms: number, hoursUnit: string): string {
   const hours = Math.round((ms / 3_600_000) * 10) / 10;

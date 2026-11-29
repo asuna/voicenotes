@@ -302,6 +302,9 @@ interface Dict {
     exportChat: string;
     exporting: string;
     exportFailed: string;
+    uncitedSources: string;
+    showUncitedSources: string;
+    hideUncitedSources: string;
   };
   settings: {
     title: string;
@@ -1223,6 +1226,9 @@ const zh: Dict = {
     exportChat: '导出对话',
     exporting: '导出中…',
     exportFailed: '导出失败，请重试。',
+    uncitedSources: '未被引用的检索片段（{count}）',
+    showUncitedSources: '显示其余 {count} 条（可跳转录音）',
+    hideUncitedSources: '收起其余片段',
   },
   settings: {
     title: '设置',
@@ -2014,6 +2020,9 @@ const en: Dict = {
     exportChat: 'Export chat',
     exporting: 'Exporting…',
     exportFailed: 'Export failed. Please try again.',
+    uncitedSources: 'Also retrieved, not cited ({count})',
+    showUncitedSources: 'Show {count} more (jump to the audio)',
+    hideUncitedSources: 'Hide the other passages',
   },
   settings: {
     title: 'Settings',

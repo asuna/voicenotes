@@ -329,6 +329,26 @@ test.describe.serial('Ask AI', () => {
     await expect(page.getByTestId('ask-source')).toHaveCount(1);
     await expect(page.getByTestId('ask-source').first()).toContainText('[1]');
 
+    // The passages the answer did not quote stay one click away: a conclusion
+    // can still be played back from the transcript chip it lands on.
+    await page.getByTestId('ask-sources-expand').click();
+    const extraTimeChip = page
+      .getByTestId('ask-source')
+      .filter({ hasText: /^\[\d+\]\s*\d+:\d{2}$/ })
+      .first();
+    await expect(extraTimeChip).toBeVisible();
+    const extraClock = ((await extraTimeChip.innerText()).match(/\d+:\d{2}/) ?? ['0:00'])[0]!;
+    const extraSeconds =
+      Number(extraClock.split(':')[0]) * 60 + Number(extraClock.split(':')[1]);
+    await extraTimeChip.click();
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector('audio')?.currentTime ?? -1), {
+        timeout: 15_000,
+      })
+      .toBeGreaterThanOrEqual(extraSeconds);
+    await page.getByTestId('ask-sources-collapse').click();
+    await expect(page.getByTestId('ask-source')).toHaveCount(1);
+
     // Restore the default summary base for the rest of the suite.
     await configureProvider(page, mockBase!, 'summary', 'gpt-4o-mini');
   });

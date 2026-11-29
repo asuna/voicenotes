@@ -8,6 +8,7 @@ import { Icon } from '@/components/Icon';
 import { useTranscriptPlayer } from '@/components/TranscriptPlayer';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { apiFetch, readWorkspaceCookie } from '@/lib/api-client';
+import { fill } from '@/lib/format';
 import { fileNameFromDisposition, saveBlob } from '@/lib/download';
 import type { Dictionary } from '@/lib/i18n';
 import { askQuestion, type AskHistoryMessage } from '@/lib/ask-stream';
@@ -533,27 +534,7 @@ export function AskChat({
                         )}
                       </div>
                     )}
-                    {listedSources(message).length > 0 ? (
-                      <div className="mt-2">
-                        <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-fg-muted">
-                          <Icon name="note" size={12} />
-                          {dict.ask.sources}
-                          {message.mode === 'vector' ? (
-                            <span className="rounded bg-surface px-1 text-[10px]">vector</span>
-                          ) : null}
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {listedSources(message).map((source) => (
-                            <SourceChip
-                              key={`${source.index}-${source.kind}-${source.voiceSessionId}-${source.startMs ?? 0}`}
-                              dict={dict}
-                              source={source}
-                              onSeek={onSeek}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
+                    <SourcesPanel dict={dict} message={message} onSeek={onSeek} />
                   </div>
                 ),
               )}
@@ -585,6 +566,78 @@ export function SessionAskChat({ dict, sessionId }: { dict: Dictionary; sessionI
       sessionId={sessionId}
       onSeek={(ms) => player.seekTo(ms)}
     />
+  );
+}
+
+/**
+ * Sources under an answer: the cited passages first, then the rest of what
+ * retrieval handed the model behind a toggle. The extra passages stay one click
+ * away on purpose — a conclusion the answer did not quote may still need its
+ * recording, and a transcript chip seeks the player.
+ */
+function SourcesPanel({
+  dict,
+  message,
+  onSeek,
+}: {
+  dict: Dictionary;
+  message: ChatMessage;
+  onSeek?: (ms: number) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const listed = listedSources(message);
+  const uncited = message.sources.filter(
+    (source) => !listed.some((cited) => cited.index === source.index),
+  );
+  if (message.sources.length === 0) return null;
+
+  const chipKey = (source: AskSource) =>
+    `${source.index}-${source.kind}-${source.voiceSessionId}-${source.startMs ?? 0}`;
+
+  return (
+    <div className="mt-2" data-testid="ask-sources">
+      <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-fg-muted">
+        <Icon name="note" size={12} />
+        {dict.ask.sources}
+        {message.mode === 'vector' ? (
+          <span className="rounded bg-surface px-1 text-[10px]">vector</span>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {listed.map((source) => (
+          <SourceChip key={chipKey(source)} dict={dict} source={source} onSeek={onSeek} />
+        ))}
+      </div>
+      {uncited.length === 0 ? null : expanded ? (
+        <>
+          <p className="mb-1 mt-2 text-[11px] text-fg-muted">
+            {fill(dict.ask.uncitedSources, { count: uncited.length })}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {uncited.map((source) => (
+              <SourceChip key={chipKey(source)} dict={dict} source={source} onSeek={onSeek} />
+            ))}
+          </div>
+          <button
+            type="button"
+            className="mt-1 cursor-pointer appearance-none border-0 bg-transparent p-0 text-[11px] font-semibold text-accent hover:underline"
+            onClick={() => setExpanded(false)}
+            data-testid="ask-sources-collapse"
+          >
+            {dict.ask.hideUncitedSources}
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="mt-1 cursor-pointer appearance-none border-0 bg-transparent p-0 text-[11px] font-semibold text-accent hover:underline"
+          onClick={() => setExpanded(true)}
+          data-testid="ask-sources-expand"
+        >
+          {fill(dict.ask.showUncitedSources, { count: uncited.length })}
+        </button>
+      )}
+    </div>
   );
 }
 
