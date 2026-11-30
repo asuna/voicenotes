@@ -9,6 +9,8 @@ import { createProcessingQueue } from '@voicenotes/queue';
 import { buildApp } from './app.js';
 import { mediaRootWarning } from './lib/media-root-check.js';
 import { recordings } from '@voicenotes/db';
+import { installProviderDebugSetting } from './lib/provider-call.js';
+import { instanceProviderDebugSetting } from './modules/instance/instance.service.js';
 
 const env = loadEnv();
 const db = createDb(env.DATABASE_URL);
@@ -19,6 +21,10 @@ const mediaStore = new LocalMediaStore(env.MEDIA_ROOT, legacyMediaRoots(env.VN_M
 const processingQueue = createProcessingQueue(env.REDIS_URL);
 
 await runMigrations(db);
+
+// Provider diagnostics follow the instance setting, so the ops page switch works
+// without a restart; VN_DEBUG_PROVIDER stays the fallback when it is unset.
+installProviderDebugSetting(() => instanceProviderDebugSetting(db));
 
 // A media volume that is mounted but empty (or mounted somewhere else) makes
 // every existing recording 404 while the app looks healthy — say so in the log.

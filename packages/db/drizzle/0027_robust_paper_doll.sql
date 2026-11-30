@@ -1,0 +1,1 @@
+ALTER TABLE "instance_settings" ADD COLUMN "provider_debug_enabled" boolean;

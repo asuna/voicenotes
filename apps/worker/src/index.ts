@@ -12,7 +12,12 @@ import { pruneNotePreviews, runLifecycleSweep } from '@voicenotes/api/processing
 import { createProcessingQueue } from '@voicenotes/queue';
 import { recoverOrphanedStages, recoverStalledAttempts } from '@voicenotes/api/processing';
 import { createProcessingWorker } from '@voicenotes/api/processing';
-import { createCredentialCipher, pruneRequestLogs } from '@voicenotes/api';
+import {
+  createCredentialCipher,
+  installProviderDebugSetting,
+  instanceProviderDebugSetting,
+  pruneRequestLogs,
+} from '@voicenotes/api';
 
 const REDIS_URL = process.env.REDIS_URL;
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -27,6 +32,9 @@ const REQUEST_LOG_RETENTION_DAYS = Number(process.env.VN_REQUEST_LOG_RETENTION_D
 
 const connection = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 const db = createDb(DATABASE_URL);
+// Provider diagnostics follow the instance setting, so the ops page switch
+// reaches this process too without a restart; VN_DEBUG_PROVIDER is the fallback.
+installProviderDebugSetting(() => instanceProviderDebugSetting(db));
 // Same legacy fallback as the API: a recording may still live in the previous
 // release's media volume until an operator re-links it.
 const mediaStore = new LocalMediaStore(

@@ -190,6 +190,20 @@ export async function isOpenRegistrationEnabled(db: Db): Promise<boolean> {
   return rows[0]?.enabled ?? false;
 }
 
+/**
+ * The instance's provider-diagnostics switch. `null` means "follow
+ * VN_DEBUG_PROVIDER", which keeps a deployment that enables diagnostics purely
+ * through the environment working without saving anything.
+ */
+export async function instanceProviderDebugSetting(db: Db): Promise<boolean | null> {
+  const rows = await db
+    .select({ enabled: instanceSettings.providerDebugEnabled })
+    .from(instanceSettings)
+    .where(eq(instanceSettings.id, 1))
+    .limit(1);
+  return rows[0]?.enabled ?? null;
+}
+
 export interface AuthenticatedIdentity {
   user: CurrentUser;
   sessionId: string;

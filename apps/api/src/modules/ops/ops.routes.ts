@@ -18,7 +18,15 @@ import { auditEvents, authSessions, instanceSettings, users, workspaces } from '
 import { CreateUserInputSchema } from '@voicenotes/domain';
 import { parseBody } from '../../lib/parse.js';
 import { recordAudit } from '../../lib/audit.js';
-import { isOpenRegistrationEnabled, provisionUser } from '../instance/instance.service.js';
+import {
+  instanceProviderDebugSetting,
+  isOpenRegistrationEnabled,
+  provisionUser,
+} from '../instance/instance.service.js';
+import {
+  providerDebugEnvEnabled,
+  refreshProviderDebugSetting,
+} from '../../lib/provider-call.js';
 import { resetUserPasswordById } from '../instance/password-reset.service.js';
 import { googleRedirectUri, resolveGoogleOAuthSettings } from '../instance/google-oauth.service.js';
 import { generateRandomPassword } from './password-generator.js';
@@ -69,6 +77,44 @@ export function registerOpsRoutes(app: FastifyInstance, deps: AppDeps): void {
       summary: `registrationEnabled=${enabled}`,
     });
     return { enabled };
+  });
+
+  // Provider diagnostics: a runtime switch, because the failure worth diagnosing
+  // happens minutes after the container started. `enabled: null` drops the
+  // override and follows VN_DEBUG_PROVIDER again. Rows still never store provider
+  // text — the excerpt only ever reaches the process log.
+  const providerDebugState = async () => {
+    const setting = await instanceProviderDebugSetting(deps.db);
+    const envEnabled = providerDebugEnvEnabled();
+    return {
+      /** null = follow the environment. */
+      setting,
+      envEnabled,
+      /** The switch as it will apply: the stored value, else VN_DEBUG_PROVIDER. */
+      enabled: setting ?? envEnabled,
+    };
+  };
+
+  app.get('/api/ops/provider-debug', { preHandler: [app.requireAuth, requireAdmin] }, async () =>
+    providerDebugState(),
+  );
+
+  app.put('/api/ops/provider-debug', { preHandler: [app.requireAuth, requireAdmin] }, async (request) => {
+    const { enabled } = parseBody(request.body, z.object({ enabled: z.boolean().nullable() }));
+    await deps.db
+      .update(instanceSettings)
+      .set({ providerDebugEnabled: enabled })
+      .where(eq(instanceSettings.id, 1));
+    await recordAudit(deps.db, {
+      workspaceId: null,
+      actorUserId: request.currentUser!.id,
+      action: 'instance.provider_debug',
+      resourceKind: 'instance_settings',
+      resourceId: '1',
+      summary: `providerDebugEnabled=${enabled === null ? 'env' : enabled}`,
+    });
+    await refreshProviderDebugSetting();
+    return providerDebugState();
   });
 
   // Google sign-in configuration. The secret is write-only over the API: reads

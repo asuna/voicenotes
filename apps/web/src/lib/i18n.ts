@@ -427,6 +427,16 @@ interface Dict {
     recordings: string;
     users: string;
     registrationHint: string;
+    diagnostics: {
+      title: string;
+      providerDebug: string;
+      hint: string;
+      command: string;
+      on: string;
+      off: string;
+      followingEnv: string;
+      followEnv: string;
+    };
     enableRegistration: string;
     disableRegistration: string;
     registrationIsEnabled: string;
@@ -1053,6 +1063,16 @@ const zh: Dict = {
     recordings: '录音数',
     users: '用户管理',
     registrationHint: '关闭公开注册仅影响新注册，不影响现有用户登录。',
+    diagnostics: {
+      title: '诊断',
+      providerDebug: '供应商调试日志',
+      hint: '打开后每次供应商调用都往容器日志写一行 JSON：地址、状态码、耗时，失败时附带已脱敏、截断的响应体片段。不落库、不在页面上显示；API 立即生效，worker 约 5 秒内跟进。',
+      command: 'docker compose logs -f worker | grep provider_',
+      on: '供应商调试日志已开启',
+      off: '供应商调试日志已关闭',
+      followingEnv: '当前未保存开关，跟随环境变量 VN_DEBUG_PROVIDER。',
+      followEnv: '改回跟随环境变量',
+    },
     enableRegistration: '开放公开注册',
     disableRegistration: '关闭公开注册',
     registrationIsEnabled: '公开注册已开启',
@@ -1895,6 +1915,16 @@ const en: Dict = {
     recordings: 'Recordings',
     users: 'Users',
     registrationHint: 'Turning registration off only affects new registrations. Existing Users can still sign in.',
+    diagnostics: {
+      title: 'Diagnostics',
+      providerDebug: 'Provider diagnostics',
+      hint: 'While on, every provider call writes one JSON line to the container log: endpoint, status, elapsed time, and — for a failure — a redacted, truncated excerpt of the provider response body. Nothing is stored or shown in the UI; the API follows at once and the worker within about 5 seconds.',
+      command: 'docker compose logs -f worker | grep provider_',
+      on: 'Provider diagnostics enabled',
+      off: 'Provider diagnostics disabled',
+      followingEnv: 'No switch is saved, so VN_DEBUG_PROVIDER decides.',
+      followEnv: 'Follow the environment again',
+    },
     enableRegistration: 'Enable public registration',
     disableRegistration: 'Disable public registration',
     registrationIsEnabled: 'Public registration is enabled',

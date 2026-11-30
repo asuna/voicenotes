@@ -74,8 +74,12 @@ account-linking rules and the failure codes.
 A failed provider call surfaces as a stable error code plus a short message in
 the session and in **System administration → Runtime logs**. Those rows
 deliberately hold no provider text. To see what the provider actually answered,
-run the API and worker with `VN_DEBUG_PROVIDER=true` (e.g. add it to `.env`) and
-read the container output.
+switch on **System administration → System → Provider diagnostics**, or start the
+API and worker with `VN_DEBUG_PROVIDER=true` (e.g. in `.env`), and read the
+container output. The stored switch wins; while none is saved the environment
+variable decides. The API follows a saved switch at once, the worker within about
+five seconds — neither needs a restart — and the panel's *follow the environment*
+button drops the override again.
 
 Each call then logs one JSON line: `provider_response_ok`,
 `provider_response_error` (with a redacted, 2 000-character excerpt of the

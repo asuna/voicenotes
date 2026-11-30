@@ -7,6 +7,7 @@ import { LogsPanel } from '@/components/LogsPanel';
 import { ProviderSettings, type ProviderConfigMetaDto } from '@/components/ProviderSettings';
 import { GoogleOAuthSettings, type GoogleOAuthDto } from '@/components/GoogleOAuthSettings';
 import { PageTabs } from '@/components/PageTabs';
+import { ProviderDiagnostics, type ProviderDebugDto } from '@/components/ProviderDiagnostics';
 
 export const metadata = { title: 'System administration' };
 
@@ -75,7 +76,16 @@ export default async function OpsPage({
     ? ((await registrationRes.json()) as { enabled: boolean })
     : null;
 
-  const [usersRes, meRes, googleRes, healthRes, processingRes, usageRes, configsRes] = await Promise.all([
+  const [
+    usersRes,
+    meRes,
+    googleRes,
+    healthRes,
+    processingRes,
+    usageRes,
+    configsRes,
+    providerDebugRes,
+  ] = await Promise.all([
     activeTab === 'users' ? apiFetch('/api/ops/users') : null,
     activeTab === 'users' ? apiFetch('/api/auth/me') : null,
     activeTab === 'users' ? apiFetch('/api/ops/google-oauth') : null,
@@ -83,6 +93,7 @@ export default async function OpsPage({
     activeTab === 'system' ? apiFetch('/api/ops/processing') : null,
     activeTab === 'system' ? apiFetch('/api/ops/usage') : null,
     activeTab === 'providers' ? apiFetch('/api/settings/provider-configs?scope=instance') : null,
+    activeTab === 'system' ? apiFetch('/api/ops/provider-debug') : null,
   ]);
   const currentUserId = meRes?.ok
     ? ((await meRes.json()) as { user: { id: string } }).user.id
@@ -101,6 +112,9 @@ export default async function OpsPage({
   const configs: ProviderConfigs = configsRes?.ok
     ? ((await configsRes.json()) as ProviderConfigs)
     : { transcription: null, summary: null, embedding: null };
+  const providerDebug: ProviderDebugDto | null = providerDebugRes?.ok
+    ? ((await providerDebugRes.json()) as ProviderDebugDto)
+    : null;
 
   return (
     <div className="ops-page">
@@ -195,6 +209,7 @@ export default async function OpsPage({
                 </>
               ) : null}
             </section>
+            {providerDebug ? <ProviderDiagnostics dict={dict} initial={providerDebug} /> : null}
           </div>
         ) : null}
       </PageTabs>

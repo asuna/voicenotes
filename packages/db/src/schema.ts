@@ -28,6 +28,12 @@ export const instanceSettings = pgTable('instance_settings', {
   googleClientId: text('google_client_id'),
   /** AES-256-GCM ciphertext of the OAuth client secret; null when unset. */
   googleClientSecretCiphertext: text('google_client_secret_ciphertext'),
+  /**
+   * Opt-in provider diagnostics: one log line per provider call, carrying a
+   * redacted excerpt of a failure body. `null` follows VN_DEBUG_PROVIDER, so an
+   * operator can still enable it purely from the environment.
+   */
+  providerDebugEnabled: boolean('provider_debug_enabled'),
 });
 
 export const users = pgTable(

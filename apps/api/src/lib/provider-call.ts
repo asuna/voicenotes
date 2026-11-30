@@ -63,8 +63,65 @@ export interface ProviderCall {
   model?: string;
 }
 
-export function providerDebugEnabled(): boolean {
+/**
+ * The switch as the API and the worker process see it. The instance setting
+ * wins; `null` (or no setting row yet) falls back to the environment, so a
+ * deployment can enable diagnostics without saving anything.
+ */
+let debugSetting: boolean | null = null;
+let debugReader: (() => Promise<boolean | null>) | null = null;
+let debugTimer: ReturnType<typeof setInterval> | null = null;
+
+/** The environment fallback on its own, ignoring whatever the instance says. */
+export function providerDebugEnvEnabled(): boolean {
   return process.env.VN_DEBUG_PROVIDER === 'true';
+}
+
+export function providerDebugEnabled(): boolean {
+  return debugSetting ?? providerDebugEnvEnabled();
+}
+
+/**
+ * Re-reads the instance setting. Called by the ops route right after a save so
+ * the API process obeys the switch immediately; the timer keeps it in step with
+ * a save made from another process. A failed read keeps the previous value — a
+ * diagnostic switch must never take provider calls down with it.
+ */
+export async function refreshProviderDebugSetting(): Promise<boolean> {
+  if (debugReader) {
+    try {
+      debugSetting = await debugReader();
+    } catch {
+      // Keep the last known value.
+    }
+  }
+  return providerDebugEnabled();
+}
+
+/**
+ * Wires the in-process switch to a reader (the instance settings row) and
+ * refreshes it on a timer, so a System Administrator can turn provider
+ * diagnostics on from the ops page without restarting either process. Returns a
+ * disposer that drops the timer and the cached value.
+ */
+export function installProviderDebugSetting(
+  read: () => Promise<boolean | null>,
+  intervalMs = 5_000,
+): () => void {
+  debugReader = read;
+  if (debugTimer) clearInterval(debugTimer);
+  void refreshProviderDebugSetting();
+  debugTimer = setInterval(() => {
+    void refreshProviderDebugSetting();
+  }, Math.max(1_000, intervalMs));
+  // Housekeeping must not hold the process open on shutdown.
+  debugTimer.unref();
+  return () => {
+    if (debugTimer) clearInterval(debugTimer);
+    debugTimer = null;
+    debugReader = null;
+    debugSetting = null;
+  };
 }
 
 /** The endpoint, minus secret query values, so a log line can be pasted. */

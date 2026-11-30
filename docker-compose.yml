@@ -62,8 +62,8 @@ services:
       VN_GOOGLE_CLIENT_ID: ${VN_GOOGLE_CLIENT_ID:-}
       VN_GOOGLE_CLIENT_SECRET: ${VN_GOOGLE_CLIENT_SECRET:-}
       VN_GOOGLE_REDIRECT_URI: ${VN_GOOGLE_REDIRECT_URI:-}
-      # Opt-in provider diagnostics: one JSON line per call, with a redacted
-      # excerpt of the provider's failure body (see README).
+      # Provider diagnostics: also switchable at runtime in /ops → System, which
+      # wins while set; this value is the fallback (see README).
       VN_DEBUG_PROVIDER: ${VN_DEBUG_PROVIDER:-false}
       PORT: '8080'
     depends_on:

@@ -75,3 +75,31 @@ test('a member without the System Administrator role cannot reach the logs', asy
   const failures = await page.request.get('/api/ops/failures');
   expect(failures.status()).toBe(403);
 });
+
+test('the System Administrator can turn provider diagnostics on without a restart', async ({ page }) => {
+  await signInAsOwner(page);
+
+  await page.goto('/ops?tab=system');
+  const toggle = page.getByLabel(/供应商调试日志|Provider diagnostics/);
+  await expect(toggle).toBeVisible();
+  // Nothing is saved yet, so the environment decides and the switch is off.
+  await expect(page.getByTestId('provider-debug-follows-env')).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+
+  await toggle.check();
+  await expect(page.getByTestId('provider-debug-feedback')).toContainText(/已开启|enabled/);
+  await expect(toggle).toBeChecked();
+  // The API process picks the switch up immediately; the worker polls.
+  const on = (await (await page.request.get('/api/ops/provider-debug')).json()) as {
+    setting: boolean | null;
+    enabled: boolean;
+  };
+  expect(on).toMatchObject({ setting: true, enabled: true });
+
+  // Dropping the switch hands the decision back to VN_DEBUG_PROVIDER.
+  await page.getByRole('button', { name: /改回跟随环境变量|Follow the environment again/ }).click();
+  await expect(page.getByTestId('provider-debug-follows-env')).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+  const reset = (await (await page.request.get('/api/ops/provider-debug')).json()) as { setting: boolean | null };
+  expect(reset.setting).toBeNull();
+});

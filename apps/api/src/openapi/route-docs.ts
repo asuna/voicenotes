@@ -1205,6 +1205,34 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     body: { type: 'object', required: ['enabled'], properties: { enabled: { type: 'boolean' } } },
     response: { 200: ok, 403: forbidden },
   },
+  'GET /api/ops/provider-debug': {
+    tag: 'Ops',
+    summary: 'Provider diagnostics switch',
+    description:
+      'Whether provider calls log a diagnostic line (with a redacted excerpt of a failure body) to the process log. `setting` is the stored switch; `null` follows `VN_DEBUG_PROVIDER`. `enabled` is what this process is doing now; the worker follows within about 5 seconds. Nothing is written to the database or shown in the UI.',
+    response: {
+      200: {
+        type: 'object',
+        properties: {
+          setting: { type: ['boolean', 'null'] },
+          envEnabled: { type: 'boolean' },
+          enabled: { type: 'boolean' },
+        },
+      },
+      403: forbidden,
+    },
+  },
+  'PUT /api/ops/provider-debug': {
+    tag: 'Ops',
+    summary: 'Turn provider diagnostics on or off',
+    description: '`enabled: null` drops the stored switch and follows `VN_DEBUG_PROVIDER` again.',
+    body: {
+      type: 'object',
+      required: ['enabled'],
+      properties: { enabled: { type: ['boolean', 'null'] } },
+    },
+    response: { 200: ok, 403: forbidden },
+  },
   'GET /api/ops/google-oauth': {
     tag: 'Ops',
     summary: 'Google sign-in configuration',

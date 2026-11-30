@@ -2,11 +2,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { startMockProviderServer, type MockProviderServer } from '@voicenotes/testing';
 import {
   diagnosticUrl,
+  installProviderDebugSetting,
   providerBodyExcerpt,
   providerDebugEnabled,
   providerFetch,
   readProviderJson,
   redactProviderText,
+  refreshProviderDebugSetting,
 } from '../src/lib/provider-call.js';
 import { streamChatAnswer } from '../src/modules/ask/ask-adapters.js';
 
@@ -62,6 +64,33 @@ describe('provider debug helpers', () => {
     expect(providerDebugEnabled()).toBe(false);
     process.env.VN_DEBUG_PROVIDER = 'true';
     expect(providerDebugEnabled()).toBe(true);
+  });
+
+  it('lets the instance setting override the environment, and gives it back', async () => {
+    process.env.VN_DEBUG_PROVIDER = 'false';
+    let setting: boolean | null = true;
+    // What the API and worker install: a reader plus a refresh timer.
+    const dispose = installProviderDebugSetting(async () => setting, 60_000);
+    try {
+      await refreshProviderDebugSetting();
+      expect(providerDebugEnabled()).toBe(true);
+
+      setting = false;
+      await refreshProviderDebugSetting();
+      expect(providerDebugEnabled()).toBe(false);
+
+      // null = no stored switch, so the environment decides again.
+      setting = null;
+      await refreshProviderDebugSetting();
+      expect(providerDebugEnabled()).toBe(false);
+      process.env.VN_DEBUG_PROVIDER = 'true';
+      expect(providerDebugEnabled()).toBe(true);
+    } finally {
+      dispose();
+    }
+    expect(providerDebugEnabled()).toBe(true);
+    delete process.env.VN_DEBUG_PROVIDER;
+    expect(providerDebugEnabled()).toBe(false);
   });
 
   it('redacts key-shaped strings a provider might echo back', () => {

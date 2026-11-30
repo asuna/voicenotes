@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { auditEvents, notes } from '@voicenotes/db';
+import { auditEvents, instanceSettings, notes } from '@voicenotes/db';
 import { errorOf } from '@voicenotes/testing';
 import { startApiHarness, type ApiHarness } from './harness.js';
 
@@ -195,5 +195,51 @@ describe('ops + audit (full-app seam)', () => {
         noteRow[0].markdown.slice(0, 30),
       );
     }
+  });
+
+  it('turns provider diagnostics on from the ops page and back to the environment', async () => {
+    const client = await adminClient();
+
+    const initial = (await (await client.get('/api/ops/provider-debug')).json()) as {
+      setting: boolean | null;
+      envEnabled: boolean;
+      enabled: boolean;
+    };
+    expect(initial.setting).toBeNull();
+    expect(initial.enabled).toBe(initial.envEnabled);
+
+    const enabled = await client.put('/api/ops/provider-debug', { enabled: true });
+    expect(enabled.status).toBe(200);
+    expect(await enabled.json()).toMatchObject({ setting: true, enabled: true });
+
+    const stored = await harness.db
+      .select({ enabled: instanceSettings.providerDebugEnabled })
+      .from(instanceSettings)
+      .where(eq(instanceSettings.id, 1));
+    expect(stored[0]?.enabled).toBe(true);
+
+    const audit = await harness.db
+      .select({ action: auditEvents.action, summary: auditEvents.summary })
+      .from(auditEvents)
+      .where(eq(auditEvents.action, 'instance.provider_debug'));
+    expect(audit[0]?.summary).toBe('providerDebugEnabled=true');
+
+    // null drops the switch: the environment decides again.
+    const reset = await client.put('/api/ops/provider-debug', { enabled: null });
+    expect(await reset.json()).toMatchObject({ setting: null, enabled: initial.envEnabled });
+
+    // Non-administrators cannot flip it.
+    await client.post('/api/ops/users', {
+      email: 'member@example.com',
+      displayName: 'Member',
+      password: 'another-correct-password',
+    });
+    const member = harness.newClient();
+    await member.primeCsrf();
+    await member.post('/api/auth/login', {
+      email: 'member@example.com',
+      password: 'another-correct-password',
+    });
+    expect((await member.put('/api/ops/provider-debug', { enabled: true })).status).toBe(403);
   });
 });
