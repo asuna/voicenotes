@@ -62,6 +62,9 @@ services:
       VN_GOOGLE_CLIENT_ID: ${VN_GOOGLE_CLIENT_ID:-}
       VN_GOOGLE_CLIENT_SECRET: ${VN_GOOGLE_CLIENT_SECRET:-}
       VN_GOOGLE_REDIRECT_URI: ${VN_GOOGLE_REDIRECT_URI:-}
+      # Opt-in provider diagnostics: one JSON line per call, with a redacted
+      # excerpt of the provider's failure body (see README).
+      VN_DEBUG_PROVIDER: ${VN_DEBUG_PROVIDER:-false}
       PORT: '8080'
     depends_on:
       migrate:
@@ -95,6 +98,7 @@ services:
       WORKER_PORT: '8082'
       MEDIA_ROOT: /data/media
       VN_MEDIA_LEGACY_ROOTS: ${VN_MEDIA_LEGACY_ROOTS:-}
+      VN_DEBUG_PROVIDER: ${VN_DEBUG_PROVIDER:-false}
     volumes:
       - mediadata:/data/media
     depends_on:

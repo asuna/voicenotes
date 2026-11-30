@@ -14,7 +14,15 @@ import {
   type SummaryAdapter,
   type SummaryResult,
 } from '@voicenotes/domain';
-import { isAbortError, networkErrorDetail, providerSignal } from '../../lib/provider-call.js';
+import {
+  isAbortError,
+  logProviderBody,
+  networkErrorDetail,
+  providerFetch,
+  providerSignal,
+  readProviderJson,
+  type ProviderJson,
+} from '../../lib/provider-call.js';
 import { ProviderStageError } from './transcription-adapters.js';
 
 function mapHttpError(status: number): ProviderStageError {
@@ -323,10 +331,11 @@ function chatCompletionAdapter(provider: string): SummaryAdapter {
       const url = `${input.baseUrl.replace(/\/$/, '')}/chat/completions`;
       // The budget stays wired to the request even when a stage cancel signal
       // is attached, and it covers reading the body too.
+      const call = { operation: 'summary', provider, model: input.model };
       const signal = providerSignal(input.timeoutMs, input.signal);
       let response: Response;
       try {
-        response = await fetch(url, {
+        response = await providerFetch(call, url, {
           method: 'POST',
           headers: {
             authorization: `Bearer ${input.credential}`,
@@ -355,9 +364,9 @@ function chatCompletionAdapter(provider: string): SummaryAdapter {
 
       if (!response.ok) throw mapHttpError(response.status);
 
-      let body: ChatCompletionResponse;
+      let parsed: ProviderJson;
       try {
-        body = (await response.json()) as ChatCompletionResponse;
+        parsed = await readProviderJson(response, call);
       } catch (error) {
         // The budget covers the body: a slow provider times out here instead of
         // hanging, and the abort must not read as a malformed response.
@@ -369,8 +378,16 @@ function chatCompletionAdapter(provider: string): SummaryAdapter {
           'Provider returned a response this integration cannot read.',
         );
       }
+      if (!parsed.readable) {
+        throw new ProviderStageError(
+          'provider_malformed_response',
+          'Provider returned a response this integration cannot read.',
+        );
+      }
+      const body = parsed.body as ChatCompletionResponse;
       const content = body.choices?.[0]?.message?.content;
       if (typeof content !== 'string') {
+        logProviderBody('provider_body_unexpected', call, body);
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned an unexpected response shape.',

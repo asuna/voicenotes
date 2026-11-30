@@ -6,11 +6,21 @@ import {
   type TranscriptionAdapter,
   type TranscriptionResult,
 } from '@voicenotes/domain';
-import { isAbortError, networkErrorDetail, providerSignal } from '../../lib/provider-call.js';
+import {
+  isAbortError,
+  logProviderBody,
+  networkErrorDetail,
+  providerFetch,
+  providerSignal,
+  readProviderJson,
+  type ProviderJson,
+} from '../../lib/provider-call.js';
 
 /** Errors from adapter calls, safe to surface as stage error codes. `detail`
  * carries a short network/diagnostic hint (a fetch error code such as
- * ECONNRESET) that the attempt summary appends — never a provider body. */
+ * ECONNRESET) that the attempt summary appends — never a provider body. What the
+ * provider actually answered lives only in the opt-in log (`VN_DEBUG_PROVIDER`,
+ * see `lib/provider-call.ts`), which is why these messages stay generic. */
 export class ProviderStageError extends Error {
   constructor(
     readonly stageErrorCode: string,
@@ -72,10 +82,11 @@ export function openAiTranscriptionAdapter(): TranscriptionAdapter {
 
       // Budget + cancel combined: the timeout must not be displaced by the
       // stage's cancel signal, and AbortSignal.timeout covers the body read.
+      const call = { operation: 'transcription', provider: 'openai', model: input.model };
       const signal = providerSignal(input.timeoutMs, input.signal);
       let response: Response;
       try {
-        response = await fetch(url, {
+        response = await providerFetch(call, url, {
           method: 'POST',
           headers: { authorization: `Bearer ${input.credential}` },
           body: form,
@@ -94,9 +105,9 @@ export function openAiTranscriptionAdapter(): TranscriptionAdapter {
 
       if (!response.ok) throw mapHttpError(response.status);
 
-      let body: unknown;
+      let parsed: ProviderJson;
       try {
-        body = await response.json();
+        parsed = await readProviderJson(response, call);
       } catch (error) {
         // A budget that expires while the body streams is a timeout, not a
         // malformed response.
@@ -108,6 +119,13 @@ export function openAiTranscriptionAdapter(): TranscriptionAdapter {
           'Provider returned a response this integration cannot read.',
         );
       }
+      if (!parsed.readable) {
+        throw new ProviderStageError(
+          'provider_malformed_response',
+          'Provider returned a response this integration cannot read.',
+        );
+      }
+      const body = parsed.body;
 
       const payload = body as {
         text?: string;
@@ -118,6 +136,7 @@ export function openAiTranscriptionAdapter(): TranscriptionAdapter {
 
       const rawSegments = Array.isArray(payload.segments) ? payload.segments : [];
       if (typeof payload.text !== 'string' || rawSegments.length === 0) {
+        logProviderBody('provider_body_unexpected', call, body);
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned an unexpected response shape.',
@@ -140,6 +159,7 @@ export function openAiTranscriptionAdapter(): TranscriptionAdapter {
         }),
       });
       if (!validated.success) {
+        logProviderBody('provider_body_unexpected', call, body);
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned timestamps or text that cannot be normalized.',
@@ -233,10 +253,11 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
 
       // Budget + cancel combined: the timeout must not be displaced by the
       // stage's cancel signal, and AbortSignal.timeout covers the body read.
+      const call = { operation: 'transcription', provider: 'elevenlabs', model: input.model };
       const signal = providerSignal(input.timeoutMs, input.signal);
       let response: Response;
       try {
-        response = await fetch(url, {
+        response = await providerFetch(call, url, {
           method: 'POST',
           headers: { 'xi-api-key': input.credential },
           body: form,
@@ -255,9 +276,9 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
 
       if (!response.ok) throw mapHttpError(response.status);
 
-      let body: unknown;
+      let parsed: ProviderJson;
       try {
-        body = await response.json();
+        parsed = await readProviderJson(response, call);
       } catch (error) {
         // A budget that expires while the body streams is a timeout, not a
         // malformed response.
@@ -269,6 +290,13 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
           'Provider returned a response this integration cannot read.',
         );
       }
+      if (!parsed.readable) {
+        throw new ProviderStageError(
+          'provider_malformed_response',
+          'Provider returned a response this integration cannot read.',
+        );
+      }
+      const body = parsed.body;
 
       const payload = body as {
         language_code?: string;
@@ -301,11 +329,13 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
           const durationMs = Math.max(0, Math.round((payload.audio_duration_secs ?? 0) * 1000));
           normalized = [{ startMs: 0, endMs: durationMs, text: plainText, speakerLabel: 'speaker_1' }];
         } else if (looksLikeScribe) {
+          logProviderBody('provider_body_unexpected', call, body);
           throw new ProviderStageError(
             'provider_no_speech',
             'Provider heard no recognizable speech; the recording may be silent or too faint.',
           );
         } else {
+          logProviderBody('provider_body_unexpected', call, body);
           throw new ProviderStageError(
             'provider_malformed_response',
             'Provider returned an unexpected response shape.',
@@ -318,6 +348,7 @@ export function elevenLabsTranscriptionAdapter(): TranscriptionAdapter {
         segments: normalized.filter((segment) => segment.text !== ''),
       });
       if (!validated.success || validated.data.segments.length === 0) {
+        logProviderBody('provider_body_unexpected', call, body);
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned timestamps or text that cannot be normalized.',
@@ -379,10 +410,11 @@ export function microsoftTranscriptionAdapter(): TranscriptionAdapter {
 
       // Budget + cancel combined: the timeout must not be displaced by the
       // stage's cancel signal, and AbortSignal.timeout covers the body read.
+      const call = { operation: 'transcription', provider: 'microsoft', model: input.model };
       const signal = providerSignal(input.timeoutMs, input.signal);
       let response: Response;
       try {
-        response = await fetch(url, {
+        response = await providerFetch(call, url, {
           method: 'POST',
           headers: { 'Ocp-Apim-Subscription-Key': input.credential },
           body: form,
@@ -401,9 +433,9 @@ export function microsoftTranscriptionAdapter(): TranscriptionAdapter {
 
       if (!response.ok) throw mapHttpError(response.status);
 
-      let body: unknown;
+      let parsed: ProviderJson;
       try {
-        body = await response.json();
+        parsed = await readProviderJson(response, call);
       } catch (error) {
         // A budget that expires while the body streams is a timeout, not a
         // malformed response.
@@ -415,11 +447,19 @@ export function microsoftTranscriptionAdapter(): TranscriptionAdapter {
           'Provider returned a response this integration cannot read.',
         );
       }
+      if (!parsed.readable) {
+        throw new ProviderStageError(
+          'provider_malformed_response',
+          'Provider returned a response this integration cannot read.',
+        );
+      }
+      const body = parsed.body;
 
       const payload = body as {
         phrases?: MicrosoftTranscriptionPhrase[];
       };
       if (!Array.isArray(payload.phrases) || payload.phrases.length === 0) {
+        logProviderBody('provider_body_unexpected', call, body);
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned an unexpected response shape.',
@@ -447,6 +487,7 @@ export function microsoftTranscriptionAdapter(): TranscriptionAdapter {
         segments,
       });
       if (!validated.success || validated.data.segments.length === 0) {
+        logProviderBody('provider_body_unexpected', call, body);
         throw new ProviderStageError(
           'provider_malformed_response',
           'Provider returned timestamps or text that cannot be normalized.',

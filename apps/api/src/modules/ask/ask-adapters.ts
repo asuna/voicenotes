@@ -1,5 +1,12 @@
 import type { EmbeddingAdapter, EmbeddingInput } from '@voicenotes/domain';
-import { isAbortError, networkErrorDetail, providerSignal } from '../../lib/provider-call.js';
+import {
+  isAbortError,
+  logProviderBody,
+  networkErrorDetail,
+  providerFetch,
+  providerSignal,
+  readProviderJson,
+} from '../../lib/provider-call.js';
 import { ProviderStageError } from '../processing/transcription-adapters.js';
 
 const EMBEDDING_TIMEOUT_MS = 60_000;
@@ -29,12 +36,13 @@ function openAiEmbeddingAdapter(provider: string): EmbeddingAdapter {
     provider,
     async embed(input: EmbeddingInput): Promise<number[][]> {
       if (input.texts.length === 0) return [];
+      const call = { operation: 'embedding', provider, model: input.model };
       const signal = providerSignal(
         input.timeoutMs > 0 ? input.timeoutMs : EMBEDDING_TIMEOUT_MS,
         input.signal,
       );
       try {
-        const response = await fetch(`${input.baseUrl.replace(/\/$/, '')}/embeddings`, {
+        const response = await providerFetch(call, `${input.baseUrl.replace(/\/$/, '')}/embeddings`, {
           method: 'POST',
           headers: {
             authorization: `Bearer ${input.credential}`,
@@ -44,9 +52,17 @@ function openAiEmbeddingAdapter(provider: string): EmbeddingAdapter {
           signal,
         });
         if (!response.ok) throw mapHttpError(response.status);
-        const body = (await response.json().catch(() => null)) as EmbeddingResponse | null;
+        const parsed = await readProviderJson(response, call);
+        if (!parsed.readable) {
+          throw new ProviderStageError(
+            'provider_malformed_response',
+            'Provider returned an unexpected embedding response.',
+          );
+        }
+        const body = parsed.body as EmbeddingResponse;
         const rows = body?.data;
         if (!Array.isArray(rows) || rows.length !== input.texts.length) {
+          logProviderBody('provider_body_unexpected', call, body);
           throw new ProviderStageError(
             'provider_malformed_response',
             'Provider returned an unexpected embedding response.',
@@ -115,6 +131,7 @@ export async function streamChatAnswer(
   // Three independent reasons to stop: the caller cancelled, the total budget
   // elapsed, or the provider went quiet. The idle guard is re-armed on every
   // chunk, so a long answer is not cut off while it is still arriving.
+  const call = { operation: 'ask', model: input.model };
   const idle = new AbortController();
   const budget = AbortSignal.timeout(Math.max(1, Math.round(input.timeoutMs)));
   const signal = input.signal
@@ -129,7 +146,7 @@ export async function streamChatAnswer(
   };
   armIdle();
   try {
-    const response = await fetch(`${input.baseUrl.replace(/\/$/, '')}/chat/completions`, {
+    const response = await providerFetch(call, `${input.baseUrl.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${input.credential}`,

@@ -1,4 +1,9 @@
-import { isAbortError } from '../../lib/provider-call.js';
+import {
+  isAbortError,
+  logProviderBody,
+  providerFetch,
+  readProviderJson,
+} from '../../lib/provider-call.js';
 import type { Capability, ProviderConfigInput, ProviderValidationOutcome } from '@voicenotes/domain';
 
 /**
@@ -90,9 +95,10 @@ export async function probeMicrosoftSpeech(
   const url = `${config.baseUrl.replace(/\/$/, '')}/sts/v1.0/issueToken`;
   // Probes are internal (no caller signal), and the budget covers reading the
   // response body too.
+  const call = { operation: 'validation', provider: config.provider, model: config.model };
   const signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
+    const response = await providerFetch(call, url, {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
@@ -140,8 +146,9 @@ async function probeJson(
   // Probes are internal (no caller signal), and the budget covers reading the
   // response body too.
   const signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
+  const call = { operation: 'validation', provider: config.provider, model: config.model };
   try {
-    const response = await fetch(url, { headers, signal });
+    const response = await providerFetch(call, url, { headers, signal });
     if (response.status === 401 || response.status === 403) {
       return {
         ok: false,
@@ -166,18 +173,17 @@ async function probeJson(
         message: `Provider rejected the request (HTTP ${response.status}). Check model and options.`,
       };
     }
-    const text = await response.text();
-    let body: unknown;
-    try {
-      body = JSON.parse(text);
-    } catch {
+    const parsed = await readProviderJson(response, call);
+    if (!parsed.readable) {
       return {
         ok: false,
         reason: 'provider_malformed_response',
         message: 'Provider returned a response this integration cannot read.',
       };
     }
+    const body = parsed.body;
     if (!shapeOk(body)) {
+      logProviderBody('provider_body_unexpected', call, body);
       return {
         ok: false,
         reason: 'provider_malformed_response',
@@ -209,8 +215,9 @@ export async function probeChatCompletion(
     return { ok: false, reason: 'provider_invalid_config', message: 'A model is required.' };
   }
   const url = `${config.baseUrl.replace(/\/$/, '')}/chat/completions`;
+  const call = { operation: 'validation', provider: config.provider, model: config.model };
   try {
-    const response = await fetch(url, {
+    const response = await providerFetch(call, url, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${config.credential ?? ''}`,
@@ -246,17 +253,17 @@ export async function probeChatCompletion(
         message: `Chat completion was rejected (HTTP ${response.status}). Check the model and the key's permissions.`,
       };
     }
-    let body: unknown;
-    try {
-      body = JSON.parse(await response.text());
-    } catch {
+    const parsed = await readProviderJson(response, call);
+    if (!parsed.readable) {
       return {
         ok: false,
         reason: 'provider_malformed_response',
         message: 'Provider returned a response this integration cannot read.',
       };
     }
+    const body = parsed.body;
     if (!Array.isArray((body as { choices?: unknown }).choices)) {
+      logProviderBody('provider_body_unexpected', call, body);
       return {
         ok: false,
         reason: 'provider_malformed_response',

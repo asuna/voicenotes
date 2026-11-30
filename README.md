@@ -69,6 +69,22 @@ clearing it falls back again. The login page only shows the Google button once
 credentials resolve. See `docs/google-sign-in.md` for the console steps, the
 account-linking rules and the failure codes.
 
+## Diagnosing provider calls
+
+A failed provider call surfaces as a stable error code plus a short message in
+the session and in **System administration → Runtime logs**. Those rows
+deliberately hold no provider text. To see what the provider actually answered,
+run the API and worker with `VN_DEBUG_PROVIDER=true` (e.g. add it to `.env`) and
+read the container output.
+
+Each call then logs one JSON line: `provider_response_ok`,
+`provider_response_error` (with a redacted, 2 000-character excerpt of the
+failure body), `provider_call_failed` (the network code), or
+`provider_body_unreadable` / `provider_body_unexpected` when a 200 response
+could not be used. Key-shaped strings are redacted and signed query values
+masked; excerpts never reach the database, the UI or an error message, and
+nothing is logged while the switch is off.
+
 ## Reset a User password
 
 Run the reset from the API container. The new password is read from stdin (not a command-line argument), and all of the user's active sessions are revoked:
