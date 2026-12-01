@@ -17,7 +17,10 @@ export const PRODUCT_VERSION = "0.5.1";
 export const RELEASE_ENTRIES: ReleaseEntry[] = [
   {
     "version": "0.5.1",
-    "commit": null,
+    "commit": {
+      "hash": "fc79430",
+      "date": "2026-12-01"
+    },
     "changes": [
       {
         "level": "Patch Changes",
