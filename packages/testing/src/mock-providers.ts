@@ -100,6 +100,8 @@ function mockEmbedding(text: string): number[] {
  *   /messyspeakers/  summary JSON whose speaker guesses are partly unusable
  *   /echoprompt/     transcription echoes the `prompt` field (workspace hotwords)
  *   /echoterms/      summary echoes the user prompt (transcript + workspace terms)
+ *   /objectitems/    summary whose note items use the poster's {"text", "detail"} shape
+ *   /junkitems/      summary whose note items are all unusable
  *   /unreachable/  connection reset
  */
 export function startMockProviderServer(): Promise<MockProviderServer> {
@@ -342,6 +344,60 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
                     'not an object',
                     { label: 'spk_1', name: 'Robin' },
                     { label: 'spk_3', name: 'alex chen' },
+                  ],
+                }),
+              },
+            },
+          ],
+        });
+      }
+      // A model that also builds the poster reuses its {"text", "detail"} item
+      // shape inside the note, which the prompt asks for as plain strings. The
+      // answer is still usable, so the note must survive with the detail kept.
+      if (url.includes('/objectitems/')) {
+        return respond(200, {
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  title: '灯具选型确认会',
+                  sections: [
+                    {
+                      heading: '概述',
+                      items: [
+                        { text: '米家超薄轨道灯已停产', detail: '工厂系统查无此款' },
+                        { text: '改用明装轨道方案', detail: '轨道厚5.8公分' },
+                      ],
+                    },
+                    { heading: '空章节', items: [{ text: '   ' }, 42] },
+                    { heading: '价格', items: ['灯具报价修正'] },
+                  ],
+                  poster: {
+                    headline: '灯具调整',
+                    layout: 'timeline',
+                    palette: 'amber',
+                    sections: [
+                      { heading: '概述', items: [{ text: '轨道灯停产', detail: '查无此款' }] },
+                    ],
+                  },
+                }),
+              },
+            },
+          ],
+        });
+      }
+      // Every section item is junk: nothing usable, so the note must fail with a
+      // named reason instead of shipping an empty document.
+      if (url.includes('/junkitems/')) {
+        return respond(200, {
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  title: 'Meeting Notes',
+                  sections: [
+                    { heading: 'Overview', items: [{ text: '  ' }, 42, null] },
+                    { heading: 'Action Items', items: [] },
                   ],
                 }),
               },

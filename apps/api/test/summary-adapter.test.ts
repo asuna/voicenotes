@@ -46,6 +46,31 @@ describe('OpenAI summary adapter contract', () => {
     ]);
   });
 
+  it('keeps note items a chatty model shaped like the poster’s points', async () => {
+    const draft = await adapter.summarize(input('objectitems'));
+    expect(draft.title).toBe('灯具选型确认会');
+    expect(draft.blocks).toEqual([
+      { type: 'heading', text: '概述' },
+      { type: 'bullet', text: '米家超薄轨道灯已停产 — 工厂系统查无此款' },
+      { type: 'bullet', text: '改用明装轨道方案 — 轨道厚5.8公分' },
+      { type: 'heading', text: '价格' },
+      { type: 'bullet', text: '灯具报价修正' },
+    ]);
+    // The junk-only section is dropped instead of shipping a bare heading.
+    expect(draft.blocks.some((block) => block.text === '空章节')).toBe(false);
+    expect(draft.imageSummary?.sections[0]?.items[0]).toEqual({
+      text: '轨道灯停产',
+      detail: '查无此款',
+    });
+  });
+
+  it('fails with a named reason when no section item is usable', async () => {
+    await expect(adapter.summarize(input('junkitems'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_malformed_response',
+      message: 'Provider returned sections without a single usable item.',
+    });
+  });
+
   it('puts the workspace terms in front of the transcript', async () => {
     const draft = await adapter.summarize({ ...input('echoterms'), workspaceTerms: 'VoiceNotes\n张伟' });
     const prompt = draft.blocks.map((block) => block.text).join('\n');

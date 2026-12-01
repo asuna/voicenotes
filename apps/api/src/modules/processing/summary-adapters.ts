@@ -47,6 +47,7 @@ interface ChatCompletionResponse {
 
 const SYSTEM_PROMPT =
   'You produce meeting notes as strict JSON: {"title": string, "sections": [{"heading": string, "items": string[]}], "mindmap": {"label": string, "children": [{"label": string, "children": []}]}, "poster": {"headline": string, "layout": "stack|split|timeline|spotlight", "palette": "indigo|teal|amber|rose", "stats": [{"value": string, "label": string}], "quotes": [string], "actions": [string], "sections": [{"heading": string, "items": [{"text": string, "detail": string}]}]}, "speakers": [{"label": string, "name": string}]}' +
+  ' Note "sections" items are plain strings — the {"text", "detail"} object shape belongs to "poster" only.' +
   ' Include overview, key points, decisions sections when present. "mindmap" is a detailed outline of the discussion:' +
   ' level 1 root = the meeting topic; level 2 = one node per major theme or section, covering every major part of' +
   ' the discussion (3-6 themes); level 3 = concrete points under each theme with specifics the transcript actually' +
@@ -118,6 +119,27 @@ function readPosterLines(raw: unknown, max: number, maxChars: number): string[] 
   return lines;
 }
 
+/**
+ * One note bullet. The prompt asks for plain strings, but a model that also
+ * builds the poster's `{"text", "detail"}` items routinely reuses that shape in
+ * the note — the same answer is still readable, so both are accepted and the
+ * detail rides along as a sub-clause instead of failing the whole note. Anything
+ * else is dropped, as the poster and mind-map readers already do.
+ */
+function readSectionItem(raw: unknown): string | null {
+  if (typeof raw === 'string') {
+    const text = raw.trim().slice(0, 2000);
+    return text === '' ? null : text;
+  }
+  if (typeof raw !== 'object' || raw === null) return null;
+  const rawText = (raw as { text?: unknown }).text;
+  if (typeof rawText !== 'string') return null;
+  const text = rawText.trim().slice(0, 2000);
+  if (text === '') return null;
+  const rawDetail = (raw as { detail?: unknown }).detail;
+  const detail = typeof rawDetail === 'string' ? rawDetail.trim().replace(/\s+/g, ' ').slice(0, 200) : '';
+  return detail === '' ? text : `${text} — ${detail}`;
+}
 /** One point: `text` is the line, `detail` the optional supporting clause. A
  * terse model may still send a bare string, and so do rows written before the
  * detail line existed, so both shapes are accepted. */
@@ -202,16 +224,20 @@ function parseDraft(content: string, previousPoster?: ImageSummaryDraft | null):
         'Provider returned a section without a heading and an item list.',
       );
     }
-    blocks.push({ type: 'heading', text: section.heading.slice(0, 300) });
-    for (const item of section.items) {
-      if (typeof item !== 'string' || item.trim() === '') {
-        throw new ProviderStageError(
-          'provider_malformed_response',
-          'Provider returned a section item that is not usable text.',
-        );
-      }
-      blocks.push({ type: 'bullet', text: item.slice(0, 2000) });
-    }
+    const items = section.items
+      .map(readSectionItem)
+      .filter((line): line is string => line !== null)
+      .map((line) => ({ type: 'bullet' as const, text: line }));
+    // A section that lost every item is dropped rather than shipped as a lone
+    // heading; the ones that survived still make the note.
+    if (items.length === 0) continue;
+    blocks.push({ type: 'heading', text: section.heading.slice(0, 300) }, ...items);
+  }
+  if (blocks.length === 0) {
+    throw new ProviderStageError(
+      'provider_malformed_response',
+      'Provider returned sections without a single usable item.',
+    );
   }
   // Speaker naming is best effort: anything malformed is dropped rather than
   // failing the note, and the transcript only applies names to speakers a
