@@ -1,5 +1,16 @@
 # voicenotes
 
+## 0.5.1
+
+### Patch Changes
+
+- e9e36fa: zh: 管理页新增「运行日志」：实例管理员可以按时间、级别、方法、路径、状态码和错误码查接口请求记录与处理失败记录。另外修好了「图片摘要一直被拒绝生成」——之前只要还有未处理完的摘要任务就会要求稍后再试，现在只在确实有任务在运行时才等待。
+  en: The administration page gains a Runtime logs tab where the instance administrator can search request and failed-processing records by time, level, method, path, status and error code. Generating a summary card also stops being refused while a finished summary stage is still lying around; it now waits only for work that is genuinely running.
+- 6227d68: zh: 供应商出问题更好查也更好修：管理页「系统 → 诊断」可以随时打开「供应商调试日志」，在容器日志里看到供应商返回的错误内容（已脱敏，不落库、不显示在页面上）。同时：模型返回的内容不完整时会说明缺了什么；脑图与图片摘要手动生成失败会给出具体原因，而不是「内部错误」；预览生成失败后不再一直停在「正在生成」，可以直接重新生成。
+  en: Investigating a provider is easier: System → Diagnostics in the administration page turns on provider diagnostics at any time, so the container log shows what the provider actually answered (redacted, never stored or shown in the UI). A model answer that comes back incomplete now says what is missing instead of failing silently, manual mind-map and summary-card generation reports the real reason instead of "internal error", and a failed preview no longer stays stuck on "generating" — it can simply be generated again.
+- 81e98b0: zh: 摘要供应商的「测试」现在会真实调用一次模型，地址、模型或权限不对会当场报出来，而不是等生成时才失败；网络不通时也会说明具体原因。
+  en: Testing a summary provider now sends one real completion, so a wrong URL, model or permission fails at the test instead of at generation time; a network failure names its cause instead of just "could not be reached".
+
 ## 0.5.0
 
 ### Minor Changes
