@@ -11,6 +11,7 @@ import {
   refreshProviderDebugSetting,
 } from '../src/lib/provider-call.js';
 import { streamChatAnswer } from '../src/modules/ask/ask-adapters.js';
+import { getSummaryAdapter } from '../src/modules/processing/summary-adapters.js';
 
 /**
  * Diagnostics are opt-in and stay out of the product surface: a provider body
@@ -260,5 +261,39 @@ describe('pipeline diagnostics', () => {
 
     expect(failure?.message).toBe('Provider is rate limiting requests.');
     expect(failure?.detail).toBeUndefined();
+  });
+
+  it('logs the model content behind an unusable 200 answer, and names the gap', async () => {
+    process.env.VN_DEBUG_PROVIDER = 'true';
+    const lines = captureLog();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: '{"title":"Only a title"}' } }] }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+
+    const adapter = getSummaryAdapter('openai-compatible');
+    const failure = await adapter!
+      .summarize({
+        transcriptText: 'Good morning everyone.',
+        noteLanguage: null,
+        model: 'gpt-4o-mini',
+        baseUrl: 'https://example.test/v1',
+        credential: 'sk-test-key-1234',
+        timeoutMs: 5_000,
+      })
+      .catch((error: unknown) => error as { message?: string; detail?: string });
+    vi.unstubAllGlobals();
+
+    // The status was 200: only the content can say what went wrong.
+    expect(failure?.message).toBe('Provider returned a response without a title or sections.');
+    expect(failure?.detail).toBe('title=string, sections=missing');
+    const [entry] = debugLines(lines).filter((line) => line.event === 'provider_body_unexpected');
+    expect(String(entry?.excerpt)).toContain('Only a title');
+    expect(lines.join('\n')).not.toContain('sk-test-key-1234');
   });
 });

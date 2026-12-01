@@ -185,9 +185,13 @@ function parseDraft(content: string, previousPoster?: ImageSummaryDraft | null):
     !Array.isArray(payload.sections) ||
     payload.sections.length === 0
   ) {
+    // Name the gap in the message and put the raw observation in `detail`: the
+    // attempt summary appends it, and "unexpected shape" alone leaves nobody
+    // able to tell a truncated answer from a provider that answered elsewhere.
     throw new ProviderStageError(
       'provider_malformed_response',
-      'Provider returned an unexpected response shape.',
+      'Provider returned a response without a title or sections.',
+      `title=${typeof payload.title}, sections=${Array.isArray(payload.sections) ? payload.sections.length : 'missing'}`,
     );
   }
   const blocks: NoteDraft['blocks'] = [];
@@ -195,7 +199,7 @@ function parseDraft(content: string, previousPoster?: ImageSummaryDraft | null):
     if (typeof section.heading !== 'string' || !Array.isArray(section.items)) {
       throw new ProviderStageError(
         'provider_malformed_response',
-        'Provider returned an unexpected response shape.',
+        'Provider returned a section without a heading and an item list.',
       );
     }
     blocks.push({ type: 'heading', text: section.heading.slice(0, 300) });
@@ -203,7 +207,7 @@ function parseDraft(content: string, previousPoster?: ImageSummaryDraft | null):
       if (typeof item !== 'string' || item.trim() === '') {
         throw new ProviderStageError(
           'provider_malformed_response',
-          'Provider returned an unexpected response shape.',
+          'Provider returned a section item that is not usable text.',
         );
       }
       blocks.push({ type: 'bullet', text: item.slice(0, 2000) });
@@ -393,7 +397,17 @@ function chatCompletionAdapter(provider: string): SummaryAdapter {
           'Provider returned an unexpected response shape.',
         );
       }
-      return parseDraft(content, input.previousPoster);
+      try {
+        return parseDraft(content, input.previousPoster);
+      } catch (error) {
+        // A 200 whose content this integration cannot use is the failure a
+        // status code never explains: log the model's own text, which is what
+        // "unexpected response shape" is actually about.
+        if (error instanceof ProviderStageError) {
+          logProviderBody('provider_body_unexpected', call, content);
+        }
+        throw error;
+      }
     },
   };
 }
