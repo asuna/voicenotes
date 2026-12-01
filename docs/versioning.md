@@ -109,6 +109,28 @@ Each changeset must contain:
   entries deliberately show in both).
 - Relevant compatibility or migration information.
 
+### Audience
+
+The changelog is read by the person using the product, not by the person who
+maintains it. A release note says what they can now do, or what stopped going
+wrong — one or two sentences, no more.
+
+Belongs in the **commit message**, never in the changeset:
+
+- How it was done, and why it used to be broken: root causes, hypotheses, the
+  internal sequence of events.
+- Internal identifiers: log event names, stage/error codes, function, table and
+  column names, file paths, feature flags used only in development.
+- Development artifacts: tests added, migrations written, files touched.
+
+Allowed, because the reader has to act on it:
+
+- What the change does for a deployment in one plain sentence — a new setting,
+  a required mount, a restore step. Keep it to the action, not its internals.
+- A stable API error code or HTTP status when an integrator has to branch on it.
+
+If a sentence would only make sense with the diff open, it belongs in the commit.
+
 ## Voice Notes specifics
 
 - The versioned package is the workspace root (`voicenotes`), so the changelog
@@ -118,4 +140,5 @@ Each changeset must contain:
 - Database migrations do not change the version by themselves — version the
   user-visible capability they belong to.
 - Deployment notes that operators must act on (env vars, mounts, restore steps)
-  belong in the changeset description so they reach the changelog.
+  belong in the changeset description so they reach the changelog — the action
+  only, in plain words, per **Audience** above.
