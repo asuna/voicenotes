@@ -13,6 +13,7 @@ import {
   type TranscriptionResult,
   type SpeakerMode,
   type TranscriptLanguage,
+  type SummaryResult,
 } from '@voicenotes/domain';
 import {
   imageSummaries,
@@ -31,7 +32,7 @@ import {
 } from '@voicenotes/db';
 import { providerTimeouts } from '../../lib/provider-timeouts.js';
 import type { AppDeps } from '../../app-deps.js';
-import { getTranscriptionAdapter } from './transcription-adapters.js';
+import { ProviderStageError, getTranscriptionAdapter } from './transcription-adapters.js';
 import { getSummaryAdapter } from './summary-adapters.js';
 import { reindexSession } from '../discovery/discovery.routes.js';
 import { createNotification } from '../notifications/notification.routes.js';
@@ -1488,16 +1489,35 @@ async function summarizeManually(
     .where(eq(imageSummaries.voiceSessionId, inputs.voiceSessionId))
     .limit(1);
   const previousPoster = (previousPosterRows[0]?.poster ?? null) as ImageSummaryDraft | null;
-  const draft = await adapter.summarize({
-    transcriptText: inputs.transcriptText,
-    noteLanguage: inputs.noteLanguage,
-    ...(workspaceTerms ? { workspaceTerms } : {}),
-    ...(previousPoster ? { previousPoster } : {}),
-    model: resolved.meta.model,
-    baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
-    credential: resolved.credential ?? '',
-    timeoutMs: providerTimeouts().summaryMs,
-  });
+  let draft: SummaryResult;
+  try {
+    draft = await adapter.summarize({
+      transcriptText: inputs.transcriptText,
+      noteLanguage: inputs.noteLanguage,
+      ...(workspaceTerms ? { workspaceTerms } : {}),
+      ...(previousPoster ? { previousPoster } : {}),
+      model: resolved.meta.model,
+      baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
+      credential: resolved.credential ?? '',
+      timeoutMs: providerTimeouts().summaryMs,
+    });
+  } catch (error) {
+    // The stage path stores the adapter's stage code; a manual generation has to
+    // answer with it too, or a provider hiccup reaches the client as a bare 500.
+    if (error instanceof ProviderStageError) {
+      // Back-pressure keeps its own status: a 429 the client can retry, not a
+      // 502 that reads like a broken deployment.
+      const code =
+        error.stageErrorCode === 'provider_rate_limited'
+          ? ErrorCode.ProviderRateLimited
+          : ErrorCode.ProviderError;
+      throw new AppError(code, error.message, {
+        reason: error.stageErrorCode,
+        ...(error.detail ? { detail: error.detail } : {}),
+      });
+    }
+    throw error;
+  }
   return { draft, provider: resolved.meta.provider, model: resolved.meta.model };
 }
 

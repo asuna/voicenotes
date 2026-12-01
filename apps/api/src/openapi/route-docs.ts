@@ -648,14 +648,24 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     summary: 'Regenerate the mind map',
     description: 'Rebuilds the map from the saved note and re-anchors every node to a transcript timestamp.',
     params: sessionParams,
-    response: { 200: ok, 404: notFound, 409: failure('A note is required first.') },
+    response: {
+      200: ok,
+      404: notFound,
+      409: failure('A note is required first.'),
+      502: failure('The summary provider failed: the provider message, with `details.reason` holding its stable stage code.'),
+    },
   },
   'POST /api/sessions/:id/image-summary/generate': {
     tag: 'Notes',
     summary: 'Regenerate the summary card',
     description: 'Rebuilds the poster content of the shareable summary-card image from the current transcript.',
     params: sessionParams,
-    response: { 200: ok, 404: notFound, 409: failure('A transcript is required first.') },
+    response: {
+      200: ok,
+      404: notFound,
+      409: failure('A transcript is required first.'),
+      502: failure('The summary provider failed: the provider message, with `details.reason` holding its stable stage code.'),
+    },
   },
   // -------------------------------------------------------------- Versions
   'GET /api/sessions/:id/versions': {

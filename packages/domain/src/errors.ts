@@ -15,6 +15,8 @@ export const ErrorCode = {
   RateLimited: 'rate_limited',
   ProviderNotConfigured: 'provider_not_configured',
   ProviderRateLimited: 'provider_rate_limited',
+  /** The provider answered, but not with something this integration can use. */
+  ProviderError: 'provider_error',
   MediaUnsupported: 'media_unsupported',
   MediaCorrupt: 'media_corrupt',
   MediaTooLarge: 'media_too_large',
@@ -41,6 +43,7 @@ const statusByCode: Record<ErrorCodeValue, number> = {
   rate_limited: 429,
   provider_not_configured: 409,
   provider_rate_limited: 429,
+  provider_error: 502,
   media_unsupported: 400,
   media_corrupt: 400,
   media_too_large: 400,

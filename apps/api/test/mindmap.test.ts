@@ -223,6 +223,53 @@ describe('mind maps generated with the summary stage (full-app seam)', () => {
     expect(rows).toHaveLength(1);
   });
 
+
+  it('answers a coded provider error instead of a 500 when the provider fails', async () => {
+    const client = await configuredClient();
+    const voiceSessionId = await completedSession(client);
+
+    // Same saved key, an endpoint that answers 200 with a shape this integration
+    // cannot use: the failure that used to leave the API with an unhandled error.
+    const reconfigured = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      baseUrl: `${harness.mockProviders.baseUrl}/wrongshape/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(reconfigured.status).toBe(200);
+
+    const generate = await client.post(`/api/sessions/${voiceSessionId}/mindmap/generate`, {});
+    expect(generate.status).toBe(502);
+    const failure = (await generate.json()) as {
+      error?: { code?: string; message?: string; details?: { reason?: string } };
+    };
+    expect(failure.error?.code).toBe('provider_error');
+    expect(failure.error?.details?.reason).toBe('provider_malformed_response');
+    expect(failure.error?.message).not.toContain('Internal error');
+  });
+
+  it('keeps back-pressure a 429 when the provider rate limits the manual call', async () => {
+    const client = await configuredClient();
+    const voiceSessionId = await completedSession(client);
+
+    const reconfigured = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      baseUrl: `${harness.mockProviders.baseUrl}/ratelimited/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(reconfigured.status).toBe(200);
+
+    const generate = await client.post(`/api/sessions/${voiceSessionId}/mindmap/generate`, {});
+    expect(generate.status).toBe(429);
+    const failure = (await generate.json()) as { error?: { code?: string; details?: { reason?: string } } };
+    expect(failure.error?.code).toBe('provider_rate_limited');
+    expect(failure.error?.details?.reason).toBe('provider_rate_limited');
+  });
   it('manual regeneration bumps the revision of an existing mind map', async () => {
     const client = await configuredClient();
     const voiceSessionId = await completedSession(client);
