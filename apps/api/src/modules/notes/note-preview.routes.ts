@@ -13,6 +13,7 @@ import {
 import { parseBody } from '../../lib/parse.js';
 import type { AppDeps } from '../../app-deps.js';
 import { captureVersion } from '../versions/version.service.js';
+import { closeGeneratingPreview, previewStageIsLive } from '../processing/processing.service.js';
 
 const CreatePreviewSchema = z.object({}).passthrough();
 
@@ -45,20 +46,25 @@ export function registerNotePreviewRoutes(app: FastifyInstance, deps: AppDeps): 
       parseBody(request.body ?? {}, CreatePreviewSchema);
       await assertOwnedSession(deps.db, id, workspaceId);
 
-      // One unprocessed preview at a time.
+      // One unprocessed preview at a time — but only while that preview can
+      // still finish. A row stranded by a dead stage is closed here instead of
+      // locking the endpoint until the hourly prune.
       const pending = await deps.db
-        .select({ id: notePreviews.id, status: notePreviews.status })
+        .select({ id: notePreviews.id, status: notePreviews.status, stageId: notePreviews.stageId })
         .from(notePreviews)
         .where(and(eq(notePreviews.voiceSessionId, id), eq(notePreviews.status, 'generating')))
         .limit(1);
       if (pending[0]) {
-        return reply.code(409).send({
-          error: {
-            code: ErrorCode.Conflict,
-            message: 'A preview is already being generated.',
-            details: { reason: 'preview_active' },
-          },
-        });
+        if (await previewStageIsLive(deps.db, pending[0].stageId)) {
+          return reply.code(409).send({
+            error: {
+              code: ErrorCode.Conflict,
+              message: 'A preview is already being generated.',
+              details: { reason: 'preview_active' },
+            },
+          });
+        }
+        await closeGeneratingPreview(deps.db, pending[0].stageId!);
       }
       // Also refuse while a current-note generation is mid-flight.
       const activeStage = await deps.db
@@ -180,10 +186,17 @@ export function registerNotePreviewRoutes(app: FastifyInstance, deps: AppDeps): 
         .limit(1);
       const preview = rows[0];
       if (!preview) return { preview: null };
+      // A row whose stage already failed must not keep the panel waiting: report
+      // (and record) it as expired so the retry is unblocked.
+      let status = preview.status as string;
+      if (preview.status === 'generating' && !(await previewStageIsLive(deps.db, preview.stageId))) {
+        await closeGeneratingPreview(deps.db, preview.stageId!);
+        status = 'expired';
+      }
       return {
         preview: {
           id: preview.id,
-          status: preview.status,
+          status,
           candidateTitle: preview.candidateTitle,
           candidateMarkdown: preview.candidateMarkdown,
           sourceTranscriptRevision: preview.sourceTranscriptRevision,

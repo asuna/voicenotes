@@ -441,6 +441,9 @@ async function runSummaryStage(
         .update(processingStages)
         .set({ status: 'cancelled', updatedAt: new Date() })
         .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
+      // A cancelled preview has no candidate to compare, and leaving the row
+      // 'generating' would freeze the panel and block the next request.
+      await closeGeneratingPreview(db, stage.id);
       return;
     }
     await finishAttempt('succeeded');
@@ -469,6 +472,11 @@ async function runSummaryStage(
       })
       .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
 
+    // The preview row is written by the request and only closed on success, so
+    // a failure has to close it too: otherwise the panel keeps saying it is
+    // generating, the retry is refused as preview_active, and only the hourly
+    // prune would free it.
+    await closeGeneratingPreview(db, stage.id);
     await createNotification(db, {
       workspaceId: stage.workspaceId,
       voiceSessionId: stage.voiceSessionId,
@@ -1379,6 +1387,41 @@ async function isStageInFlight(
   if (live[0]) return true;
   // A queued stage gets one lease of grace before it counts as lost.
   return stage.status === 'pending' && now.getTime() - stage.updatedAt.getTime() < LEASE_MS;
+}
+
+/**
+ * Whether a preview still has a chance to produce a candidate. A row left at
+ * 'generating' by a stage that failed, was cancelled or vanished can never move
+ * on its own, and `pruneNotePreviews` only expires rows an hour old — meanwhile
+ * the panel says "generating" and the retry is refused as preview_active.
+ */
+export async function previewStageIsLive(db: Db, stageId: string | null): Promise<boolean> {
+  if (!stageId) return false;
+  const rows = await db
+    .select({ status: processingStages.status })
+    .from(processingStages)
+    .where(eq(processingStages.id, stageId))
+    .limit(1);
+  const status = rows[0]?.status;
+  // Deliberately a plain status test: a claim flips the stage to 'running'
+  // before its attempt row exists, so a lease read here would call a live claim
+  // dead and expire the preview under the worker. A stage nothing is working on
+  // is made terminal by the stall sweep (≤15 min), which is what this reads.
+  return status === 'pending' || status === 'running';
+}
+
+/** Closes the 'generating' preview owned by a stage that stopped short. */
+export async function closeGeneratingPreview(
+  db: Db,
+  stageId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const closed = await db
+    .update(notePreviews)
+    .set({ status: 'expired', processedAt: now })
+    .where(and(eq(notePreviews.stageId, stageId), eq(notePreviews.status, 'generating')))
+    .returning({ id: notePreviews.id });
+  return closed.length;
 }
 
 /**

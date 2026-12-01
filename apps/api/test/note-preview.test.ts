@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -5,7 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { notePreviews, notes, voiceSessions } from '@voicenotes/db';
+import { notePreviews, notes, processingStages, voiceSessions } from '@voicenotes/db';
 import { errorOf } from '@voicenotes/testing';
 import { startApiHarness, type ApiHarness } from './harness.js';
 
@@ -251,5 +252,69 @@ describe('note preview regeneration (full-app seam)', () => {
     expect(accept.status).toBe(200);
     const noteRowsAfter = await harness.db.select().from(notes).where(eq(notes.voiceSessionId, voiceSessionId));
     expect(noteRowsAfter).toHaveLength(1); // replaced in place, not duplicated
+  });
+
+  /**
+   * The reported symptom: the panel sits on "generating" forever and the retry
+   * answers preview_active, because the request wrote the row and only success
+   * ever closed it. Restarting cannot help — the row is in the database.
+   */
+  it('releases a preview whose stage died instead of waiting for the hourly prune', async () => {
+    const client = await authedWithNote();
+    const voiceSessionId = await sessionWithNote(client);
+    const me = (await (await client.get('/api/auth/me')).json()) as { workspace: { id: string } };
+
+    const stageId = randomUUID();
+    await harness.db.insert(processingStages).values({
+      id: stageId,
+      voiceSessionId,
+      workspaceId: me.workspace.id,
+      stage: 'summary',
+      purpose: 'preview',
+      status: 'failed',
+      lastErrorCode: 'provider_malformed_response',
+    });
+    await harness.db.insert(notePreviews).values({
+      id: randomUUID(),
+      voiceSessionId,
+      workspaceId: me.workspace.id,
+      stageId,
+      status: 'generating',
+    });
+
+    // Reading the status closes the row instead of echoing "generating".
+    const latest = await client.get(`/api/sessions/${voiceSessionId}/note-preview/latest`);
+    const body = (await latest.json()) as { preview: { status: string } | null };
+    expect(body.preview?.status).toBe('expired');
+
+    // And the retry is not refused as an active preview.
+    const retry = await client.post(`/api/sessions/${voiceSessionId}/note-preview`, {});
+    expect(retry.status).toBe(202);
+    const ready = await waitForPreviewReady(client, voiceSessionId);
+    expect(ready.status).toBe('ready');
+  });
+
+  it('closes the preview when the provider fails, so the next attempt is possible', async () => {
+    const client = await authedWithNote();
+    const voiceSessionId = await sessionWithNote(client);
+
+    // The summary call fails: the stage ends, and the row must follow it.
+    const broken = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      baseUrl: `${harness.mockProviders.baseUrl}/ratelimited/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(broken.status).toBe(200);
+
+    const start = await client.post(`/api/sessions/${voiceSessionId}/note-preview`, {});
+    expect(start.status).toBe(202);
+    const expired = await waitForPreviewReady(client, voiceSessionId, 20_000);
+    expect(expired.status).toBe('expired');
+
+    const retry = await client.post(`/api/sessions/${voiceSessionId}/note-preview`, {});
+    expect(retry.status).toBe(202);
   });
 });
