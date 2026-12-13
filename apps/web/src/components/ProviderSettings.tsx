@@ -9,6 +9,7 @@ import { SelectCombobox } from '@/components/ui/select-combobox';
 export interface ProviderConfigMetaDto {
   scope: string;
   capability: 'transcription' | 'summary' | 'embedding';
+  role: 'primary' | 'fallback';
   provider: string;
   model: string;
   baseUrl: string | null;
@@ -25,6 +26,7 @@ const PROVIDERS_BY_CAPABILITY: Record<
     { value: 'openai', label: 'OpenAI' },
     { value: 'elevenlabs', label: 'ElevenLabs' },
     { value: 'microsoft', label: 'Microsoft (MAI-Transcribe)' },
+    { value: 'assemblyai', label: 'AssemblyAI' },
   ],
   summary: [
     { value: 'openai', label: 'OpenAI' },
@@ -60,13 +62,23 @@ function CapabilityForm({
   capability,
   initial,
   onCleared,
+  role = 'primary',
+  label,
 }: {
   dict: Dictionary;
   capability: 'transcription' | 'summary' | 'embedding';
   initial: ProviderConfigMetaDto | null;
   onCleared: () => void;
+  /** Which pipeline slot this form configures; fallback exists for transcription. */
+  role?: 'primary' | 'fallback';
+  /** Heading/aria label override (the fallback slot shares the capability). */
+  label?: string;
 }) {
   const router = useRouter();
+  // The two transcription slots use the same capability, so element ids are
+  // keyed by slot to stay unique on the page.
+  const formKey = role === 'fallback' ? `${capability}-fallback` : capability;
+  const title = label ?? capabilityLabel(dict, capability);
   const [provider, setProvider] = useState(initial?.provider ?? PROVIDERS_BY_CAPABILITY[capability][0]!.value);
   const [model, setModel] = useState(initial?.model ?? '');
   const [baseUrl, setBaseUrl] = useState(initial?.baseUrl ?? '');
@@ -77,6 +89,7 @@ function CapabilityForm({
   const payload = () => ({
     scope: 'instance',
     capability,
+    role,
     provider,
     model,
     ...(baseUrl ? { baseUrl } : {}),
@@ -120,7 +133,7 @@ function CapabilityForm({
         return;
       }
       const response = await apiFetch(
-        `/api/settings/provider-configs?scope=instance&capability=${capability}`,
+        `/api/settings/provider-configs?scope=instance&capability=${capability}&role=${role}`,
         { method: 'DELETE' },
       );
       if (response.ok) {
@@ -135,14 +148,14 @@ function CapabilityForm({
   return (
     <form
       className="provider-capability"
-      aria-label={capabilityLabel(dict, capability)}
+      aria-label={title}
       onSubmit={(event) => {
         event.preventDefault();
         void handle('save');
       }}
     >
       <h3 className="section-title">
-        {capabilityLabel(dict, capability)}
+        {title}
         <span
           className="config-state"
           data-state={initial ? 'configured' : 'unset'}
@@ -150,6 +163,7 @@ function CapabilityForm({
           {initial ? dict.providers.stored : dict.providers.notConfigured}
         </span>
       </h3>
+      {role === 'fallback' ? <p className="field-hint">{dict.providers.fallbackHint}</p> : null}
       {status ? (
         <p
           className={status.kind === 'ok' ? 'field-hint' : 'error-banner'}
@@ -160,16 +174,17 @@ function CapabilityForm({
         </p>
       ) : null}
       <div className="field">
-        <label htmlFor={`${capability}-provider`}>{dict.providers.provider}</label>
+        <label htmlFor={`${formKey}-provider`}>{dict.providers.provider}</label>
         <SelectCombobox
-          id={`${capability}-provider`}
+          id={`${formKey}-provider`}
           value={provider}
           onChange={(next) => {
             setProvider(next);
             if (next === 'microsoft') setModel('MAI-Transcribe-2');
+            if (next === 'assemblyai') setModel('assemblyai-stt-3-7');
           }}
           ariaLabel={dict.providers.provider}
-          testId={`${capability}-provider`}
+          testId={`${formKey}-provider`}
           searchable={false}
           options={PROVIDERS_BY_CAPABILITY[capability].map((option) => ({
             value: option.value,
@@ -178,9 +193,9 @@ function CapabilityForm({
         />
       </div>
       <div className="field">
-        <label htmlFor={`${capability}-model`}>{dict.providers.model}</label>
+        <label htmlFor={`${formKey}-model`}>{dict.providers.model}</label>
         <input
-          id={`${capability}-model`}
+          id={`${formKey}-model`}
           value={model}
           onChange={(event) => setModel(event.target.value)}
           required
@@ -188,9 +203,9 @@ function CapabilityForm({
         />
       </div>
       <div className="field">
-        <label htmlFor={`${capability}-url`}>{dict.providers.baseUrl}</label>
+        <label htmlFor={`${formKey}-url`}>{dict.providers.baseUrl}</label>
         <input
-          id={`${capability}-url`}
+          id={`${formKey}-url`}
           type="url"
           inputMode="url"
           value={baseUrl}
@@ -206,16 +221,16 @@ function CapabilityForm({
         />
       </div>
       <div className="field">
-        <label htmlFor={`${capability}-key`}>{dict.providers.credential}</label>
+        <label htmlFor={`${formKey}-key`}>{dict.providers.credential}</label>
         <input
-          id={`${capability}-key`}
+          id={`${formKey}-key`}
           type="password"
           value={credential}
           autoComplete="off"
           onChange={(event) => setCredential(event.target.value)}
-          aria-describedby={`${capability}-key-hint`}
+          aria-describedby={`${formKey}-key-hint`}
         />
-        <p className="field-hint" id={`${capability}-key-hint`}>
+        <p className="field-hint" id={`${formKey}-key-hint`}>
           {initial?.hasCredential ? dict.providers.credentialHint : ''}
         </p>
       </div>
@@ -247,6 +262,7 @@ export function ProviderSettings({
   dict: Dictionary;
   initial: {
     transcription: ProviderConfigMetaDto | null;
+    transcriptionFallback?: ProviderConfigMetaDto | null;
     summary: ProviderConfigMetaDto | null;
     embedding: ProviderConfigMetaDto | null;
   };
@@ -267,6 +283,17 @@ export function ProviderSettings({
           initial={configs.transcription}
           onCleared={() => {
             setConfigs((current) => ({ ...current, transcription: null }));
+            router.refresh();
+          }}
+        />
+        <CapabilityForm
+          dict={dict}
+          capability="transcription"
+          role="fallback"
+          label={dict.providers.transcriptionFallback}
+          initial={configs.transcriptionFallback ?? null}
+          onCleared={() => {
+            setConfigs((current) => ({ ...current, transcriptionFallback: null }));
             router.refresh();
           }}
         />

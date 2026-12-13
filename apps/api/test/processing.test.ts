@@ -180,6 +180,47 @@ describe('transcription processing (full-app seam)', () => {
     expect(attempts[0]).toMatchObject({ provider: 'microsoft', model: 'MAI-Transcribe-2', status: 'succeeded' });
   });
 
+  it('retries the primary twice, then hands the run to the fallback provider', async () => {
+    const client = await authed({ providerScenario: 'unreachable' });
+    // AssemblyAI is the configured fallback: the primary can never answer.
+    const fallback = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'transcription',
+      role: 'fallback',
+      provider: 'assemblyai',
+      model: 'assemblyai-stt-3-7',
+      baseUrl: `${harness.mockProviders.baseUrl}/assemblyai`,
+      credential: 'good-key',
+    });
+    expect(fallback.status).toBe(200);
+
+    const voiceSessionId = await uploadWav(client);
+    await waitForStage(client, voiceSessionId, 'succeeded');
+
+    const detail = await client.get(`/api/sessions/${voiceSessionId}`);
+    const body = (await detail.json()) as {
+      transcript: { provider: string; model: string; language: string; segments: Array<{ text: string }> } | null;
+    };
+    expect(body.transcript).toMatchObject({ provider: 'assemblyai', model: 'assemblyai-stt-3-7', language: 'en' });
+    expect(body.transcript!.segments).toHaveLength(2);
+
+    const stages = await harness.db.select().from(processingStages);
+    const transcriptionStage = stages.find((stage) => stage.stage === 'transcription')!;
+    expect(transcriptionStage.status).toBe('succeeded');
+    expect(transcriptionStage.failureCount).toBe(2);
+    expect(transcriptionStage.providerSnapshot).toMatchObject({ provider: 'assemblyai', role: 'fallback' });
+
+    const attempts = await harness.db.select().from(processingAttempts);
+    const transcriptionAttempts = attempts
+      .filter((attempt) => attempt.stageId === transcriptionStage.id)
+      .sort((a, b) => a.attemptNumber - b.attemptNumber);
+    expect(transcriptionAttempts.map((attempt) => [attempt.provider, attempt.status])).toEqual([
+      ['openai', 'failed'],
+      ['openai', 'failed'],
+      ['assemblyai', 'succeeded'],
+    ]);
+  }, 40_000);
+
   it('keeps the transcript single-row and status truthful when a job is delivered twice', async () => {
     const client = await authed();
     const voiceSessionId = await uploadWav(client);

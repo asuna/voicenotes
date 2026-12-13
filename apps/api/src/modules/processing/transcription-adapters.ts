@@ -497,10 +497,320 @@ export function microsoftTranscriptionAdapter(): TranscriptionAdapter {
     },
   };
 }
+interface AssemblyAiWord {
+  start?: number;
+  end?: number;
+  text?: string;
+}
 
+interface AssemblyAiUtterance {
+  speaker?: string;
+  start?: number;
+  end?: number;
+  text?: string;
+}
+
+/** Groups word timings into sentence-sized segments when diarization is off. */
+function groupAssemblyAiWords(
+  words: AssemblyAiWord[],
+): Array<{ startMs: number; endMs: number; text: string; speakerLabel: string }> {
+  const segments: Array<{ startMs: number; endMs: number; text: string; speakerLabel: string }> = [];
+  let current: { startMs: number; endMs: number; parts: string[] } | null = null;
+
+  const flush = (): void => {
+    if (current && current.parts.length > 0) {
+      segments.push({ ...current, text: current.parts.join(' ').trim(), speakerLabel: 'speaker_1' });
+    }
+    current = null;
+  };
+
+  for (const word of words) {
+    const text = (word.text ?? '').trim();
+    if (text === '') continue;
+    const startMs = Math.max(0, Math.round(word.start ?? 0));
+    const endMs = Math.max(startMs, Math.round(word.end ?? word.start ?? 0));
+    // A long pause reads as a paragraph break even without punctuation.
+    const gap = current !== null && startMs - current.endMs > 1_500;
+    if (current === null || gap) {
+      flush();
+      current = { startMs, endMs, parts: [text] };
+    } else {
+      current.parts.push(text);
+      current.endMs = Math.max(current.endMs, endMs);
+    }
+    if (/[.!?。！？]$/.test(text)) flush();
+  }
+  flush();
+  return segments;
+}
+
+/** Waits between poll attempts; the shared budget/cancel signal aborts it. */
+function pollDelay(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException('aborted', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(new DOMException('aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * AssemblyAI transcription adapter: upload the bytes to /v2/upload, submit
+ * /v2/transcript with the returned URL, then poll until the job completes.
+ * Utterances (speaker labels) normalize to the same segment model as the other
+ * adapters — provider payloads never cross this boundary.
+ */
+export function assemblyAiTranscriptionAdapter(): TranscriptionAdapter {
+  const provider = 'assemblyai';
+  const pollIntervalMs = 2_000;
+
+  return {
+    provider,
+    async transcribe(input: TranscribeInput): Promise<TranscriptionResult> {
+      const base = input.baseUrl.replace(/\/$/, '');
+      const call = { operation: 'transcription', provider, model: input.model };
+      const signal = providerSignal(input.timeoutMs, input.signal);
+      const authorization = { authorization: input.credential };
+
+      const callProvider = async (url: string, init: RequestInit): Promise<Response> => {
+        try {
+          return await providerFetch(call, url, { ...init, signal });
+        } catch (error) {
+          if (isAbortError(error)) {
+            throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
+          }
+          throw new ProviderStageError(
+            'provider_unreachable',
+            'Provider could not be reached.',
+            networkErrorDetail(error),
+          );
+        }
+      };
+
+      const readBody = async (response: Response): Promise<ProviderJson> => {
+        try {
+          return await readProviderJson(response, call);
+        } catch (error) {
+          // A budget that expires while the body streams is a timeout, not a
+          // malformed response.
+          if (isAbortError(error)) {
+            throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
+          }
+          throw new ProviderStageError(
+            'provider_malformed_response',
+            'Provider returned a response this integration cannot read.',
+          );
+        }
+      };
+
+      // 1. Upload the media. AssemblyAI only transcribes hosted audio, so the
+      //    local file is staged first and addressed by the returned URL.
+      const { readFile } = await import('node:fs/promises');
+      const bytes = await readFile(input.audioPath);
+      const uploadResponse = await callProvider(`${base}/v2/upload`, {
+        method: 'POST',
+        headers: { ...authorization, 'content-type': 'application/octet-stream' },
+        body: new Blob([new Uint8Array(bytes)]),
+      });
+      if (!uploadResponse.ok) throw mapHttpError(uploadResponse.status);
+      const uploaded = await readBody(uploadResponse);
+      if (!uploaded.readable) {
+        throw new ProviderStageError(
+          'provider_malformed_response',
+          'Provider returned a response this integration cannot read.',
+        );
+      }
+      const audioUrl = (uploaded.body as { upload_url?: unknown }).upload_url;
+      if (typeof audioUrl !== 'string' || audioUrl === '') {
+        logProviderBody('provider_body_unexpected', call, uploaded.body);
+        throw new ProviderStageError(
+          'provider_malformed_response',
+          'Provider returned an unexpected response shape.',
+        );
+      }
+
+      // 2. Submit the transcription job.
+      const definition: Record<string, unknown> = {
+        audio_url: audioUrl,
+        // A comma-separated list maps to the provider's model array (the first
+        // entry is used when all of them are available).
+        speech_models: input.model
+          .split(',')
+          .map((model) => model.trim())
+          .filter((model) => model !== ''),
+      };
+      if (input.language && input.language !== 'auto') {
+        definition.language_code = input.language;
+      }
+      if (input.options.diarize !== false) {
+        definition.speaker_labels = true;
+        if (
+          typeof input.options.expectedSpeakers === 'number' &&
+          Number.isInteger(input.options.expectedSpeakers) &&
+          input.options.expectedSpeakers >= 2 &&
+          input.options.expectedSpeakers <= 10
+        ) {
+          definition.speakers_expected = input.options.expectedSpeakers;
+        }
+      }
+      // Workspace hotwords bias recognition toward product names and jargon.
+      if (input.hotwords) {
+        const terms = input.hotwords
+          .split('\n')
+          .map((term) => term.trim())
+          .filter((term) => term !== '');
+        if (terms.length > 0) definition.keyterms_prompt = terms;
+      }
+
+      const submitResponse = await callProvider(`${base}/v2/transcript`, {
+        method: 'POST',
+        headers: { ...authorization, 'content-type': 'application/json' },
+        body: JSON.stringify(definition),
+      });
+      if (!submitResponse.ok) throw mapHttpError(submitResponse.status);
+      const submitted = await readBody(submitResponse);
+      const transcriptId = submitted.readable
+        ? (submitted.body as { id?: unknown }).id
+        : undefined;
+      if (typeof transcriptId !== 'string' || transcriptId === '') {
+        logProviderBody('provider_body_unexpected', call, submitted.readable ? submitted.body : undefined);
+        throw new ProviderStageError(
+          'provider_malformed_response',
+          'Provider returned an unexpected response shape.',
+        );
+      }
+
+      // 3. Poll until the job settles; the shared budget bounds the whole call.
+      for (;;) {
+        const pollResponse = await callProvider(`${base}/v2/transcript/${encodeURIComponent(transcriptId)}`, {
+          method: 'GET',
+          headers: authorization,
+        });
+        if (!pollResponse.ok) throw mapHttpError(pollResponse.status);
+        const polled = await readBody(pollResponse);
+        if (!polled.readable) {
+          throw new ProviderStageError(
+            'provider_malformed_response',
+            'Provider returned a response this integration cannot read.',
+          );
+        }
+        const payload = polled.body as {
+          status?: string;
+          text?: string;
+          language_code?: string;
+          audio_duration?: number;
+          utterances?: AssemblyAiUtterance[];
+          words?: AssemblyAiWord[];
+          error?: unknown;
+        };
+
+        if (payload.status === 'completed') {
+          return normalizeAssemblyAiResult(payload, input.language ?? null, call);
+        }
+        if (payload.status === 'error') {
+          logProviderBody('provider_body_unexpected', call, payload);
+          throw new ProviderStageError(
+            'provider_invalid_request',
+            'Provider could not transcribe this recording.',
+          );
+        }
+        if (payload.status !== 'queued' && payload.status !== 'processing') {
+          logProviderBody('provider_body_unexpected', call, payload);
+          throw new ProviderStageError(
+            'provider_malformed_response',
+            'Provider returned an unexpected response shape.',
+          );
+        }
+        try {
+          await pollDelay(pollIntervalMs, signal);
+        } catch (error) {
+          if (isAbortError(error)) {
+            throw new ProviderStageError('provider_timeout', 'Provider did not respond in time.');
+          }
+          throw error;
+        }
+      }
+    },
+  };
+}
+
+function normalizeAssemblyAiResult(
+  payload: {
+    text?: string;
+    language_code?: string;
+    audio_duration?: number;
+    utterances?: AssemblyAiUtterance[];
+    words?: AssemblyAiWord[];
+  },
+  requestedLanguage: string | null,
+  call: { operation: string; provider?: string; model?: string },
+): TranscriptionResult {
+  let segments: Array<{ startMs: number; endMs: number; text: string; speakerLabel: string }> = [];
+
+  if (Array.isArray(payload.utterances) && payload.utterances.length > 0) {
+    segments = payload.utterances
+      .map((utterance) => {
+        const startMs = Math.max(0, Math.round(utterance.start ?? 0));
+        const endMs = Math.max(startMs, Math.round(utterance.end ?? utterance.start ?? 0));
+        return {
+          startMs,
+          endMs,
+          text: (utterance.text ?? '').trim(),
+          speakerLabel: utterance.speaker ? `speaker_${utterance.speaker}` : 'speaker_1',
+        };
+      })
+      .filter((segment) => segment.text !== '');
+  } else if (Array.isArray(payload.words) && payload.words.length > 0) {
+    segments = groupAssemblyAiWords(payload.words);
+  }
+
+  if (segments.length === 0) {
+    const text = (payload.text ?? '').trim();
+    if (text === '') {
+      logProviderBody('provider_body_unexpected', call, payload);
+      throw new ProviderStageError(
+        'provider_no_speech',
+        'Provider heard no recognizable speech; the recording may be silent or too faint.',
+      );
+    }
+    segments = [
+      {
+        startMs: 0,
+        endMs: Math.max(0, Math.round((payload.audio_duration ?? 0) * 1000)),
+        text,
+        speakerLabel: 'speaker_1',
+      },
+    ];
+  }
+
+  const validated = TranscriptionResultSchema.safeParse({
+    language:
+      payload.language_code ??
+      (requestedLanguage && requestedLanguage !== 'auto' ? requestedLanguage : 'unknown'),
+    segments,
+  });
+  if (!validated.success) {
+    logProviderBody('provider_body_unexpected', call, payload);
+    throw new ProviderStageError(
+      'provider_malformed_response',
+      'Provider returned timestamps or text that cannot be normalized.',
+    );
+  }
+  return validated.data;
+}
 export function getTranscriptionAdapter(provider: string): TranscriptionAdapter | null {
   if (provider === 'openai') return openAiTranscriptionAdapter();
   if (provider === 'elevenlabs') return elevenLabsTranscriptionAdapter();
   if (provider === 'microsoft') return microsoftTranscriptionAdapter();
+  if (provider === 'assemblyai') return assemblyAiTranscriptionAdapter();
   return null;
 }

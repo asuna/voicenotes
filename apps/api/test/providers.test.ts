@@ -61,6 +61,83 @@ describe('provider configuration (full-app seam)', () => {
   });
 
 
+  it('keeps an independent AssemblyAI fallback config next to the primary', async () => {
+    const { client, workspaceId } = await authedClient();
+    const primary = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'transcription',
+      provider: 'openai',
+      model: 'whisper-1',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(primary.status).toBe(200);
+
+    const fallback = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'transcription',
+      role: 'fallback',
+      provider: 'assemblyai',
+      model: 'assemblyai-stt-3-7',
+      baseUrl: `${harness.mockProviders.baseUrl}/assemblyai`,
+      credential: 'good-key',
+    });
+    expect(fallback.status).toBe(200);
+    expect(await fallback.json()).toMatchObject({ role: 'fallback', provider: 'assemblyai' });
+
+    // Validation falls back to the fallback row's own stored credential.
+    const validated = await client.post('/api/settings/provider-configs/validate', {
+      scope: 'instance',
+      capability: 'transcription',
+      role: 'fallback',
+      provider: 'assemblyai',
+      model: 'assemblyai-stt-3-7',
+      baseUrl: `${harness.mockProviders.baseUrl}/assemblyai`,
+    });
+    expect(await validated.json()).toEqual({ ok: true });
+
+    // Both slots surface separately, in the listing and in effective resolution.
+    const listed = (await (await client.get('/api/settings/provider-configs?scope=instance')).json()) as {
+      transcription: { role: string; provider: string } | null;
+      transcriptionFallback: { role: string; provider: string } | null;
+    };
+    expect(listed.transcription).toMatchObject({ role: 'primary', provider: 'openai' });
+    expect(listed.transcriptionFallback).toMatchObject({ role: 'fallback', provider: 'assemblyai' });
+    const effective = (await (await client.get('/api/settings/effective')).json()) as {
+      transcription: { provider: string } | null;
+      transcriptionFallback: { provider: string; scope: string } | null;
+    };
+    expect(effective.transcription).toMatchObject({ provider: 'openai' });
+    expect(effective.transcriptionFallback).toMatchObject({ provider: 'assemblyai', scope: 'instance' });
+    void workspaceId;
+
+    // Deleting one slot never touches the other.
+    const deleted = await client.delete(
+      '/api/settings/provider-configs?scope=instance&capability=transcription&role=fallback',
+    );
+    expect(await deleted.json()).toEqual({ deleted: true });
+    const after = (await (await client.get('/api/settings/provider-configs?scope=instance')).json()) as {
+      transcription: { provider: string } | null;
+      transcriptionFallback: unknown;
+    };
+    expect(after.transcription).toMatchObject({ provider: 'openai' });
+    expect(after.transcriptionFallback).toBeNull();
+  });
+
+  it('rejects a fallback role for capabilities that have only one slot', async () => {
+    const { client } = await authedClient();
+    const response = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      role: 'fallback',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      credential: 'good-key',
+    });
+    expect(response.status).toBe(400);
+    expect((await errorOf(response)).code).toBe('validation_error');
+  });
+
   it('validates and saves Microsoft MAI-Transcribe configuration', async () => {
     const { client } = await authedClient();
     const config = {

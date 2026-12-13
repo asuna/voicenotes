@@ -5,6 +5,7 @@ import {
   ErrorCode,
   newId,
   type ProviderSnapshot,
+  type ProviderRole,
   type MindMapNode,
   type ImageSummaryDraft,
   type SpeakerNameGuess,
@@ -31,6 +32,11 @@ import {
   type Db,
 } from '@voicenotes/db';
 import { providerTimeouts } from '../../lib/provider-timeouts.js';
+import {
+  isProviderFailure,
+  isRetryableTranscriptionError,
+  transcriptionFallbackPolicy,
+} from '../../lib/transcription-fallback.js';
 import type { AppDeps } from '../../app-deps.js';
 import { ProviderStageError, getTranscriptionAdapter } from './transcription-adapters.js';
 import { getSummaryAdapter } from './summary-adapters.js';
@@ -92,6 +98,7 @@ export async function enqueueTranscriptionStage(
     provider: resolved.meta.provider,
     model: resolved.meta.model,
     baseUrl: resolved.meta.baseUrl,
+    role: 'primary',
   };
   const stageId = await ensureTranscriptionStage(deps.db, {
     voiceSessionId,
@@ -658,9 +665,12 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
   };
 
   try {
+    // The snapshot names the slot this attempt runs: a run handed over to the
+    // fallback keeps using it until a manual retry starts over.
+    const role: ProviderRole = snapshot.role === 'fallback' ? 'fallback' : 'primary';
     const resolved = await (async () => {
       const { resolveProviderConfig } = await import('../providers/provider.service.js');
-      return resolveProviderConfig(db, cipher, stage.workspaceId, 'transcription');
+      return resolveProviderConfig(db, cipher, stage.workspaceId, 'transcription', role);
     })();
     if (!resolved) {
       throw new ProviderStageFailure('provider_not_configured', 'No transcription provider is configured.');
@@ -691,7 +701,7 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
       .where(eq(voiceSessions.id, stage.voiceSessionId))
       .limit(1);
 
-    debugLog('calling_adapter', { provider: resolved.meta.provider, model: resolved.meta.model });
+    debugLog('calling_adapter', { provider: resolved.meta.provider, model: resolved.meta.model, role });
     let result: TranscriptionResult;
     try {
       // Read at execution time: a session retranscribed after the workspace
@@ -858,6 +868,65 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
     const base = stageError.message ?? 'Processing failed.';
     const summary = stageError.detail ? `${base} (${stageError.detail})` : base;
     await finishAttempt('failed', errorCode, summary);
+
+    // A cancellation request that landed while the call ran wins over any
+    // retry: the stage must end cancelled, not pending.
+    const cancelRows = await db
+      .select({ cancelRequestedAt: processingStages.cancelRequestedAt })
+      .from(processingStages)
+      .where(eq(processingStages.id, stage.id))
+      .limit(1);
+    if (cancelRows[0]?.cancelRequestedAt) {
+      await db
+        .update(processingStages)
+        .set({ status: 'cancelled', updatedAt: new Date() })
+        .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
+      debugLog('cancelled_midflight');
+      return;
+    }
+
+    // Retry the primary, or hand the run to the fallback provider. Only a
+    // stage that has no next attempt reaches the failure path below.
+    const decision = await planTranscriptionRetry(deps, stage, snapshot, errorCode);
+    if (decision.retry) {
+      const requeued = await db
+        .update(processingStages)
+        .set({
+          status: 'pending',
+          failureCount: stage.failureCount + 1,
+          providerSnapshot: decision.snapshot,
+          lastErrorCode: errorCode,
+          lastErrorSummary: summary,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(processingStages.id, stage.id),
+            sql`${processingStages.status} = 'running'`,
+            sql`${processingStages.cancelRequestedAt} is null`,
+          ),
+        )
+        .returning({ id: processingStages.id });
+      if (requeued.length > 0) {
+        debugLog('retry_scheduled', {
+          provider: decision.snapshot.provider,
+          role: decision.snapshot.role ?? 'primary',
+          failures: stage.failureCount + 1,
+          delayMs: decision.delayMs,
+        });
+        await deps.processingQueue.add(
+          'transcription',
+          {
+            idempotencyKey: `${stage.id}:retry:${attemptNumber}`,
+            stageId: stage.id,
+            voiceSessionId: stage.voiceSessionId,
+            stage: 'transcription',
+          } satisfies ProcessingJobData,
+          { delay: decision.delayMs, removeOnComplete: 100, removeOnFail: 100 },
+        );
+        return;
+      }
+    }
     await db
       .update(processingStages)
       .set({
@@ -879,6 +948,48 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
   }
 }
 
+type TranscriptionRetryDecision =
+  | { retry: false }
+  | { retry: true; snapshot: ProviderSnapshot; delayMs: number };
+
+/**
+ * Decides what a failed transcription attempt does next. Retryable failures
+ * spend the configured attempts on the primary provider; a permanent provider
+ * failure (bad credential, rejected request, inaudible audio) or an exhausted
+ * budget hands the run to the configured fallback. Once the fallback itself
+ * fails — or no fallback is configured — the stage fails for real.
+ */
+async function planTranscriptionRetry(
+  deps: StageExecutionDeps,
+  stage: { workspaceId: string; failureCount: number },
+  snapshot: ProviderSnapshot,
+  errorCode: string,
+): Promise<TranscriptionRetryDecision> {
+  // A missing recording or an internal write error is not a provider problem:
+  // another attempt would hit the same wall.
+  if (!isProviderFailure(errorCode)) return { retry: false };
+  if (snapshot.role === 'fallback') return { retry: false };
+
+  const policy = transcriptionFallbackPolicy();
+  const failures = stage.failureCount + 1;
+  if (isRetryableTranscriptionError(errorCode) && failures < policy.fallbackAfter) {
+    return { retry: true, snapshot, delayMs: policy.retryDelayMs };
+  }
+
+  const { resolveProviderConfig } = await import('../providers/provider.service.js');
+  const fallback = await resolveProviderConfig(deps.db, deps.cipher, stage.workspaceId, 'transcription', 'fallback');
+  if (!fallback) return { retry: false };
+  return {
+    retry: true,
+    snapshot: {
+      provider: fallback.meta.provider,
+      model: fallback.meta.model,
+      baseUrl: fallback.meta.baseUrl,
+      role: 'fallback',
+    },
+    delayMs: 0,
+  };
+}
 class ProviderStageFailure extends Error {
   constructor(readonly stageErrorCode: string, message: string) {
     super(message);
@@ -886,7 +997,9 @@ class ProviderStageFailure extends Error {
 }
 
 function defaultBaseUrl(provider: string): string {
-  return provider === 'openai' ? 'https://api.openai.com/v1' : '';
+  if (provider === 'openai') return 'https://api.openai.com/v1';
+  if (provider === 'assemblyai') return 'https://api.assemblyai.com';
+  return '';
 }
 
 /** Loads stage summaries used for derived session status. */
@@ -1058,6 +1171,7 @@ export async function retryStage(
     provider: resolved.meta.provider,
     model: resolved.meta.model,
     baseUrl: resolved.meta.baseUrl,
+    role: 'primary',
   };
 
   const updated = await deps.db
@@ -1066,6 +1180,8 @@ export async function retryStage(
       status: 'pending',
       providerSnapshot: snapshot,
       cancelRequestedAt: null,
+      // A manual retry starts a fresh run: the retry budget is available again.
+      failureCount: 0,
       updatedAt: new Date(),
     })
     .where(
@@ -1104,6 +1220,7 @@ export async function retranscribeStage(
     provider: resolved.meta.provider,
     model: resolved.meta.model,
     baseUrl: resolved.meta.baseUrl,
+    role: 'primary',
   };
   const transcriptRows = await deps.db
     .select({ id: transcripts.id })
@@ -1162,6 +1279,8 @@ export async function retranscribeStage(
         cancelRequestedAt: null,
         lastErrorCode: null,
         lastErrorSummary: null,
+        // Retranscription is a fresh run: the retry/fallback budget resets.
+        failureCount: 0,
         updatedAt: new Date(),
       })
       .where(

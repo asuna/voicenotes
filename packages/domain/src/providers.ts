@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const CAPABILITIES = ['transcription', 'summary', 'embedding'] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
-export const TRANSCRIPTION_PROVIDERS = ['openai', 'elevenlabs', 'microsoft'] as const;
+export const TRANSCRIPTION_PROVIDERS = ['openai', 'elevenlabs', 'microsoft', 'assemblyai'] as const;
 export const SUMMARY_PROVIDERS = ['openai', 'openai-compatible'] as const;
 export const EMBEDDING_PROVIDERS = ['openai', 'openai-compatible'] as const;
 export type TranscriptionProviderName = (typeof TRANSCRIPTION_PROVIDERS)[number];
@@ -19,6 +19,14 @@ export function providersForCapability(capability: Capability): readonly string[
 
 export const CONFIG_SCOPE_INSTANCE = 'instance';
 export type ConfigScope = 'instance' | 'workspace';
+
+/**
+ * A configuration's place in the pipeline. Transcription resolves a primary
+ * provider and an optional fallback provider independently; other capabilities
+ * only ever use `primary`.
+ */
+export const PROVIDER_ROLES = ['primary', 'fallback'] as const;
+export type ProviderRole = (typeof PROVIDER_ROLES)[number];
 
 /** Non-sensitive options adapters may accept; sensitive values never live here. */
 export const ProviderOptionsSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]));
@@ -38,6 +46,8 @@ export const ProviderConfigInputSchema = z.object({
   baseUrl: HttpsUrl.optional(),
   credential: z.string().max(4096).optional(),
   options: ProviderOptionsSchema.optional(),
+  /** Which pipeline slot the configuration fills; fallback is transcription-only. */
+  role: z.enum(PROVIDER_ROLES).optional(),
 });
 export type ProviderConfigInput = z.infer<typeof ProviderConfigInputSchema>;
 
@@ -65,6 +75,7 @@ export type ProviderValidationOutcome =
 export const ProviderConfigMetaSchema = z.object({
   scope: z.enum(['instance', 'workspace']),
   capability: z.enum(CAPABILITIES),
+  role: z.enum(PROVIDER_ROLES),
   provider: z.string(),
   model: z.string(),
   baseUrl: z.string().nullable(),

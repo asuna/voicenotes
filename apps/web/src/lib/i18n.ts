@@ -383,6 +383,8 @@ interface Dict {
     title: string;
     description: string;
     transcription: string;
+    transcriptionFallback: string;
+    fallbackHint: string;
     summary: string;
     embedding: string;
     provider: string;
@@ -1417,6 +1419,8 @@ const zh: Dict = {
     title: '处理供应商',
     description: '分别为转录与摘要选择默认供应商。凭证加密保存，且不会再次显示。',
     transcription: '转录（Transcription）',
+    transcriptionFallback: '转录备用（Fallback）',
+    fallbackHint: '主供应商重试后仍失败时自动改用备用供应商；未配置则直接失败。',
     summary: '摘要生成（Summary）',
     embedding: '嵌入（Embeddings）',
     provider: '供应商',
@@ -2270,6 +2274,9 @@ const en: Dict = {
     description:
       'Choose the default provider for transcription and note generation separately. Credentials are encrypted and never shown again.',
     transcription: 'Transcription',
+    transcriptionFallback: 'Transcription fallback',
+    fallbackHint:
+      'Used automatically when the primary transcription provider keeps failing; without one the stage fails as before.',
     summary: 'Summary',
     embedding: 'Embeddings',
     provider: 'Provider',

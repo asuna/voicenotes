@@ -40,6 +40,15 @@ export const envSchema = z.object({
    */
   VN_SUMMARY_TIMEOUT_MS: z.coerce.number().int().min(1000).default(10 * 60 * 1000),
   VN_TRANSCRIPTION_TIMEOUT_MS: z.coerce.number().int().min(1000).default(10 * 60 * 1000),
+  /**
+   * Transcription resilience: how many provider attempts a run spends on the
+   * primary before the configured fallback takes over (2 means the third
+   * attempt runs the fallback), and the pause between automatic retries. A
+   * failure the provider will repeat (bad credential, rejected request) skips
+   * straight to the fallback instead of using these attempts up.
+   */
+  VN_TRANSCRIPTION_FALLBACK_AFTER: z.coerce.number().int().min(1).max(10).default(2),
+  VN_TRANSCRIPTION_RETRY_DELAY_MS: z.coerce.number().int().min(0).max(300_000).default(2_000),
   VN_ASK_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
   /** A streaming answer aborts when no chunk arrives for this long. */
   VN_ASK_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),

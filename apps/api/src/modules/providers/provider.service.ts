@@ -10,6 +10,7 @@ import {
   type ConfigScope,
   type ProviderConfigInput,
   type ProviderConfigMeta,
+  type ProviderRole,
   type ProviderValidationOutcome,
 } from '@voicenotes/domain';
 import type { CredentialCipher } from '../../lib/credential-crypto.js';
@@ -20,12 +21,15 @@ export interface ConfigCoordinates {
   /** 'instance' or the workspace id. */
   configKey: string;
   capability: Capability;
+  /** Which pipeline slot the configuration fills; defaults to primary. */
+  role?: ProviderRole;
 }
 
 function rowToMeta(row: typeof providerConfigs.$inferSelect): ProviderConfigMeta {
   return {
     scope: row.scope,
     capability: row.capability,
+    role: row.role === 'fallback' ? 'fallback' : 'primary',
     provider: row.provider,
     model: row.model,
     baseUrl: row.baseUrl,
@@ -44,6 +48,16 @@ export function assertProviderRegistered(capability: Capability, provider: strin
   }
 }
 
+/** The fallback slot only exists for transcription; other capabilities have one. */
+export function assertRoleAllowed(capability: Capability, role: ProviderRole): void {
+  if (role === 'fallback' && capability !== 'transcription') {
+    throw new AppError(ErrorCode.ValidationError, 'Only transcription supports a fallback provider.', {
+      capability,
+      role,
+    });
+  }
+}
+
 export function configKeyForScope(scope: ConfigScope, workspaceId: string | null): string {
   if (scope === 'instance') return 'instance';
   if (!workspaceId) throw new AppError(ErrorCode.ValidationError, 'workspace scope requires a workspace');
@@ -57,12 +71,15 @@ export async function upsertProviderConfig(
   input: ProviderConfigInput,
 ): Promise<ProviderConfigMeta> {
   assertProviderRegistered(coords.capability, input.provider);
+  const role: ProviderRole = coords.role ?? 'primary';
+  assertRoleAllowed(coords.capability, role);
 
   const values = {
     id: newId(),
     configKey: coords.configKey,
     scope: coords.scope,
     capability: coords.capability,
+    role,
     provider: input.provider,
     model: input.model,
     baseUrl: input.baseUrl ?? null,
@@ -76,7 +93,7 @@ export async function upsertProviderConfig(
     .insert(providerConfigs)
     .values(values)
     .onConflictDoUpdate({
-      target: [providerConfigs.configKey, providerConfigs.capability],
+      target: [providerConfigs.configKey, providerConfigs.capability, providerConfigs.role],
       set: {
         provider: values.provider,
         model: values.model,
@@ -95,11 +112,18 @@ export async function getProviderConfigMeta(
   db: Db,
   configKey: string,
   capability: Capability,
+  role: ProviderRole = 'primary',
 ): Promise<ProviderConfigMeta | null> {
   const rows = await db
     .select()
     .from(providerConfigs)
-    .where(and(eq(providerConfigs.configKey, configKey), eq(providerConfigs.capability, capability)))
+    .where(
+      and(
+        eq(providerConfigs.configKey, configKey),
+        eq(providerConfigs.capability, capability),
+        eq(providerConfigs.role, role),
+      ),
+    )
     .limit(1);
   const row = rows[0];
   return row ? rowToMeta(row) : null;
@@ -109,32 +133,47 @@ export async function deleteProviderConfig(
   db: Db,
   configKey: string,
   capability: Capability,
+  role: ProviderRole = 'primary',
 ): Promise<boolean> {
   const deleted = await db
     .delete(providerConfigs)
-    .where(and(eq(providerConfigs.configKey, configKey), eq(providerConfigs.capability, capability)))
+    .where(
+      and(
+        eq(providerConfigs.configKey, configKey),
+        eq(providerConfigs.capability, capability),
+        eq(providerConfigs.role, role),
+      ),
+    )
     .returning({ id: providerConfigs.id });
   return deleted.length > 0;
 }
 
 /**
- * Workspace override first, then instance default. The decrypted credential is
- * attached for adapter use only and must never cross the API boundary.
+ * Workspace override first, then instance default, resolved within one role.
+ * The decrypted credential is attached for adapter use only and must never
+ * cross the API boundary.
  */
 export async function resolveProviderConfig(
   db: Db,
   cipher: CredentialCipher,
   workspaceId: string,
   capability: Capability,
+  role: ProviderRole = 'primary',
 ): Promise<{ meta: ProviderConfigMeta; credential?: string } | null> {
-  const workspaceConfig = await getProviderConfigMeta(db, workspaceId, capability);
-  const instanceConfig = await getProviderConfigMeta(db, 'instance', capability);
+  const workspaceConfig = await getProviderConfigMeta(db, workspaceId, capability, role);
+  const instanceConfig = await getProviderConfigMeta(db, 'instance', capability, role);
   const meta = selectEffectiveConfig(workspaceConfig, instanceConfig);
   if (!meta) return null;
   const rows = await db
     .select({ ciphertext: providerConfigs.credentialCiphertext })
     .from(providerConfigs)
-    .where(and(eq(providerConfigs.configKey, meta.scope === 'workspace' ? workspaceId : 'instance'), eq(providerConfigs.capability, capability)))
+    .where(
+      and(
+        eq(providerConfigs.configKey, meta.scope === 'workspace' ? workspaceId : 'instance'),
+        eq(providerConfigs.capability, capability),
+        eq(providerConfigs.role, role),
+      ),
+    )
     .limit(1);
   const ciphertext = rows[0]?.ciphertext ?? null;
   return { meta, credential: ciphertext ? cipher.decrypt(ciphertext) : undefined };
@@ -147,6 +186,8 @@ export async function validateProviderConfig(
   input: ProviderConfigInput,
 ): Promise<ProviderValidationOutcome> {
   assertProviderRegistered(coords.capability, input.provider);
+  const role: ProviderRole = coords.role ?? 'primary';
+  assertRoleAllowed(coords.capability, role);
   const adapter = getAdapter(input.provider, coords.capability);
   if (!adapter) {
     return { ok: false, reason: 'provider_invalid_config', message: 'Provider is not registered.' };
@@ -162,6 +203,7 @@ export async function validateProviderConfig(
         and(
           eq(providerConfigs.configKey, coords.configKey),
           eq(providerConfigs.capability, coords.capability),
+          eq(providerConfigs.role, role),
         ),
       )
       .limit(1);

@@ -31,6 +31,7 @@ export const DEFAULT_BASE_URLS: Record<string, string> = {
   openai: 'https://api.openai.com/v1',
   elevenlabs: 'https://api.elevenlabs.io',
   microsoft: '',
+  assemblyai: 'https://api.assemblyai.com',
   'openai-compatible': '',
 };
 
@@ -80,7 +81,18 @@ export function probeElevenLabsAccount(config: NormalizedProviderConfig): Promis
     config,
   );
 }
-
+/** GET {baseUrl}/v2/transcript?limit=1 with the raw API key — the list route
+ * proves the credential and endpoint without submitting audio. */
+export function probeAssemblyAi(config: NormalizedProviderConfig): Promise<ProviderValidationOutcome> {
+  const url = `${config.baseUrl.replace(/\/$/, '')}/v2/transcript?limit=1`;
+  return probeJson(
+    url,
+    { authorization: config.credential ?? '' },
+    (body) =>
+      typeof body === 'object' && body !== null && Array.isArray((body as { transcripts?: unknown }).transcripts),
+    config,
+  );
+}
 /** POST {baseUrl}/sts/v1.0/issueToken to validate an Azure Speech resource key. */
 export async function probeMicrosoftSpeech(
   config: NormalizedProviderConfig,
@@ -315,6 +327,19 @@ export function elevenLabsAdapter(): ProviderAdapter {
   };
 }
 
+export function assemblyAiAdapter(): ProviderAdapter {
+  return {
+    provider: 'assemblyai',
+    capability: 'transcription',
+    async validate(config) {
+      if (!config.credential) {
+        return { ok: false, reason: 'provider_invalid_config', message: 'API key is required.' };
+      }
+      return probeAssemblyAi(config);
+    },
+  };
+}
+
 export function microsoftAdapter(): ProviderAdapter {
   return {
     provider: 'microsoft',
@@ -354,6 +379,7 @@ const ADAPTERS: ProviderAdapter[] = [
   openAiAdapter('embedding'),
   elevenLabsAdapter(),
   microsoftAdapter(),
+  assemblyAiAdapter(),
   openAiCompatibleAdapter('summary'),
   openAiCompatibleAdapter('embedding'),
 ];

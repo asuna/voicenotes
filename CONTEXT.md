@@ -132,6 +132,10 @@ _Avoid_: LLM, Summary Provider
 An external service selected to turn a recording into a transcript.
 _Avoid_: Speech Engine, ASR Vendor
 
+**Fallback Provider（备用供应商）**:
+The second Transcription Provider an instance or workspace sets aside. Processing hands a recording over to it automatically after the primary provider keeps failing, and the transcript records the provider that actually ran.
+_Avoid_: Backup Engine, Secondary Key
+
 **Workspace Terms（术语与热词）**:
 A per-workspace list of names, product words, and jargon. It is read at the moment a pipeline stage runs, so it biases later transcriptions and every note generation or regeneration — including sessions transcribed before the terms existed — but it never rewrites an existing transcript on its own.
 _Avoid_: Global Dictionary, User Vocabulary

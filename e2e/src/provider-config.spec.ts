@@ -36,7 +36,7 @@ test.describe('provider configuration', () => {
     await expect(page).toHaveURL(/\/home$/);
 
     await page.goto('/ops?tab=providers');
-    const transcription = page.getByRole('form', { name: /转录|Transcription/ });
+    const transcription = page.getByRole('form', { name: /转录（Transcription）|^Transcription$/ });
 
 
     // Microsoft is selectable and seeds the exact Azure model identifier.
@@ -63,7 +63,7 @@ test.describe('provider configuration', () => {
     // The credential is never shown back: after a fresh navigation the stored
     // configuration is announced and the key field renders empty.
     await page.goto('/ops?tab=providers');
-    const freshForm = page.getByRole('form', { name: /转录|Transcription/ });
+    const freshForm = page.getByRole('form', { name: /转录（Transcription）|^Transcription$/ });
     await expect(freshForm.getByText(/已配置|Configured/)).toBeVisible();
     await expect(freshForm.getByLabel(/API 密钥|API key/, { exact: true })).toHaveValue('');
 

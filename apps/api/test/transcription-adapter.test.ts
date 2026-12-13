@@ -4,6 +4,7 @@ import { startApiHarness, type ApiHarness } from './harness.js';
 import {
   elevenLabsTranscriptionAdapter,
   microsoftTranscriptionAdapter,
+  assemblyAiTranscriptionAdapter,
   openAiTranscriptionAdapter,
   ProviderStageError,
 } from '../src/modules/processing/transcription-adapters.js';
@@ -269,4 +270,71 @@ describe('ElevenLabs Scribe transcription adapter contract', () => {
       stageErrorCode: 'provider_malformed_response',
     });
   });
+});
+
+/**
+ * AssemblyAI adapter contract: upload → submit → poll, with utterances
+ * normalized into the shared segment model and provider errors mapped safely.
+ */
+describe('AssemblyAI transcription adapter contract', () => {
+  const adapter = assemblyAiTranscriptionAdapter();
+  const base = { model: 'assemblyai-stt-3-7', language: null, options: {}, timeoutMs: 5_000 };
+
+  function input(scenario = '', credential = 'good-key', overrides: Record<string, unknown> = {}) {
+    return {
+      ...base,
+      ...overrides,
+      baseUrl: `${harness.mockProviders.baseUrl}${scenario ? `/${scenario}` : ''}/assemblyai`,
+      credential,
+      audioPath: '/dev/null', // the mock never reads the audio bytes
+    };
+  }
+
+  it('normalizes utterance speaker labels and millisecond spans', async () => {
+    const result = await adapter.transcribe(input());
+    expect(result.language).toBe('en');
+    expect(result.segments).toHaveLength(2);
+    expect(result.segments[0]).toMatchObject({
+      startMs: 0,
+      endMs: 2_000,
+      text: 'Good morning everyone.',
+      speakerLabel: 'speaker_A',
+    });
+    expect(result.segments[1]).toMatchObject({
+      startMs: 2_000,
+      endMs: 4_500,
+      text: 'Let us begin the review.',
+      speakerLabel: 'speaker_B',
+    });
+  });
+
+  it('classifies a completed job with no text as provider_no_speech', async () => {
+    await expect(adapter.transcribe(input('nouspeech'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_no_speech',
+    });
+  });
+
+  it('maps an errored job to a safe invalid-request code', async () => {
+    await expect(adapter.transcribe(input('failsjob'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_invalid_request',
+    });
+  });
+
+  it('maps auth failure, rate limiting, timeout, and malformed shapes to safe codes', async () => {
+    await expect(adapter.transcribe(input('', 'bad-key'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_auth_failed',
+    });
+    await expect(adapter.transcribe(input('ratelimited'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_rate_limited',
+    });
+    await expect(adapter.transcribe(input('slow'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_timeout',
+    });
+    await expect(adapter.transcribe(input('malformed'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_malformed_response',
+    });
+    await expect(adapter.transcribe(input('wrongshape'))).rejects.toMatchObject({
+      stageErrorCode: 'provider_malformed_response',
+    });
+  }, 30_000);
 });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ProviderRole } from './providers.js';
 
 /**
  * Processing stages are the persisted source of truth for the async pipeline.
@@ -24,6 +25,8 @@ export interface ProviderSnapshot {
   provider: string;
   model: string;
   baseUrl: string | null;
+  /** Which slot the provider occupies; absent means `primary`. */
+  role?: ProviderRole;
 }
 
 /** Normalized transcription result — provider payloads never cross this seam. */

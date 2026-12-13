@@ -60,6 +60,19 @@ const MICROSOFT_TRANSCRIPTION_OK = {
   ],
 };
 
+/** AssemblyAI's polled job shape: utterances carry speaker + millisecond spans. */
+const ASSEMBLYAI_TRANSCRIPT_OK = {
+  id: 'mock-transcript-id',
+  status: 'completed',
+  language_code: 'en',
+  audio_duration: 4.5,
+  text: 'Good morning everyone. Let us begin the review.',
+  utterances: [
+    { speaker: 'A', start: 0, end: 2_000, text: 'Good morning everyone.', confidence: 0.99 },
+    { speaker: 'B', start: 2_000, end: 4_500, text: 'Let us begin the review.', confidence: 0.98 },
+  ],
+};
+
 /**
  * Deterministic 16-dimension bag-of-tokens vector. Texts that share tokens
  * score higher cosine similarity, which is enough to prove retrieval ranking
@@ -93,6 +106,8 @@ function mockEmbedding(text: string): number[] {
  *   GET|POST …/v1/user                      ElevenLabs account probe
  *   POST …/sts/v1.0/issueToken             Microsoft Speech key probe
  *   POST …/speechtotext/transcriptions:transcribe  MAI-Transcribe phrase JSON
+ *   POST …/v2/upload                        AssemblyAI staged-audio URL
+ *   POST|GET …/v2/transcript, GET …/v2/transcript/:id  AssemblyAI job JSON
  * Scenario behavior:
  *   /slowtx/    delays ONLY speech endpoints (8s) — validation stays instant
  *   /slow/      delays everything 6s (probe timeout is 5s)
@@ -102,6 +117,8 @@ function mockEmbedding(text: string): number[] {
  *   /echoterms/      summary echoes the user prompt (transcript + workspace terms)
  *   /objectitems/    summary whose note items use the poster's {"text", "detail"} shape
  *   /junkitems/      summary whose note items are all unusable
+ *   /failsjob/       AssemblyAI job settles as status=error
+ *   /nouspeech/      AssemblyAI job completes with no text or words
  *   /unreachable/  connection reset
  */
 export function startMockProviderServer(): Promise<MockProviderServer> {
@@ -115,7 +132,8 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
     const bearer = request.headers.authorization ?? '';
     const xiKey = request.headers['xi-api-key'] ?? '';
     const microsoftKey = request.headers['ocp-apim-subscription-key'] ?? '';
-    const authorized = bearer === 'Bearer good-key' || xiKey === 'good-key' || microsoftKey === 'good-key';
+    // AssemblyAI sends the API key as the raw Authorization value (no scheme).
+    const authorized = bearer === 'Bearer good-key' || bearer === 'good-key' || xiKey === 'good-key' || microsoftKey === 'good-key';
 
     const isSlowSpeech = url.includes('/slowtx/');
     const isSlowAll = url.includes('/slow/');
@@ -548,6 +566,48 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
       if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
       if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
       return respondLater(200, MICROSOFT_TRANSCRIPTION_OK);
+    }
+
+    // AssemblyAI: stage the audio, submit a job, poll it to completion.
+    const pathname = new URL(url, 'http://mock').pathname;
+    if (pathname.endsWith('/v2/upload')) {
+      if (!authorized) return respond(401, { error: 'bad key' });
+      if (url.includes('/ratelimited/')) return respond(429, { error: 'rate limited' });
+      if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
+      if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      return respondLater(200, { upload_url: `https://cdn.assemblyai.mock/upload/media.wav` });
+    }
+    if (pathname.endsWith('/v2/transcript')) {
+      if (!authorized) return respond(401, { error: 'bad key' });
+      if (url.includes('/ratelimited/')) return respond(429, { error: 'rate limited' });
+      if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
+      if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      if (request.method === 'GET') {
+        // Credential probe: an empty but well-shaped transcript list.
+        return respond(200, { page_details: { limit: 1 }, transcripts: [] });
+      }
+      return respondLater(200, { id: ASSEMBLYAI_TRANSCRIPT_OK.id, status: 'queued' });
+    }
+    if (/\/v2\/transcript\/[^/]+$/.test(pathname)) {
+      if (!authorized) return respond(401, { error: 'bad key' });
+      if (url.includes('/ratelimited/')) return respond(429, { error: 'rate limited' });
+      if (url.includes('/malformed/')) return respond(200, 'this is not json', 'text/plain');
+      if (url.includes('/wrongshape/')) return respond(200, { unexpected: true });
+      if (url.includes('/failsjob/')) {
+        return respond(200, { id: ASSEMBLYAI_TRANSCRIPT_OK.id, status: 'error', error: 'audio could not be decoded' });
+      }
+      if (url.includes('/nouspeech/')) {
+        return respond(200, {
+          id: ASSEMBLYAI_TRANSCRIPT_OK.id,
+          status: 'completed',
+          language_code: 'en',
+          audio_duration: 4.5,
+          text: '',
+          utterances: [],
+          words: [],
+        });
+      }
+      return respond(200, ASSEMBLYAI_TRANSCRIPT_OK);
     }
     respond(404, { error: 'not found' });
   });

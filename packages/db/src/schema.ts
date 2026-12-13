@@ -176,8 +176,9 @@ export const capabilityEnum = pgEnum('provider_capability', ['transcription', 's
 
 /**
  * Capability-specific provider configuration. `configKey` is 'instance' for
- * instance defaults or the workspace id for workspace overrides; credentials
- * are stored only as AEAD ciphertext.
+ * instance defaults or the workspace id for workspace overrides; `role` splits
+ * the primary provider from the transcription fallback it retries onto; and
+ * credentials are stored only as AEAD ciphertext.
  */
 export const providerConfigs = pgTable(
   'provider_configs',
@@ -186,6 +187,7 @@ export const providerConfigs = pgTable(
     configKey: text('config_key').notNull(),
     scope: configScopeEnum('scope').notNull(),
     capability: capabilityEnum('capability').notNull(),
+    role: text('role').notNull().default('primary'),
     provider: text('provider').notNull(),
     model: text('model').notNull(),
     baseUrl: text('base_url'),
@@ -194,7 +196,9 @@ export const providerConfigs = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex('provider_configs_key_capability_key').on(table.configKey, table.capability)],
+  (table) => [
+    uniqueIndex('provider_configs_key_capability_role_key').on(table.configKey, table.capability, table.role),
+  ],
 );
 
 export const speakerModeEnum = pgEnum('speaker_mode', ['auto', 'on', 'off']);
@@ -325,6 +329,9 @@ export const processingStages = pgTable(
     purpose: stagePurposeEnum('purpose').notNull().default('current'),
     status: stageStatusEnum('status').notNull().default('pending'),
     attemptsCount: integer('attempts_count').notNull().default(0),
+    /** Consecutive failures in the current run; drives the primary→fallback
+     * switch and resets whenever a manual retry starts the run over. */
+    failureCount: integer('failure_count').notNull().default(0),
     lastErrorCode: text('last_error_code'),
     lastErrorSummary: text('last_error_summary'),
     providerSnapshot: jsonb('provider_snapshot').notNull().default({}),

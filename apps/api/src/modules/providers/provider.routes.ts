@@ -41,23 +41,26 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
       scope === 'workspace' ? request.workspaceContext!.workspaceId : null,
     );
 
-    const [transcription, summary, embedding] = await Promise.all([
+    const [transcription, transcriptionFallback, summary, embedding] = await Promise.all([
       getProviderConfigMeta(db, configKey, 'transcription'),
+      getProviderConfigMeta(db, configKey, 'transcription', 'fallback'),
       getProviderConfigMeta(db, configKey, 'summary'),
       getProviderConfigMeta(db, configKey, 'embedding'),
     ]);
-    return { scope, transcription, summary, embedding };
+    return { scope, transcription, transcriptionFallback, summary, embedding };
   });
 
   app.get('/api/settings/effective', { preHandler: app.requireAuth }, async (request) => {
     const workspaceId = request.workspaceContext!.workspaceId;
-    const [transcription, summary, embedding] = await Promise.all([
+    const [transcription, transcriptionFallback, summary, embedding] = await Promise.all([
       resolveProviderConfig(db, cipher, workspaceId, 'transcription'),
+      resolveProviderConfig(db, cipher, workspaceId, 'transcription', 'fallback'),
       resolveProviderConfig(db, cipher, workspaceId, 'summary'),
       resolveProviderConfig(db, cipher, workspaceId, 'embedding'),
     ]);
     return {
       transcription: transcription?.meta ?? null,
+      transcriptionFallback: transcriptionFallback?.meta ?? null,
       summary: summary?.meta ?? null,
       embedding: embedding?.meta ?? null,
     };
@@ -78,6 +81,7 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
         body.scope === 'workspace' ? request.workspaceContext!.workspaceId : null,
       ),
       capability: body.capability,
+      role: body.role,
     };
     const outcome = await validateProviderConfig(db, cipher, coords, body);
     return outcome;
@@ -96,6 +100,7 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
         body.scope === 'workspace' ? request.workspaceContext!.workspaceId : null,
       ),
       capability: body.capability,
+      role: body.role,
     };
 
     // Save performs structural checks only (provider registered for the
@@ -107,7 +112,7 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
       actorUserId: request.currentUser!.id,
       action: 'provider_config.save',
       resourceKind: 'provider_config',
-      resourceId: `${body.scope}:${body.capability}`,
+      resourceId: `${body.scope}:${body.capability}:${body.role ?? 'primary'}`,
       summary: `${meta.provider} / ${meta.model}`,
     });
     return meta;
@@ -116,7 +121,7 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
   app.delete('/api/settings/provider-configs', { preHandler: app.requireAuth }, async (request) => {
     const query = request.query as Record<string, string>;
     const parsed = z
-      .object({ scope: ScopeSchema, capability: CapabilitySchema })
+      .object({ scope: ScopeSchema, capability: CapabilitySchema, role: z.enum(['primary', 'fallback']).optional() })
       .safeParse(query);
     if (!parsed.success) {
       throw new AppError(ErrorCode.ValidationError, 'scope and capability are required');
@@ -129,6 +134,7 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
         parsed.data.scope === 'workspace' ? request.workspaceContext!.workspaceId : null,
       ),
       parsed.data.capability,
+      parsed.data.role ?? 'primary',
     );
     if (deleted) {
       await recordAudit(db, {
@@ -136,7 +142,7 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
         actorUserId: request.currentUser!.id,
         action: 'provider_config.delete',
         resourceKind: 'provider_config',
-        resourceId: `${parsed.data.scope}:${parsed.data.capability}`,
+        resourceId: `${parsed.data.scope}:${parsed.data.capability}:${parsed.data.role ?? 'primary'}`,
       });
     }
     return { deleted };
