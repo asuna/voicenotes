@@ -62,6 +62,7 @@ function CapabilityForm({
   capability,
   initial,
   onCleared,
+  onSaved,
   role = 'primary',
   label,
 }: {
@@ -69,6 +70,8 @@ function CapabilityForm({
   capability: 'transcription' | 'summary' | 'embedding';
   initial: ProviderConfigMetaDto | null;
   onCleared: () => void;
+  /** Reports the saved meta so the page badge updates without a reload. */
+  onSaved?: (config: ProviderConfigMetaDto) => void;
   /** Which pipeline slot this form configures; fallback exists for transcription. */
   role?: 'primary' | 'fallback';
   /** Heading/aria label override (the fallback slot shares the capability). */
@@ -121,8 +124,13 @@ function CapabilityForm({
           body: JSON.stringify(payload()),
         });
         if (response.ok) {
+          // The badge renders from the page's own state: without this it keeps
+          // saying "not configured" until a full reload, because a router
+          // refresh re-renders the server component but not this client state.
+          const saved = (await response.json()) as ProviderConfigMetaDto;
           setStatus({ kind: 'ok', text: dict.providers.savedOk });
           setCredential('');
+          onSaved?.(saved);
           router.refresh();
         } else {
           const body = (await response.json().catch(() => null)) as
@@ -270,6 +278,13 @@ export function ProviderSettings({
   const router = useRouter();
   const [configs, setConfigs] = useState(initial);
 
+  // Save and clear both answer on the client so the badge reflects the new
+  // state immediately; router.refresh() only re-renders the server component.
+  function applyConfig(slot: keyof typeof initial, config: ProviderConfigMetaDto | null): void {
+    setConfigs((current) => ({ ...current, [slot]: config }));
+    router.refresh();
+  }
+
   return (
     <section className="providers-section" aria-labelledby="providers-title">
       <h2 id="providers-title" className="section-title">
@@ -281,10 +296,8 @@ export function ProviderSettings({
           dict={dict}
           capability="transcription"
           initial={configs.transcription}
-          onCleared={() => {
-            setConfigs((current) => ({ ...current, transcription: null }));
-            router.refresh();
-          }}
+          onSaved={(config) => applyConfig('transcription', config)}
+          onCleared={() => applyConfig('transcription', null)}
         />
         <CapabilityForm
           dict={dict}
@@ -292,28 +305,22 @@ export function ProviderSettings({
           role="fallback"
           label={dict.providers.transcriptionFallback}
           initial={configs.transcriptionFallback ?? null}
-          onCleared={() => {
-            setConfigs((current) => ({ ...current, transcriptionFallback: null }));
-            router.refresh();
-          }}
+          onSaved={(config) => applyConfig('transcriptionFallback', config)}
+          onCleared={() => applyConfig('transcriptionFallback', null)}
         />
         <CapabilityForm
           dict={dict}
           capability="summary"
           initial={configs.summary}
-          onCleared={() => {
-            setConfigs((current) => ({ ...current, summary: null }));
-            router.refresh();
-          }}
+          onSaved={(config) => applyConfig('summary', config)}
+          onCleared={() => applyConfig('summary', null)}
         />
         <CapabilityForm
           dict={dict}
           capability="embedding"
           initial={configs.embedding}
-          onCleared={() => {
-            setConfigs((current) => ({ ...current, embedding: null }));
-            router.refresh();
-          }}
+          onSaved={(config) => applyConfig('embedding', config)}
+          onCleared={() => applyConfig('embedding', null)}
         />
       </div>
     </section>

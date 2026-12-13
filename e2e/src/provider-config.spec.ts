@@ -59,6 +59,10 @@ test.describe('provider configuration', () => {
     await expect(transcription.getByText(/验证通过|Validation passed/)).toBeVisible();
     await transcription.getByRole('button', { name: /保存|Save/ }).click();
     await expect(transcription.getByTestId('provider-status')).toHaveText(/已保存|Saved/);
+    // The badge follows the save without a reload: it used to keep saying
+    // "not configured" until the page was refreshed by hand.
+    await expect(transcription.getByText(/已配置|Configured/)).toBeVisible();
+    await expect(transcription.getByText(/未配置|Not configured/)).toHaveCount(0);
 
     // The credential is never shown back: after a fresh navigation the stored
     // configuration is announced and the key field renders empty.
