@@ -58,6 +58,10 @@ test('audit log lists user actions in a server-paged data table', async ({ page 
   await expect(page).toHaveURL(/\/ops\?tab=audit$/);
   const panel = page.getByTestId('audit-panel');
   await expect(panel).toBeVisible();
+  const auditSearchPadding = await panel
+    .getByTestId('audit-search')
+    .evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingLeft));
+  expect(auditSearchPadding).toBeGreaterThanOrEqual(28);
 
   // Scope to this test's own actions: earlier specs add their own tags and
   // sessions, so neither the unfiltered nor the tag-only list is predictable.

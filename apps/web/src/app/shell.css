@@ -90,6 +90,9 @@
   font-family: inherit; line-height: 1.5; width: 100%;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
+/* Search fields with a leading icon: .ds-input is unlayered, so Tailwind
+   utilities such as pl-8 cannot widen its padding; this class must win. */
+.ds-input-leading-icon { padding-left: 2rem; }
 /* Inline controls (table toolbars, page-size pickers): shrink to content.
    Unlayered on purpose — Tailwind's w-auto loses to the rule above. */
 .ds-input-auto { width: auto; min-width: 8.5rem; }

@@ -374,7 +374,7 @@ export function LogsPanel({ dict, locale }: { dict: Dictionary; locale: string }
             <Icon name="search" size={14} />
           </span>
           <input
-            className="ds-input pl-8"
+            className="ds-input ds-input-leading-icon"
             placeholder={dict.logs.searchPlaceholder}
             value={query}
             onChange={(event) => {
