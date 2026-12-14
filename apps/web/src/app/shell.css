@@ -138,14 +138,25 @@
 .ds-release-version { display: flex; align-items: baseline; gap: 0.5rem; margin: 0; font-size: 0.8rem; font-weight: 600; }
 .ds-release-date { color: var(--text-muted); font-size: 0.7rem; font-weight: 400; }
 .ds-release-commit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   margin-left: auto;
   padding: 0.05rem 0.35rem;
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--bg);
   color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.68rem;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
+.ds-release-head .ds-release-commit { margin-left: 0; }
+.ds-release-commit:hover { color: var(--text); border-color: var(--accent); background: var(--surface-muted); }
+.ds-release-commit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ds-release-commit.is-copied { color: var(--accent); border-color: var(--accent); }
 .ds-release-changes { display: grid; gap: 0.35rem; margin: 0; padding-left: 1rem; list-style: disc; }
 .ds-release-changes li { font-size: 0.74rem; line-height: 1.55; color: var(--text); }
 .ds-release-changes code {

@@ -16,6 +16,9 @@ interface Dict {
     currentVersion: string;
     build: string;
     noChanges: string;
+    copyCommit: string;
+    commitCopied: string;
+    copyFailed: string;
   };
   updates: { available: string; body: string; action: string; dismiss: string };
   theme: { label: string; light: string; dark: string; system: string };
@@ -777,6 +780,9 @@ const zh: Dict = {
     currentVersion: '当前版本',
     build: '构建',
     noChanges: '暂无更新记录。',
+    copyCommit: '复制提交哈希',
+    commitCopied: '已复制提交哈希',
+    copyFailed: '复制失败，请手动选择哈希',
   },
   updates: {
     available: '发现新版本',
@@ -1631,6 +1637,9 @@ const en: Dict = {
     currentVersion: 'Current version',
     build: 'build',
     noChanges: 'No changelog entries yet.',
+    copyCommit: 'Copy commit hash',
+    commitCopied: 'Commit hash copied',
+    copyFailed: 'Could not copy — select the hash manually',
   },
   updates: {
     available: 'New version available',

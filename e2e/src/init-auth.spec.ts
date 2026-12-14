@@ -169,6 +169,11 @@ test.describe('initialization, login, and workspace shell', () => {
     await expect(panel.getByTestId('release-entry').first()).toBeVisible();
     await expect(panel.getByTestId('release-commit').first()).toHaveText(/^[0-9a-f]{7,}$/);
     await expect(panel).toContainText(/Changelog|更新记录/);
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    const releaseCommit = panel.getByTestId('release-commit').first();
+    const commitHash = (await releaseCommit.innerText()).trim();
+    await releaseCommit.click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(commitHash);
 
     const zhEntry = await panel.getByTestId('release-entry').first().innerText();
     // Changelog entries follow the UI language: bilingual releases must change

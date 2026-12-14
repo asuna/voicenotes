@@ -1,9 +1,11 @@
 'use client';
 
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BUILD_VERSION } from '@/build-version.generated';
 import { PRODUCT_VERSION, RELEASE_ENTRIES, type ReleaseChange } from '@/release.generated';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Icon } from '@/components/Icon';
+import { showToast } from '@/lib/toast';
 import type { Dictionary } from '@/lib/i18n';
 
 /**
@@ -20,6 +22,45 @@ export function ReleaseInfo({
   locale: 'zh' | 'en';
   collapsed?: boolean;
 }) {
+  const [copiedHash, setCopiedHash] = useState<string | null>(null);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+    },
+    [],
+  );
+
+  async function copyHash(hash: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(hash);
+      setCopiedHash(hash);
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+      resetTimer.current = setTimeout(() => setCopiedHash(null), 1500);
+    } catch {
+      showToast(dict.shell.copyFailed, 'error');
+    }
+  }
+
+  function commitButton(hash: string, testId: string): ReactNode {
+    const copied = copiedHash === hash;
+    const label = copied ? dict.shell.commitCopied : dict.shell.copyCommit;
+    return (
+      <button
+        type="button"
+        className={`ds-release-commit${copied ? ' is-copied' : ''}`}
+        aria-label={`${label}: ${hash}`}
+        title={`${label}: ${hash}`}
+        onClick={() => void copyHash(hash)}
+        data-testid={testId}
+      >
+        {hash}
+        <Icon name={copied ? 'check' : 'copy'} size={11} />
+      </button>
+    );
+  }
+
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -36,8 +77,8 @@ export function ReleaseInfo({
       <PopoverContent align="start" side="top" className="ds-release-popover" data-testid="release-info">
         <div className="ds-release-head">
           <span className="font-semibold text-sm">{dict.shell.changelog}</span>
-          <span className="ml-auto mono text-[11px] text-fg-muted">
-            v{PRODUCT_VERSION} · {dict.shell.build} {BUILD_VERSION}
+          <span className="ml-auto inline-flex items-center gap-1.5 mono text-[11px] text-fg-muted">
+            v{PRODUCT_VERSION} · {dict.shell.build} {commitButton(BUILD_VERSION, 'release-build-commit')}
           </span>
         </div>
         <div className="ds-release-list">
@@ -56,9 +97,7 @@ export function ReleaseInfo({
                         <time className="ds-release-date" dateTime={entry.commit.date}>
                           {entry.commit.date}
                         </time>
-                        <code className="ds-release-commit" title={entry.commit.hash} data-testid="release-commit">
-                          {entry.commit.hash}
-                        </code>
+                        {commitButton(entry.commit.hash, 'release-commit')}
                       </>
                     ) : null}
                   </h3>
