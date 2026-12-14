@@ -262,7 +262,7 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 /* Compact home dropzone: a single strip row (icon tile + title + hint) that is
    exactly as tall as the live rail card next to it. The form is the positioning
    root for the floating panel and outranks the recent-sessions table. */
-.upload-form-compact { position: relative; z-index: 30; }
+.upload-form-compact { position: relative; z-index: 15; }
 .upload-dropzone-compact {
   display: flex; align-items: center; gap: 1rem; padding: 1rem 1.5rem; min-height: 5.5rem; cursor: pointer;
   border-color: var(--border);
@@ -320,7 +320,7 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   position: absolute;
   inset-inline: 0;
   top: calc(100% + 0.4rem);
-  z-index: 30;
+  z-index: 15;
   padding: 0.9rem 1rem 1rem;
   border: 1px solid var(--border);
   border-radius: var(--panel-radius);
@@ -346,13 +346,14 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 /* Expanding the recorder floats its controls over the content below, exactly
    like the upload card's panel. The card needs its own z-index: ds-lift's hover
    transform makes it a stacking context, so a z-index on the panel alone would
-   not lift it above the recent-sessions table. */
-.home-capture-card { position: relative; z-index: 30; }
+   not lift it above the recent-sessions table; 15 keeps it below the
+   notifications layer (20). */
+.home-capture-card { position: relative; z-index: 15; }
 .home-capture-pop {
   position: absolute;
   inset-inline: 0;
   top: calc(100% + 0.4rem);
-  z-index: 30;
+  z-index: 15;
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: var(--panel-radius);
@@ -894,7 +895,7 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .player-clock { margin-left: 0; }
   .account-panel { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .provider-capability { padding: 1.15rem; }
-  .notification-panel { position: fixed; top: 184px; left: 1rem; right: 1rem; width: auto; max-width: none; max-height: calc(100dvh - 204px); }
+  .notification-panel { position: fixed; top: 62px; left: 1rem; right: 1rem; width: auto; max-width: none; max-height: calc(100dvh - 78px); }
   .auth-layout { grid-template-columns: minmax(0, 1fr); width: min(480px, calc(100% - 2rem)); min-height: 0; margin: 1.5rem auto; border-radius: 18px; }
   .auth-intro { padding: 1.5rem; gap: 1.25rem; }
   .auth-visual, .auth-features { display: none; }

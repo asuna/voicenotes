@@ -198,6 +198,29 @@ test('workspace pages and notifications fit desktop, tablet and narrow mobile in
   }
 });
 
+test('mobile notifications open above the home recorder without collapsing it', async ({ page }) => {
+  await login(page);
+  await preferences(page, viewports[3]); // 390x844
+  await page.goto('/home');
+  await page.getByTestId('home-recorder-toggle').click();
+  await expect(page.getByTestId('home-recorder-panel')).toBeVisible();
+  await page.getByTestId('notifications-button').click();
+  const panel = page.getByTestId('notifications-panel');
+  await expect(panel).toBeVisible();
+  await expect(page.getByTestId('home-recorder-panel')).toBeVisible();
+  const bounds = await panel.boundingBox();
+  expect(bounds!.y).toBeGreaterThanOrEqual(54);
+  const panelOnTop = await page.evaluate(() => {
+    const node = document.querySelector('[data-testid="notifications-panel"]');
+    if (!(node instanceof HTMLElement)) return false;
+    const rect = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 16);
+    return hit instanceof Node && node.contains(hit);
+  });
+  expect(panelOnTop).toBe(true);
+  await page.getByTestId('notifications-button').click();
+});
+
 test('session detail preserves title, note, transcript, preview and export interactions on mobile', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await login(page);

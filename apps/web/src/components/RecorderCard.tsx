@@ -31,7 +31,7 @@ export function RecorderCard({
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (cardRef.current?.contains(target)) return;
-      if (target instanceof Element && target.closest('.ds-popover')) return;
+      if (target instanceof Element && target.closest('.ds-popover, .notification-center, .notification-panel')) return;
       setExpanded(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
