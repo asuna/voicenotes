@@ -218,7 +218,8 @@ test('mobile notifications open above the home recorder without collapsing it', 
     return hit instanceof Node && node.contains(hit);
   });
   expect(panelOnTop).toBe(true);
-  await page.getByTestId('notifications-button').click();
+  await page.mouse.click(4, 830);
+  await expect(panel).toBeHidden();
 });
 
 test('session detail preserves title, note, transcript, preview and export interactions on mobile', async ({ page }, testInfo) => {

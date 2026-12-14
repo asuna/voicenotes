@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import type { Dictionary } from '@/lib/i18n';
 import {
@@ -16,11 +16,25 @@ import {
 export function NotificationCenter({ dict }: { dict: Dictionary }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationDto[]>([]);
+  const centerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => subscribeNotifications(setItems), []);
 
+  // Clicking outside the bell/panel dismisses the list.
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (centerRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
+
   return (
-    <div className="notification-center">
+    <div ref={centerRef} className="notification-center">
       <button
         type="button"
         className="btn btn-icon notification-trigger"
