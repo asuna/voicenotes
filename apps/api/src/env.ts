@@ -49,6 +49,9 @@ export const envSchema = z.object({
    */
   VN_TRANSCRIPTION_FALLBACK_AFTER: z.coerce.number().int().min(1).max(10).default(2),
   VN_TRANSCRIPTION_RETRY_DELAY_MS: z.coerce.number().int().min(0).max(300_000).default(2_000),
+  /** Summary resilience: same retry-then-fallback budget as transcription. */
+  VN_SUMMARY_FALLBACK_AFTER: z.coerce.number().int().min(1).max(10).default(2),
+  VN_SUMMARY_RETRY_DELAY_MS: z.coerce.number().int().min(0).max(300_000).default(2_000),
   VN_ASK_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
   /** A streaming answer aborts when no chunk arrives for this long. */
   VN_ASK_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),

@@ -46,6 +46,7 @@ interface ProviderConfigs {
   transcription: ProviderConfigMetaDto | null;
   transcriptionFallback: ProviderConfigMetaDto | null;
   summary: ProviderConfigMetaDto | null;
+  summaryFallback: ProviderConfigMetaDto | null;
   embedding: ProviderConfigMetaDto | null;
 }
 
@@ -112,7 +113,7 @@ export default async function OpsPage({
   const usage: OpsUsage | null = usageRes?.ok ? ((await usageRes.json()) as OpsUsage) : null;
   const configs: ProviderConfigs = configsRes?.ok
     ? ((await configsRes.json()) as ProviderConfigs)
-    : { transcription: null, transcriptionFallback: null, summary: null, embedding: null };
+    : { transcription: null, transcriptionFallback: null, summary: null, summaryFallback: null, embedding: null };
   const providerDebug: ProviderDebugDto | null = providerDebugRes?.ok
     ? ((await providerDebugRes.json()) as ProviderDebugDto)
     : null;

@@ -133,7 +133,7 @@ An external service selected to turn a recording into a transcript.
 _Avoid_: Speech Engine, ASR Vendor
 
 **Fallback Provider（备用供应商）**:
-The second Transcription Provider an instance or workspace sets aside. Processing hands a recording over to it automatically after the primary provider keeps failing, and the transcript records the provider that actually ran.
+The second provider an instance or workspace sets aside for transcription or summary. Processing hands a run over to it automatically after the primary provider keeps failing, and the transcript, note, mind map or summary card records the provider that actually ran.
 _Avoid_: Backup Engine, Secondary Key
 
 **Workspace Terms（术语与热词）**:

@@ -37,6 +37,8 @@ test.describe('provider configuration', () => {
 
     await page.goto('/ops?tab=providers');
     const transcription = page.getByRole('form', { name: /转录（Transcription）|^Transcription$/ });
+    const summaryFallback = page.getByRole('form', { name: /摘要生成备用（Fallback）|Summary fallback/ });
+    await expect(summaryFallback).toBeVisible();
 
 
     // Microsoft is selectable and seeds the exact Azure model identifier.

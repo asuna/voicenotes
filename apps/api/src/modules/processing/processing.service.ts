@@ -34,9 +34,10 @@ import {
 import { providerTimeouts } from '../../lib/provider-timeouts.js';
 import {
   isProviderFailure,
-  isRetryableTranscriptionError,
+  isRetryableProviderError,
+  summaryFallbackPolicy,
   transcriptionFallbackPolicy,
-} from '../../lib/transcription-fallback.js';
+} from '../../lib/provider-fallback.js';
 import type { AppDeps } from '../../app-deps.js';
 import { ProviderStageError, getTranscriptionAdapter } from './transcription-adapters.js';
 import { getSummaryAdapter } from './summary-adapters.js';
@@ -241,9 +242,10 @@ async function runSummaryStage(
   const stopHeartbeat = (): void => clearInterval(heartbeat);
 
   try {
+    const role: ProviderRole = snapshot.role === 'fallback' ? 'fallback' : 'primary';
     const resolved = await (async () => {
       const { resolveProviderConfig } = await import('../providers/provider.service.js');
-      return resolveProviderConfig(db, cipher, stage.workspaceId, 'summary');
+      return resolveProviderConfig(db, cipher, stage.workspaceId, 'summary', role);
     })();
     if (!resolved) {
       throw new ProviderStageFailure('provider_not_configured', 'No summary provider is configured.');
@@ -300,7 +302,7 @@ async function runSummaryStage(
       .limit(1);
     const previousPoster = (previousPosterRows[0]?.poster ?? null) as ImageSummaryDraft | null;
 
-    debugLog('calling_summary_adapter');
+    debugLog('calling_summary_adapter', { provider: resolved.meta.provider, model: resolved.meta.model, role });
     const draft = await adapter.summarize({
       transcriptText,
       noteLanguage: sessionRows[0]?.noteLanguage ?? null,
@@ -469,6 +471,65 @@ async function runSummaryStage(
     const base = stageError.message ?? 'Processing failed.';
     const summary = stageError.detail ? `${base} (${stageError.detail})` : base;
     await finishAttempt('failed', errorCode, summary);
+    // A cancellation request that landed while the call ran wins over any
+    // retry: the stage must end cancelled, not pending.
+    const cancelRows = await db
+      .select({ cancelRequestedAt: processingStages.cancelRequestedAt })
+      .from(processingStages)
+      .where(eq(processingStages.id, stage.id))
+      .limit(1);
+    if (cancelRows[0]?.cancelRequestedAt) {
+      await db
+        .update(processingStages)
+        .set({ status: 'cancelled', updatedAt: new Date() })
+        .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
+      await closeGeneratingPreview(db, stage.id);
+      debugLog('cancelled_midflight');
+      return;
+    }
+
+    // Retry the primary, or hand the run to the fallback provider. Only a
+    // stage that has no next attempt reaches the failure path below.
+    const decision = await planSummaryRetry(deps, stage, snapshot, errorCode);
+    if (decision.retry) {
+      const requeued = await db
+        .update(processingStages)
+        .set({
+          status: 'pending',
+          failureCount: stage.failureCount + 1,
+          providerSnapshot: decision.snapshot,
+          lastErrorCode: errorCode,
+          lastErrorSummary: summary,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(processingStages.id, stage.id),
+            sql`${processingStages.status} = 'running'`,
+            sql`${processingStages.cancelRequestedAt} is null`,
+          ),
+        )
+        .returning({ id: processingStages.id });
+      if (requeued.length > 0) {
+        debugLog('retry_scheduled', {
+          provider: decision.snapshot.provider,
+          role: decision.snapshot.role ?? 'primary',
+          failures: stage.failureCount + 1,
+          delayMs: decision.delayMs,
+        });
+        await deps.processingQueue.add(
+          'summary',
+          {
+            idempotencyKey: `${stage.id}:retry:${attemptNumber}`,
+            stageId: stage.id,
+            voiceSessionId: stage.voiceSessionId,
+            stage: 'summary',
+          } satisfies ProcessingJobData,
+          { delay: decision.delayMs, removeOnComplete: 100, removeOnFail: 100 },
+        );
+        return;
+      }
+    }
     await db
       .update(processingStages)
       .set({
@@ -478,7 +539,6 @@ async function runSummaryStage(
         updatedAt: new Date(),
       })
       .where(and(eq(processingStages.id, stage.id), sql`${processingStages.status} = 'running'`));
-
     // The preview row is written by the request and only closed on success, so
     // a failure has to close it too: otherwise the panel keeps saying it is
     // generating, the retry is refused as preview_active, and only the hourly
@@ -948,7 +1008,7 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
   }
 }
 
-type TranscriptionRetryDecision =
+type ProviderRetryDecision =
   | { retry: false }
   | { retry: true; snapshot: ProviderSnapshot; delayMs: number };
 
@@ -964,7 +1024,7 @@ async function planTranscriptionRetry(
   stage: { workspaceId: string; failureCount: number },
   snapshot: ProviderSnapshot,
   errorCode: string,
-): Promise<TranscriptionRetryDecision> {
+): Promise<ProviderRetryDecision> {
   // A missing recording or an internal write error is not a provider problem:
   // another attempt would hit the same wall.
   if (!isProviderFailure(errorCode)) return { retry: false };
@@ -972,12 +1032,47 @@ async function planTranscriptionRetry(
 
   const policy = transcriptionFallbackPolicy();
   const failures = stage.failureCount + 1;
-  if (isRetryableTranscriptionError(errorCode) && failures < policy.fallbackAfter) {
+  if (isRetryableProviderError(errorCode) && failures < policy.fallbackAfter) {
     return { retry: true, snapshot, delayMs: policy.retryDelayMs };
   }
 
   const { resolveProviderConfig } = await import('../providers/provider.service.js');
   const fallback = await resolveProviderConfig(deps.db, deps.cipher, stage.workspaceId, 'transcription', 'fallback');
+  if (!fallback) return { retry: false };
+  return {
+    retry: true,
+    snapshot: {
+      provider: fallback.meta.provider,
+      model: fallback.meta.model,
+      baseUrl: fallback.meta.baseUrl,
+      role: 'fallback',
+    },
+    delayMs: 0,
+  };
+}
+
+/**
+ * Same retry-then-fallback decision for the summary stage. Provider errors are
+ * retried on the primary until the summary budget is spent, then the summary
+ * fallback takes over; its failure — or no fallback — ends the stage.
+ */
+async function planSummaryRetry(
+  deps: StageExecutionDeps,
+  stage: { workspaceId: string; failureCount: number },
+  snapshot: ProviderSnapshot,
+  errorCode: string,
+): Promise<ProviderRetryDecision> {
+  if (!isProviderFailure(errorCode)) return { retry: false };
+  if (snapshot.role === 'fallback') return { retry: false };
+
+  const policy = summaryFallbackPolicy();
+  const failures = stage.failureCount + 1;
+  if (isRetryableProviderError(errorCode) && failures < policy.fallbackAfter) {
+    return { retry: true, snapshot, delayMs: policy.retryDelayMs };
+  }
+
+  const { resolveProviderConfig } = await import('../providers/provider.service.js');
+  const fallback = await resolveProviderConfig(deps.db, deps.cipher, stage.workspaceId, 'summary', 'fallback');
   if (!fallback) return { retry: false };
   return {
     retry: true,
@@ -1163,9 +1258,12 @@ export async function retryStage(
   stage: StageKind,
 ): Promise<StageControlResult> {
   const { resolveProviderConfig } = await import('../providers/provider.service.js');
-  const resolved = await resolveProviderConfig(deps.db, deps.cipher, workspaceId, 'transcription');
+  const resolved = await resolveProviderConfig(deps.db, deps.cipher, workspaceId, stage);
   if (!resolved) {
-    throw new AppError(ErrorCode.ProviderNotConfigured, 'No transcription provider is configured.');
+    throw new AppError(
+      ErrorCode.ProviderNotConfigured,
+      stage === 'summary' ? 'No summary provider is configured.' : 'No transcription provider is configured.',
+    );
   }
   const snapshot: ProviderSnapshot = {
     provider: resolved.meta.provider,
@@ -1180,6 +1278,8 @@ export async function retryStage(
       status: 'pending',
       providerSnapshot: snapshot,
       cancelRequestedAt: null,
+      lastErrorCode: null,
+      lastErrorSummary: null,
       // A manual retry starts a fresh run: the retry budget is available again.
       failureCount: 0,
       updatedAt: new Date(),
@@ -1189,6 +1289,7 @@ export async function retryStage(
         eq(processingStages.voiceSessionId, voiceSessionId),
         eq(processingStages.workspaceId, workspaceId),
         eq(processingStages.stage, stage),
+        stage === 'summary' ? eq(processingStages.purpose, 'current') : undefined,
         sql`${processingStages.status} = 'failed'`,
       ),
     )
@@ -1197,7 +1298,7 @@ export async function retryStage(
     throw new AppError(ErrorCode.Conflict, 'Only failed stages can be retried.');
   }
   await deps.processingQueue.add(
-    'transcription',
+    stage,
     { idempotencyKey: `${updated[0]!.id}:retry`, stageId: updated[0]!.id, voiceSessionId, stage },
     { removeOnComplete: 100, removeOnFail: 100 },
   );
@@ -1622,26 +1723,29 @@ async function loadManualSummaryInputs(
 }
 
 /** Resolves the workspace's summary provider for manual generation. */
-async function resolveManualSummaryAdapter(deps: AppDeps, workspaceId: string) {
+async function resolveManualSummaryAdapter(
+  deps: AppDeps,
+  workspaceId: string,
+  role: ProviderRole = 'primary',
+) {
   const { resolveProviderConfig } = await import('../providers/provider.service.js');
-  const resolved = await resolveProviderConfig(deps.db, deps.cipher, workspaceId, 'summary');
-  if (!resolved) {
-    throw new AppError(ErrorCode.ProviderNotConfigured, 'No summary provider is configured.');
-  }
+  const resolved = await resolveProviderConfig(deps.db, deps.cipher, workspaceId, 'summary', role);
+  if (!resolved) return null;
   const adapter = getSummaryAdapter(resolved.meta.provider);
   if (!adapter) {
+    if (role === 'fallback') return null;
     throw new AppError(ErrorCode.Conflict, 'Provider has no summary adapter.', { reason: 'no_adapter' });
   }
   return { adapter, resolved };
 }
 
-/** Runs the summary adapter once for a manual generation endpoint. */
+/** Runs the summary adapter for a manual generation endpoint, retrying the
+ * primary and handing over to the summary fallback within the same budget. */
 async function summarizeManually(
   deps: AppDeps,
   workspaceId: string,
   inputs: Awaited<ReturnType<typeof loadManualSummaryInputs>>,
 ) {
-  const { adapter, resolved } = await resolveManualSummaryAdapter(deps, workspaceId);
   const workspaceTerms = await loadWorkspaceTerms(deps.db, workspaceId);
   // Manual regeneration replaces the stored card, so the same "never repeat
   // the previous layout" rule applies here as on the summary stage.
@@ -1651,36 +1755,61 @@ async function summarizeManually(
     .where(eq(imageSummaries.voiceSessionId, inputs.voiceSessionId))
     .limit(1);
   const previousPoster = (previousPosterRows[0]?.poster ?? null) as ImageSummaryDraft | null;
-  let draft: SummaryResult;
-  try {
-    draft = await adapter.summarize({
-      transcriptText: inputs.transcriptText,
-      noteLanguage: inputs.noteLanguage,
-      ...(workspaceTerms ? { workspaceTerms } : {}),
-      ...(previousPoster ? { previousPoster } : {}),
-      model: resolved.meta.model,
-      baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
-      credential: resolved.credential ?? '',
-      timeoutMs: providerTimeouts().summaryMs,
-    });
-  } catch (error) {
-    // The stage path stores the adapter's stage code; a manual generation has to
-    // answer with it too, or a provider hiccup reaches the client as a bare 500.
-    if (error instanceof ProviderStageError) {
-      // Back-pressure keeps its own status: a 429 the client can retry, not a
-      // 502 that reads like a broken deployment.
-      const code =
-        error.stageErrorCode === 'provider_rate_limited'
-          ? ErrorCode.ProviderRateLimited
-          : ErrorCode.ProviderError;
-      throw new AppError(code, error.message, {
-        reason: error.stageErrorCode,
-        ...(error.detail ? { detail: error.detail } : {}),
-      });
+  const policy = summaryFallbackPolicy();
+  let role: ProviderRole = 'primary';
+  let failures = 0;
+  for (;;) {
+    const target = await resolveManualSummaryAdapter(deps, workspaceId, role);
+    if (!target) {
+      if (role === 'primary') {
+        throw new AppError(ErrorCode.ProviderNotConfigured, 'No summary provider is configured.');
+      }
+      throw new AppError(ErrorCode.ProviderError, 'The summary fallback provider is unavailable.');
     }
-    throw error;
+    const { adapter, resolved } = target;
+    try {
+      const draft = await adapter.summarize({
+        transcriptText: inputs.transcriptText,
+        noteLanguage: inputs.noteLanguage,
+        ...(workspaceTerms ? { workspaceTerms } : {}),
+        ...(previousPoster ? { previousPoster } : {}),
+        model: resolved.meta.model,
+        baseUrl: resolved.meta.baseUrl ?? defaultBaseUrl(resolved.meta.provider),
+        credential: resolved.credential ?? '',
+        timeoutMs: providerTimeouts().summaryMs,
+      });
+      return { draft, provider: resolved.meta.provider, model: resolved.meta.model };
+    } catch (error) {
+      if (error instanceof ProviderStageError && isProviderFailure(error.stageErrorCode) && role === 'primary') {
+        const nextFailures = failures + 1;
+        if (isRetryableProviderError(error.stageErrorCode) && nextFailures < policy.fallbackAfter) {
+          failures = nextFailures;
+          await new Promise((resolve) => setTimeout(resolve, policy.retryDelayMs));
+          continue;
+        }
+        if (await resolveManualSummaryAdapter(deps, workspaceId, 'fallback')) {
+          failures = nextFailures;
+          role = 'fallback';
+          continue;
+        }
+      }
+      // The stage path stores the adapter's stage code; a manual generation has to
+      // answer with it too, or a provider hiccup reaches the client as a bare 500.
+      if (error instanceof ProviderStageError) {
+        // Back-pressure keeps its own status: a 429 the client can retry, not a
+        // 502 that reads like a broken deployment.
+        const code =
+          error.stageErrorCode === 'provider_rate_limited'
+            ? ErrorCode.ProviderRateLimited
+            : ErrorCode.ProviderError;
+        throw new AppError(code, error.message, {
+          reason: error.stageErrorCode,
+          ...(error.detail ? { detail: error.detail } : {}),
+        });
+      }
+      throw error;
+    }
   }
-  return { draft, provider: resolved.meta.provider, model: resolved.meta.model };
 }
 
 /**
@@ -1795,6 +1924,7 @@ export async function enqueueSummaryStage(
     provider: resolved.meta.provider,
     model: resolved.meta.model,
     baseUrl: resolved.meta.baseUrl,
+    role: 'primary',
   };
 
   let stageId: string;
@@ -1811,6 +1941,7 @@ export async function enqueueSummaryStage(
         cancelRequestedAt: null,
         lastErrorCode: null,
         lastErrorSummary: null,
+        failureCount: 0,
         updatedAt: new Date(),
       })
       .where(eq(processingStages.id, stageId));

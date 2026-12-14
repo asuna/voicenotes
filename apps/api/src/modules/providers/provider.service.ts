@@ -48,10 +48,10 @@ export function assertProviderRegistered(capability: Capability, provider: strin
   }
 }
 
-/** The fallback slot only exists for transcription; other capabilities have one. */
+/** Transcription and summary have a fallback slot; embedding has one provider only. */
 export function assertRoleAllowed(capability: Capability, role: ProviderRole): void {
-  if (role === 'fallback' && capability !== 'transcription') {
-    throw new AppError(ErrorCode.ValidationError, 'Only transcription supports a fallback provider.', {
+  if (role === 'fallback' && capability !== 'transcription' && capability !== 'summary') {
+    throw new AppError(ErrorCode.ValidationError, 'Only transcription and summary support a fallback provider.', {
       capability,
       role,
     });

@@ -21,9 +21,9 @@ export const CONFIG_SCOPE_INSTANCE = 'instance';
 export type ConfigScope = 'instance' | 'workspace';
 
 /**
- * A configuration's place in the pipeline. Transcription resolves a primary
- * provider and an optional fallback provider independently; other capabilities
- * only ever use `primary`.
+ * A configuration's place in the pipeline. Transcription and summary resolve a
+ * primary provider and an optional fallback provider independently; embedding
+ * only ever uses `primary`.
  */
 export const PROVIDER_ROLES = ['primary', 'fallback'] as const;
 export type ProviderRole = (typeof PROVIDER_ROLES)[number];
@@ -46,7 +46,7 @@ export const ProviderConfigInputSchema = z.object({
   baseUrl: HttpsUrl.optional(),
   credential: z.string().max(4096).optional(),
   options: ProviderOptionsSchema.optional(),
-  /** Which pipeline slot the configuration fills; fallback is transcription-only. */
+  /** Which pipeline slot the configuration fills; fallback is for transcription and summary. */
   role: z.enum(PROVIDER_ROLES).optional(),
 });
 export type ProviderConfigInput = z.infer<typeof ProviderConfigInputSchema>;

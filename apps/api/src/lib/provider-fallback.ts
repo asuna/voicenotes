@@ -1,12 +1,12 @@
 import { envSchema } from '../env.js';
 
 /**
- * Transcription resilience policy, read once from the environment so the
- * worker behaves the same in the API process and the dedicated worker. It
- * governs two switches: an automatic retry of the primary provider, and the
- * hand-over to the configured fallback provider.
+ * Provider resilience policy, read once from the environment so the worker
+ * behaves the same in the API process and the dedicated worker. It governs two
+ * switches: an automatic retry of the primary provider, and the hand-over to
+ * the configured fallback provider.
  */
-export interface TranscriptionFallbackPolicy {
+export interface ProviderFallbackPolicy {
   /** Attempts a fresh run spends on the primary before the fallback starts. */
   fallbackAfter: number;
   /** Pause between automatic retries of the same provider. */
@@ -16,18 +16,37 @@ export interface TranscriptionFallbackPolicy {
 const policySchema = envSchema.pick({
   VN_TRANSCRIPTION_FALLBACK_AFTER: true,
   VN_TRANSCRIPTION_RETRY_DELAY_MS: true,
+  VN_SUMMARY_FALLBACK_AFTER: true,
+  VN_SUMMARY_RETRY_DELAY_MS: true,
 });
 
-let cached: TranscriptionFallbackPolicy | null = null;
+let cached: {
+  transcription: ProviderFallbackPolicy;
+  summary: ProviderFallbackPolicy;
+} | null = null;
 
-export function transcriptionFallbackPolicy(): TranscriptionFallbackPolicy {
+function fallbackPolicies() {
   if (cached) return cached;
   const env = policySchema.parse(process.env);
   cached = {
-    fallbackAfter: env.VN_TRANSCRIPTION_FALLBACK_AFTER,
-    retryDelayMs: env.VN_TRANSCRIPTION_RETRY_DELAY_MS,
+    transcription: {
+      fallbackAfter: env.VN_TRANSCRIPTION_FALLBACK_AFTER,
+      retryDelayMs: env.VN_TRANSCRIPTION_RETRY_DELAY_MS,
+    },
+    summary: {
+      fallbackAfter: env.VN_SUMMARY_FALLBACK_AFTER,
+      retryDelayMs: env.VN_SUMMARY_RETRY_DELAY_MS,
+    },
   };
   return cached;
+}
+
+export function transcriptionFallbackPolicy(): ProviderFallbackPolicy {
+  return fallbackPolicies().transcription;
+}
+
+export function summaryFallbackPolicy(): ProviderFallbackPolicy {
+  return fallbackPolicies().summary;
 }
 
 /**
@@ -50,7 +69,7 @@ const UNRETRYABLE_PROVIDER_ERRORS = new Set([
  */
 const NON_PROVIDER_ERRORS = new Set(['internal_error', 'stage_cancelled']);
 
-export function isRetryableTranscriptionError(code: string): boolean {
+export function isRetryableProviderError(code: string): boolean {
   return !UNRETRYABLE_PROVIDER_ERRORS.has(code) && !NON_PROVIDER_ERRORS.has(code);
 }
 

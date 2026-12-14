@@ -41,27 +41,30 @@ export function registerProviderConfigRoutes(app: FastifyInstance, deps: AppDeps
       scope === 'workspace' ? request.workspaceContext!.workspaceId : null,
     );
 
-    const [transcription, transcriptionFallback, summary, embedding] = await Promise.all([
+    const [transcription, transcriptionFallback, summary, summaryFallback, embedding] = await Promise.all([
       getProviderConfigMeta(db, configKey, 'transcription'),
       getProviderConfigMeta(db, configKey, 'transcription', 'fallback'),
       getProviderConfigMeta(db, configKey, 'summary'),
+      getProviderConfigMeta(db, configKey, 'summary', 'fallback'),
       getProviderConfigMeta(db, configKey, 'embedding'),
     ]);
-    return { scope, transcription, transcriptionFallback, summary, embedding };
+    return { scope, transcription, transcriptionFallback, summary, summaryFallback, embedding };
   });
 
   app.get('/api/settings/effective', { preHandler: app.requireAuth }, async (request) => {
     const workspaceId = request.workspaceContext!.workspaceId;
-    const [transcription, transcriptionFallback, summary, embedding] = await Promise.all([
+    const [transcription, transcriptionFallback, summary, summaryFallback, embedding] = await Promise.all([
       resolveProviderConfig(db, cipher, workspaceId, 'transcription'),
       resolveProviderConfig(db, cipher, workspaceId, 'transcription', 'fallback'),
       resolveProviderConfig(db, cipher, workspaceId, 'summary'),
+      resolveProviderConfig(db, cipher, workspaceId, 'summary', 'fallback'),
       resolveProviderConfig(db, cipher, workspaceId, 'embedding'),
     ]);
     return {
       transcription: transcription?.meta ?? null,
       transcriptionFallback: transcriptionFallback?.meta ?? null,
       summary: summary?.meta ?? null,
+      summaryFallback: summaryFallback?.meta ?? null,
       embedding: embedding?.meta ?? null,
     };
   });

@@ -128,10 +128,10 @@ describe('provider configuration (full-app seam)', () => {
     const { client } = await authedClient();
     const response = await client.put('/api/settings/provider-configs', {
       scope: 'instance',
-      capability: 'summary',
+      capability: 'embedding',
       role: 'fallback',
       provider: 'openai',
-      model: 'gpt-4o-mini',
+      model: 'text-embedding-3-small',
       credential: 'good-key',
     });
     expect(response.status).toBe(400);
@@ -303,6 +303,62 @@ describe('provider configuration (full-app seam)', () => {
     expect(body.summary).toMatchObject({ scope: 'workspace', provider: 'openai-compatible', model: 'local-model' });
     expect(body.transcription).toBeNull();
     void workspaceId;
+  });
+
+  it('keeps an independent summary fallback config next to the primary', async () => {
+    const { client } = await authedClient();
+    const primary = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(primary.status).toBe(200);
+    const fallback = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      role: 'fallback',
+      provider: 'openai-compatible',
+      model: 'fallback-model',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(fallback.status).toBe(200);
+    expect(await fallback.json()).toMatchObject({ role: 'fallback', provider: 'openai-compatible' });
+
+    const validated = await client.post('/api/settings/provider-configs/validate', {
+      scope: 'instance',
+      capability: 'summary',
+      role: 'fallback',
+      provider: 'openai-compatible',
+      model: 'fallback-model',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+    });
+    expect(await validated.json()).toEqual({ ok: true });
+
+    const listed = (await (await client.get('/api/settings/provider-configs?scope=instance')).json()) as {
+      summary: { provider: string } | null;
+      summaryFallback: { role: string; provider: string } | null;
+    };
+    expect(listed.summary).toMatchObject({ provider: 'openai' });
+    expect(listed.summaryFallback).toMatchObject({ role: 'fallback', provider: 'openai-compatible' });
+    const effective = (await (await client.get('/api/settings/effective')).json()) as {
+      summaryFallback: { provider: string; scope: string } | null;
+    };
+    expect(effective.summaryFallback).toMatchObject({ provider: 'openai-compatible', scope: 'instance' });
+
+    const deleted = await client.delete(
+      '/api/settings/provider-configs?scope=instance&capability=summary&role=fallback',
+    );
+    expect(await deleted.json()).toEqual({ deleted: true });
+    const after = (await (await client.get('/api/settings/provider-configs?scope=instance')).json()) as {
+      summary: { provider: string } | null;
+      summaryFallback: unknown;
+    };
+    expect(after.summary).toMatchObject({ provider: 'openai' });
+    expect(after.summaryFallback).toBeNull();
   });
 
   it('requires the saved credential to be replaceable or clearable but never readable', async () => {

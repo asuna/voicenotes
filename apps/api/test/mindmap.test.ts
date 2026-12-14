@@ -270,6 +270,37 @@ describe('mind maps generated with the summary stage (full-app seam)', () => {
     expect(failure.error?.code).toBe('provider_rate_limited');
     expect(failure.error?.details?.reason).toBe('provider_rate_limited');
   });
+  it('falls back to the summary fallback provider for manual generation', async () => {
+    const client = await configuredClient();
+    const voiceSessionId = await completedSession(client);
+    const primary = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      baseUrl: `${harness.mockProviders.baseUrl}/chatfails/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(primary.status).toBe(200);
+    const fallback = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      role: 'fallback',
+      provider: 'openai-compatible',
+      model: 'fallback-model',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(fallback.status).toBe(200);
+
+    const generate = await client.post(`/api/sessions/${voiceSessionId}/mindmap/generate`, {});
+    expect(generate.status).toBe(200);
+    const detail = await client.get(`/api/sessions/${voiceSessionId}`);
+    const body = (await detail.json()) as {
+      mindmap: { provider: string; model: string } | null;
+    };
+    expect(body.mindmap).toMatchObject({ provider: 'openai-compatible', model: 'fallback-model' });
+  }, 30_000);
   it('manual regeneration bumps the revision of an existing mind map', async () => {
     const client = await configuredClient();
     const voiceSessionId = await completedSession(client);

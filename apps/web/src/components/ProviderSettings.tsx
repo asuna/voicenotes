@@ -72,14 +72,14 @@ function CapabilityForm({
   onCleared: () => void;
   /** Reports the saved meta so the page badge updates without a reload. */
   onSaved?: (config: ProviderConfigMetaDto) => void;
-  /** Which pipeline slot this form configures; fallback exists for transcription. */
+  /** Which pipeline slot this form configures; fallback exists for transcription and summary. */
   role?: 'primary' | 'fallback';
   /** Heading/aria label override (the fallback slot shares the capability). */
   label?: string;
 }) {
   const router = useRouter();
-  // The two transcription slots use the same capability, so element ids are
-  // keyed by slot to stay unique on the page.
+  // Two slots of the same capability share the page, so element ids are keyed
+  // by slot to stay unique.
   const formKey = role === 'fallback' ? `${capability}-fallback` : capability;
   const title = label ?? capabilityLabel(dict, capability);
   const [provider, setProvider] = useState(initial?.provider ?? PROVIDERS_BY_CAPABILITY[capability][0]!.value);
@@ -271,6 +271,7 @@ export function ProviderSettings({
   initial: {
     transcription: ProviderConfigMetaDto | null;
     transcriptionFallback?: ProviderConfigMetaDto | null;
+    summaryFallback?: ProviderConfigMetaDto | null;
     summary: ProviderConfigMetaDto | null;
     embedding: ProviderConfigMetaDto | null;
   };
@@ -314,6 +315,15 @@ export function ProviderSettings({
           initial={configs.summary}
           onSaved={(config) => applyConfig('summary', config)}
           onCleared={() => applyConfig('summary', null)}
+        />
+        <CapabilityForm
+          dict={dict}
+          capability="summary"
+          role="fallback"
+          label={dict.providers.summaryFallback}
+          initial={configs.summaryFallback ?? null}
+          onSaved={(config) => applyConfig('summaryFallback', config)}
+          onCleared={() => applyConfig('summaryFallback', null)}
         />
         <CapabilityForm
           dict={dict}

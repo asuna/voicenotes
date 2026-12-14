@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { notes, processingStages } from '@voicenotes/db';
+import { notes, processingAttempts, processingStages } from '@voicenotes/db';
 import { errorOf } from '@voicenotes/testing';
 import { startApiHarness, type ApiHarness } from './harness.js';
 
@@ -169,6 +169,53 @@ describe('notes via OpenAI summary (full-app seam)', () => {
     expect(transcription!.status).toBe('succeeded');
   });
 
+
+  it('retries the primary twice, then hands summary generation to the fallback provider', async () => {
+    const client = await authed({ summaryScenario: 'chatfails' });
+    const fallback = await client.put('/api/settings/provider-configs', {
+      scope: 'instance',
+      capability: 'summary',
+      role: 'fallback',
+      provider: 'openai-compatible',
+      model: 'fallback-model',
+      baseUrl: `${harness.mockProviders.baseUrl}/openai/v1`,
+      credential: 'good-key',
+    });
+    expect(fallback.status).toBe(200);
+
+    const voiceSessionId = await uploadAndTranscribe(client, true);
+    await waitFor(client, voiceSessionId, (detail) => detail.note !== null);
+
+    const detail = await client.get(`/api/sessions/${voiceSessionId}`);
+    const body = (await detail.json()) as {
+      note: { provider: string; model: string; title: string } | null;
+    };
+    expect(body.note).toMatchObject({
+      provider: 'openai-compatible',
+      model: 'fallback-model',
+      title: 'Meeting Notes',
+    });
+
+    const stages = await harness.db
+      .select()
+      .from(processingStages)
+      .where(eq(processingStages.voiceSessionId, voiceSessionId));
+    const summary = stages.find((stage) => stage.stage === 'summary')!;
+    expect(summary.status).toBe('succeeded');
+    expect(summary.failureCount).toBe(2);
+    expect(summary.providerSnapshot).toMatchObject({ provider: 'openai-compatible', role: 'fallback' });
+
+    const attempts = await harness.db
+      .select()
+      .from(processingAttempts)
+      .where(eq(processingAttempts.stageId, summary.id));
+    const summaryAttempts = attempts.sort((a, b) => a.attemptNumber - b.attemptNumber);
+    expect(summaryAttempts.map((attempt) => [attempt.provider, attempt.status])).toEqual([
+      ['openai', 'failed'],
+      ['openai', 'failed'],
+      ['openai-compatible', 'succeeded'],
+    ]);
+  }, 40_000);
   it('edits the note with optimistic concurrency and stable projections', async () => {
     const client = await authed();
     const voiceSessionId = await uploadAndTranscribe(client, true);
