@@ -579,10 +579,12 @@ from { width: 0 !important; }
    same specificity, so these win on display). */
 .ds-mobile-only { display: inline-flex; }
 .ds-desktop-only { display: none; }
-.theme-toggle-mobile { display: none; }
+.btn.theme-toggle-mobile { display: none; }
 @media (max-width: 767px) {
-  .theme-switch { display: none; }
-  .theme-toggle-mobile { display: inline-flex; }
+  /* shell.css is imported before globals' own rules, so match the
+     .segmented/.btn specificity or their later display rules win. */
+  .segmented.theme-switch { display: none; }
+  .btn.theme-toggle-mobile { display: inline-flex; }
 }
 @media (min-width: 768px) {
   .ds-mobile-only { display: none; }
