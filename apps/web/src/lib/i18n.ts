@@ -21,7 +21,14 @@ interface Dict {
     copyFailed: string;
   };
   updates: { available: string; body: string; action: string; dismiss: string };
-  theme: { label: string; light: string; dark: string; system: string };
+  theme: {
+    label: string;
+    light: string;
+    dark: string;
+    system: string;
+    switchToLight: string;
+    switchToDark: string;
+  };
   language: { label: string; zh: string; en: string };
   init: {
     title: string;
@@ -792,7 +799,14 @@ const zh: Dict = {
     dismiss: '稍后',
   },
   a11y: { skipToContent: '跳到主要内容' },
-  theme: { label: '主题', light: '浅色', dark: '深色', system: '跟随系统' },
+  theme: {
+    label: '主题',
+    light: '浅色',
+    dark: '深色',
+    system: '跟随系统',
+    switchToLight: '切换到浅色',
+    switchToDark: '切换到深色',
+  },
   language: { label: '界面语言', zh: '中文', en: 'English' },
   init: {
     title: '初始化 Voice Notes',
@@ -1650,7 +1664,14 @@ const en: Dict = {
     dismiss: 'Later',
   },
   a11y: { skipToContent: 'Skip to main content' },
-  theme: { label: 'Theme', light: 'Light', dark: 'Dark', system: 'System' },
+  theme: {
+    label: 'Theme',
+    light: 'Light',
+    dark: 'Dark',
+    system: 'System',
+    switchToLight: 'Switch to light',
+    switchToDark: 'Switch to dark',
+  },
   language: { label: 'Interface language', zh: '中文', en: 'English' },
   init: {
     title: 'Initialize Voice Notes',

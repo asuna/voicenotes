@@ -93,6 +93,14 @@ test.describe('initialization, login, and workspace shell', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('group', { name: /主题|Theme/ }).getByRole('button', { name: /浅色|Light/ }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(page.getByRole('group', { name: /主题|Theme/ })).toBeHidden();
+    const mobileToggle = page.getByTestId('theme-toggle-mobile');
+    await expect(mobileToggle).toBeVisible();
+    await mobileToggle.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await mobileToggle.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   });
 
   test('keyboard users can reach the skip link and nav via Tab', async ({ page }) => {

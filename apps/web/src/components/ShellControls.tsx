@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import type { Dictionary, ThemePreference } from '@/lib/i18n';
 import { Icon } from '@/components/Icon';
@@ -18,14 +18,25 @@ export function ThemeSwitch({
   current: ThemePreference;
 }) {
   const [pref, setPref] = useState<ThemePreference>(current);
+  const [dark, setDark] = useState(current === 'dark');
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => setDark(pref === 'dark' || (pref === 'system' && media.matches));
+    sync();
+    if (pref !== 'system') return;
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, [pref]);
 
   function apply(next: ThemePreference) {
     setPref(next);
     setCookie('vn_theme', next);
-    const dark =
+    const nextDark =
       next === 'dark' ||
       (next === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    setDark(nextDark);
+    document.documentElement.setAttribute('data-theme', nextDark ? 'dark' : 'light');
     document.documentElement.setAttribute('data-theme-pref', next);
   }
 
@@ -36,21 +47,33 @@ export function ThemeSwitch({
   ];
 
   return (
-    <div className="segmented theme-switch" role="group" aria-label={dict.theme.label}>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-label={option.label}
-          title={option.label}
-          aria-pressed={pref === option.value}
-          onClick={() => apply(option.value)}
-        >
-          <Icon name={option.value} size={18} />
-          <span className="sr-only">{option.label}</span>
-        </button>
-      ))}
-    </div>
+    <>
+      <div className="segmented theme-switch" role="group" aria-label={dict.theme.label}>
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-label={option.label}
+            title={option.label}
+            aria-pressed={pref === option.value}
+            onClick={() => apply(option.value)}
+          >
+            <Icon name={option.value} size={18} />
+            <span className="sr-only">{option.label}</span>
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="btn btn-icon theme-toggle-mobile"
+        aria-label={dark ? dict.theme.switchToLight : dict.theme.switchToDark}
+        title={dark ? dict.theme.switchToLight : dict.theme.switchToDark}
+        onClick={() => apply(dark ? 'light' : 'dark')}
+        data-testid="theme-toggle-mobile"
+      >
+        <Icon name={dark ? 'dark' : 'light'} size={18} />
+      </button>
+    </>
   );
 }
 
