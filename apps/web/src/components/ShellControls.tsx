@@ -40,40 +40,17 @@ export function ThemeSwitch({
     document.documentElement.setAttribute('data-theme-pref', next);
   }
 
-  const options: Array<{ value: ThemePreference; label: string }> = [
-    { value: 'light', label: dict.theme.light },
-    { value: 'dark', label: dict.theme.dark },
-    { value: 'system', label: dict.theme.system },
-  ];
-
   return (
-    <>
-      <div className="segmented theme-switch" role="group" aria-label={dict.theme.label}>
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            aria-label={option.label}
-            title={option.label}
-            aria-pressed={pref === option.value}
-            onClick={() => apply(option.value)}
-          >
-            <Icon name={option.value} size={18} />
-            <span className="sr-only">{option.label}</span>
-          </button>
-        ))}
-      </div>
-      <button
-        type="button"
-        className="btn btn-icon theme-toggle-mobile"
-        aria-label={dark ? dict.theme.switchToLight : dict.theme.switchToDark}
-        title={dark ? dict.theme.switchToLight : dict.theme.switchToDark}
-        onClick={() => apply(dark ? 'light' : 'dark')}
-        data-testid="theme-toggle-mobile"
-      >
-        <Icon name={dark ? 'dark' : 'light'} size={18} />
-      </button>
-    </>
+    <button
+      type="button"
+      className="btn btn-icon theme-toggle"
+      aria-label={dark ? dict.theme.switchToLight : dict.theme.switchToDark}
+      title={dark ? dict.theme.switchToLight : dict.theme.switchToDark}
+      onClick={() => apply(dark ? 'light' : 'dark')}
+      data-testid="theme-toggle"
+    >
+      <Icon name={dark ? 'dark' : 'light'} size={18} />
+    </button>
   );
 }
 

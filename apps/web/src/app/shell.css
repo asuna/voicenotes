@@ -558,12 +558,10 @@ from { width: 0 !important; }
 }
 
 @media (max-width: 480px) {
-/* Legacy header switches shrink so notifications / language / theme fit
+/* Legacy header switches shrink so notifications / language fit
      next to the hamburger on tiny viewports. Unlayered: must out-specify
      globals.css's own .segmented rules. */
-.segmented.theme-switch button,
 .segmented.language-switch button { padding-inline: 0.3rem; }
-.segmented.theme-switch,
 .segmented.language-switch { gap: 0; padding: 2px; }
 /* The API-reference icon joins the top-right group on tiny viewports: reclaim
    space from the header padding and the control gaps instead of dropping it. */
@@ -572,20 +570,12 @@ from { width: 0 !important; }
 .shell-topbar .btn-icon { width: 32px; min-height: 32px; }
 .shell-topbar .segmented { padding: 1px; }
 .shell-topbar .language-switch button { padding-inline: 0.2rem; min-height: 28px; }
-.shell-topbar .theme-switch button { width: 28px; min-height: 28px; padding-inline: 0; }
 }
 
 /* Responsive visibility for ds-btn carriers (unlayered: later than .ds-btn,
    same specificity, so these win on display). */
 .ds-mobile-only { display: inline-flex; }
 .ds-desktop-only { display: none; }
-.btn.theme-toggle-mobile { display: none; }
-@media (max-width: 767px) {
-  /* shell.css is imported before globals' own rules, so match the
-     .segmented/.btn specificity or their later display rules win. */
-  .segmented.theme-switch { display: none; }
-  .btn.theme-toggle-mobile { display: inline-flex; }
-}
 @media (min-width: 768px) {
   .ds-mobile-only { display: none; }
   .ds-desktop-only { display: inline-flex; }

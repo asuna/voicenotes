@@ -89,18 +89,16 @@ test.describe('initialization, login, and workspace shell', () => {
     await page.getByRole('button', { name: /登录|Sign in/ }).click();
     await expect(page).toHaveURL(/\/home$/);
 
-    await page.getByRole('group', { name: /主题|Theme/ }).getByRole('button', { name: /深色|Dark/ }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await page.getByRole('group', { name: /主题|Theme/ }).getByRole('button', { name: /浅色|Light/ }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    const themeToggle = page.getByTestId('theme-toggle');
+    await expect(themeToggle).toBeVisible();
+    await expect(page.getByRole('group', { name: /主题|Theme/ })).toHaveCount(0);
+    const initialTheme = await page.locator('html').getAttribute('data-theme');
+    await themeToggle.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', initialTheme === 'dark' ? 'light' : 'dark');
     await page.setViewportSize({ width: 390, height: 800 });
-    await expect(page.getByRole('group', { name: /主题|Theme/ })).toBeHidden();
-    const mobileToggle = page.getByTestId('theme-toggle-mobile');
-    await expect(mobileToggle).toBeVisible();
-    await mobileToggle.click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await mobileToggle.click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(themeToggle).toBeVisible();
+    await themeToggle.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', initialTheme === 'dark' ? 'dark' : 'light');
   });
 
   test('keyboard users can reach the skip link and nav via Tab', async ({ page }) => {

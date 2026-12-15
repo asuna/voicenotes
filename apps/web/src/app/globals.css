@@ -186,7 +186,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .segmented button { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0.3rem 0.65rem; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: 0.78rem; white-space: nowrap; }
 .segmented button:hover { color: var(--accent); }
 .segmented button[aria-pressed='true'] { background: var(--surface); color: var(--accent); font-weight: 650; box-shadow: 0 1px 4px rgb(31 59 51 / 10%); }
-.theme-switch button { width: 32px; padding-inline: 0; }
 .field { display: block; min-width: 0; margin-bottom: 1.15rem; }
 .field label, label.field > span { display: block; margin-bottom: 0.4rem; font-size: 0.86rem; font-weight: 600; }
 .field input:not([type='checkbox']):not([type='radio']), .field select, .field textarea { width: 100%; }
@@ -847,7 +846,6 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
   .workspace-caption { display: none; }
   .header-actions { margin-left: 0; width: 100%; justify-content: space-between; gap: 0.5rem; }
   .segmented button { min-height: 36px; }
-  .theme-switch button { width: 34px; }
   .app-main { padding: 1.5rem 1rem 3rem; }
   .page-heading { gap: 0.75rem; align-items: flex-start; margin-bottom: 1.25rem; }
   .page-heading .btn { flex-shrink: 0; font-size: 0.8rem; padding-inline: 0.75rem; }
