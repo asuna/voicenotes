@@ -5,6 +5,7 @@ import { HotwordSettings } from '@/components/HotwordSettings';
 import { AskSettings } from '@/components/AskSettings';
 import { PasswordChangeForm } from '@/components/PasswordChangeForm';
 import { ApiTokens, type ApiTokenDto } from '@/components/ApiTokens';
+import { MfaSettings, type MfaStatusDto } from '@/components/MfaSettings';
 import { SettingsTabs, type SettingsTab } from '@/components/SettingsTabs';
 
 export const metadata = { title: 'Settings' };
@@ -61,6 +62,10 @@ export default async function SettingsPage({
   const apiTokens = tokensResponse?.ok
     ? ((await tokensResponse.json()) as { tokens: ApiTokenDto[] }).tokens
     : [];
+  const mfaResponse = session ? await apiFetch('/api/settings/mfa') : null;
+  const mfaStatus: MfaStatusDto = mfaResponse?.ok
+    ? ((await mfaResponse.json()) as MfaStatusDto)
+    : { enabled: false, hasPassword: true, recoveryCodesRemaining: 0 };
 
   return (
     <div className="settings-page">
@@ -87,6 +92,7 @@ export default async function SettingsPage({
             ) : null}
             <p className="page-description">{dict.identity.isolationHint}</p>
             <PasswordChangeForm dict={dict} />
+            <MfaSettings dict={dict} initial={mfaStatus} />
             {session ? (
               <ApiTokens
                 key={`tokens-${session.user.id}`}

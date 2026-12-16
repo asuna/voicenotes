@@ -4,6 +4,7 @@ import {
   ErrorCode,
   InstanceInitInputSchema,
   LoginInputSchema,
+  MfaLoginInputSchema,
   SESSION_COOKIE,
   SESSION_IDLE_TTL_MS,
 } from '@voicenotes/domain';
@@ -15,6 +16,8 @@ import {
   initializeInstance,
   isInstanceInitialized,
   isOpenRegistrationEnabled,
+  beginPasswordLogin,
+  completeMfaLogin,
   loginWithPassword,
   revokeSession,
 } from './instance.service.js';
@@ -82,7 +85,12 @@ export function registerInstanceRoutes(app: FastifyInstance, deps: AppDeps): voi
     await enforceRateLimit(redis, { ...RATE_LIMITS.login, limit: env.VN_LOGIN_RATE_LIMIT }, clientKeyOf(request));
     const input = parseBody(request.body, LoginInputSchema);
 
-    const { token, identity } = await loginWithPassword(db, hasher, input);
+    const result = await beginPasswordLogin(db, hasher, input);
+    if (result.mfaRequired) {
+      reply.header('cache-control', 'no-store').code(200);
+      return { mfaRequired: true, challengeToken: result.challengeToken };
+    }
+    const { token, identity } = result;
     const workspace = await getUserWorkspaceContext(db, identity.user.id);
 
     reply
@@ -90,6 +98,30 @@ export function registerInstanceRoutes(app: FastifyInstance, deps: AppDeps): voi
         ...sessionCookieOptions(env),
         maxAge: Math.floor(SESSION_IDLE_TTL_MS / 1000),
       })
+      .code(200);
+    return {
+      user: identity.user,
+      workspace: workspace && {
+        id: workspace.workspaceId,
+        name: workspace.workspaceName,
+        kind: workspace.workspaceKind,
+        role: workspace.role,
+      },
+    };
+  });
+
+  app.post('/api/auth/login/mfa', async (request, reply) => {
+    await enforceRateLimit(redis, RATE_LIMITS.mfaVerify, clientKeyOf(request));
+    const input = parseBody(request.body, MfaLoginInputSchema);
+    const { token, identity } = await completeMfaLogin(db, deps.cipher, input);
+    const workspace = await getUserWorkspaceContext(db, identity.user.id);
+
+    reply
+      .setCookie(SESSION_COOKIE, token, {
+        ...sessionCookieOptions(env),
+        maxAge: Math.floor(SESSION_IDLE_TTL_MS / 1000),
+      })
+      .header('cache-control', 'no-store')
       .code(200);
     return {
       user: identity.user,

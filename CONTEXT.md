@@ -108,6 +108,11 @@ _Avoid_: Folder, Project
 A revocable read-only publication outside normal workspace membership containing a note and, when explicitly selected, its transcript. Each share has independent password, expiry, and revocation settings. Its link is a secret credential: the owner can read and copy it again from the share list, but it is never stored in plaintext and never returned by a public read.
 _Avoid_: Public Note, Shared Session
 
+### Authentication
+
+**Multi-Factor Authentication（多因素认证 / MFA）**:
+An optional second factor for password sign-in using a TOTP authenticator app. Recovery codes are one-time fallbacks stored only as hashes, and a System Administrator can reset another user's MFA when their device is lost.
+
 ### Ask AI
 
 **Ask AI（问答）**:

@@ -19,6 +19,7 @@ import { getUserWorkspaceContext } from './lib/workspace-context.js';
 import { registerInstanceRoutes } from './modules/instance/instance.routes.js';
 import { registerUserRoutes } from './modules/instance/user.routes.js';
 import { registerGoogleOAuthRoutes } from './modules/instance/google-oauth.routes.js';
+import { registerMfaRoutes } from './modules/instance/mfa.routes.js';
 import { registerHealthRoutes } from './modules/health/health.routes.js';
 import { registerProviderConfigRoutes } from './modules/providers/provider.routes.js';
 import { registerSessionDetailRoutes, registerUploadRoutes } from './modules/uploads/uploads.routes.js';
@@ -305,6 +306,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerInstanceRoutes(app, deps);
   registerUserRoutes(app, deps);
   registerGoogleOAuthRoutes(app, deps);
+  registerMfaRoutes(app, deps);
   registerProviderConfigRoutes(app, deps);
   registerUploadRoutes(app, deps);
   registerUploadSessionRoutes(app, deps);

@@ -28,6 +28,7 @@ import {
   refreshProviderDebugSetting,
 } from '../../lib/provider-call.js';
 import { resetUserPasswordById } from '../instance/password-reset.service.js';
+import { resetUserMfaById } from '../instance/mfa.service.js';
 import { googleRedirectUri, resolveGoogleOAuthSettings } from '../instance/google-oauth.service.js';
 import { generateRandomPassword } from './password-generator.js';
 /**
@@ -45,10 +46,17 @@ export function registerOpsRoutes(app: FastifyInstance, deps: AppDeps): void {
   // User administration remains Instance-scoped and separate from workspace ownership.
   app.get('/api/ops/users', { preHandler: [app.requireAuth, requireAdmin] }, async () => {
     const rows = await deps.db
-      .select({ id: users.id, email: users.email, displayName: users.displayName, locale: users.locale, isSystemAdmin: users.isSystemAdmin, disabledAt: users.disabledAt, createdAt: users.createdAt })
+      .select({ id: users.id, email: users.email, displayName: users.displayName, locale: users.locale, isSystemAdmin: users.isSystemAdmin, disabledAt: users.disabledAt, mfaEnabledAt: users.mfaEnabledAt, createdAt: users.createdAt })
       .from(users)
       .orderBy(users.createdAt);
-    return { users: rows.map((user) => ({ ...user, disabledAt: user.disabledAt?.toISOString() ?? null, createdAt: user.createdAt.toISOString() })) };
+    return {
+      users: rows.map(({ mfaEnabledAt, ...user }) => ({
+        ...user,
+        mfaEnabled: mfaEnabledAt !== null,
+        disabledAt: user.disabledAt?.toISOString() ?? null,
+        createdAt: user.createdAt.toISOString(),
+      })),
+    };
   });
 
   app.post('/api/ops/users', { preHandler: [app.requireAuth, requireAdmin] }, async (request, reply) => {
@@ -56,7 +64,7 @@ export function registerOpsRoutes(app: FastifyInstance, deps: AppDeps): void {
     const { userId, workspaceId } = await provisionUser(deps.db, deps.hasher, input);
     await recordAudit(deps.db, { workspaceId: null, actorUserId: request.currentUser!.id, action: 'user.create', resourceKind: 'user', resourceId: userId });
     return reply.code(201).send({
-      user: { id: userId, email: input.email, displayName: input.displayName, locale: input.locale, isSystemAdmin: false, disabledAt: null },
+      user: { id: userId, email: input.email, displayName: input.displayName, locale: input.locale, isSystemAdmin: false, disabledAt: null, mfaEnabled: false },
       workspace: { id: workspaceId, kind: 'personal', role: 'owner' },
     });
   });
@@ -248,6 +256,30 @@ export function registerOpsRoutes(app: FastifyInstance, deps: AppDeps): void {
       });
       reply.header('cache-control', 'no-store');
       return { userId, password };
+    },
+  );
+  // MFA recovery: an administrator clears the target's second factor and ends
+  // every session for that user so they can sign in and enroll a new device.
+  app.post(
+    '/api/ops/users/:userId/mfa-reset',
+    { preHandler: [app.requireAuth, requireAdmin] },
+    async (request) => {
+      const { userId } = request.params as { userId: string };
+      if (userId === request.currentUser!.id) {
+        throw new AppError(
+          ErrorCode.Conflict,
+          'You cannot reset your own MFA here. Disable it in Settings.',
+        );
+      }
+      await resetUserMfaById(deps.db, userId);
+      await recordAudit(deps.db, {
+        workspaceId: null,
+        actorUserId: request.currentUser!.id,
+        action: 'user.mfa_reset',
+        resourceKind: 'user',
+        resourceId: userId,
+      });
+      return { userId, mfaEnabled: false };
     },
   );
   // Health summary (same checks as /health/ready, admin-scoped detail).

@@ -42,3 +42,20 @@ export const ChangePasswordInputSchema = z.object({
   newPassword: PasswordSchema,
 });
 export type ChangePasswordInput = z.infer<typeof ChangePasswordInputSchema>;
+
+/** MFA second-factor input: a 6-digit TOTP code or one recovery code. */
+export const MfaCodeSchema = z.string().trim().min(6).max(64);
+export const MfaConfirmInputSchema = z.object({
+  code: z.string().trim().regex(/^\d{6}$/),
+});
+export type MfaConfirmInput = z.infer<typeof MfaConfirmInputSchema>;
+export const MfaDisableInputSchema = z.object({
+  password: z.string().min(1).max(200),
+  code: MfaCodeSchema,
+});
+export type MfaDisableInput = z.infer<typeof MfaDisableInputSchema>;
+export const MfaLoginInputSchema = z.object({
+  challengeToken: z.string().min(10).max(200),
+  code: MfaCodeSchema,
+});
+export type MfaLoginInput = z.infer<typeof MfaLoginInputSchema>;

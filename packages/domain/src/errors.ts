@@ -5,6 +5,8 @@
 export const ErrorCode = {
   ValidationError: 'validation_error',
   InvalidCredentials: 'invalid_credentials',
+  InvalidMfaCode: 'invalid_mfa_code',
+  MfaChallengeInvalid: 'mfa_challenge_invalid',
   Unauthorized: 'unauthorized',
   CsrfInvalid: 'csrf_invalid',
   Forbidden: 'forbidden',
@@ -33,6 +35,8 @@ export type ErrorCodeValue = (typeof ErrorCode)[keyof typeof ErrorCode];
 const statusByCode: Record<ErrorCodeValue, number> = {
   validation_error: 400,
   invalid_credentials: 401,
+  invalid_mfa_code: 401,
+  mfa_challenge_invalid: 401,
   unauthorized: 401,
   csrf_invalid: 403,
   forbidden: 403,

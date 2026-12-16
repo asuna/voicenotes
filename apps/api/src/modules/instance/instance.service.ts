@@ -21,6 +21,8 @@ import {
   type PasswordHasher,
 } from '@voicenotes/domain';
 import { and, eq, isNull } from 'drizzle-orm';
+import type { CredentialCipher } from '../../lib/credential-crypto.js';
+import { findMfaChallenge, issueMfaChallenge, revokeMfaChallenge, verifySecondFactor } from './mfa.service.js';
 
 export interface InitResult {
   userId: string;
@@ -235,12 +237,23 @@ export async function issueBrowserSession(
   return { token, sessionId };
 }
 
-export async function loginWithPassword(
+interface PasswordLoginRow {
+  userId: string;
+  email: string;
+  displayName: string;
+  locale: string;
+  isSystemAdmin: boolean;
+  disabledAt: Date | null;
+  secretHash: string | null;
+  mfaEnabledAt: Date | null;
+  mfaTotpSecretCiphertext: string | null;
+}
+
+async function verifyPasswordIdentity(
   db: Db,
   hasher: PasswordHasher,
   input: { email: string; password: string },
-  now: Date = new Date(),
-): Promise<{ token: string; identity: AuthenticatedIdentity }> {
+): Promise<PasswordLoginRow> {
   const rows = await db
     .select({
       userId: users.id,
@@ -250,6 +263,8 @@ export async function loginWithPassword(
       isSystemAdmin: users.isSystemAdmin,
       disabledAt: users.disabledAt,
       secretHash: authIdentities.secretHash,
+      mfaEnabledAt: users.mfaEnabledAt,
+      mfaTotpSecretCiphertext: users.mfaTotpSecretCiphertext,
     })
     .from(authIdentities)
     .innerJoin(users, eq(users.id, authIdentities.userId))
@@ -271,21 +286,101 @@ export async function loginWithPassword(
   if (!passwordOk) {
     throw new AppError(ErrorCode.InvalidCredentials, 'Email or password is incorrect.');
   }
-  const { token, sessionId } = await issueBrowserSession(db, row.userId, now);
+  return row;
+}
 
+function identityFromRow(row: PasswordLoginRow, sessionId: string): AuthenticatedIdentity {
   return {
-    token,
-    identity: {
-      sessionId,
-      user: {
-        id: row.userId,
-        email: row.email,
-        displayName: row.displayName,
-        locale: row.locale as CurrentUser['locale'],
-        isSystemAdmin: row.isSystemAdmin,
-      },
+    sessionId,
+    user: {
+      id: row.userId,
+      email: row.email,
+      displayName: row.displayName,
+      locale: row.locale as CurrentUser['locale'],
+      isSystemAdmin: row.isSystemAdmin,
     },
   };
+}
+
+async function issueIdentitySession(
+  db: Pick<Db, 'insert'>,
+  row: PasswordLoginRow,
+  now: Date,
+): Promise<{ token: string; identity: AuthenticatedIdentity }> {
+  const { token, sessionId } = await issueBrowserSession(db, row.userId, now);
+  return { token, identity: identityFromRow(row, sessionId) };
+}
+
+export async function loginWithPassword(
+  db: Db,
+  hasher: PasswordHasher,
+  input: { email: string; password: string },
+  now: Date = new Date(),
+): Promise<{ token: string; identity: AuthenticatedIdentity }> {
+  const row = await verifyPasswordIdentity(db, hasher, input);
+  return issueIdentitySession(db, row, now);
+}
+
+/**
+ * Password sign-in entry point. Accounts with confirmed MFA get a short-lived
+ * challenge token instead of a session; the second step verifies TOTP or a
+ * recovery code before a browser session is issued.
+ */
+export async function beginPasswordLogin(
+  db: Db,
+  hasher: PasswordHasher,
+  input: { email: string; password: string },
+  now: Date = new Date(),
+): Promise<
+  | { mfaRequired: true; challengeToken: string }
+  | { mfaRequired: false; token: string; identity: AuthenticatedIdentity }
+> {
+  const row = await verifyPasswordIdentity(db, hasher, input);
+  if (row.mfaEnabledAt !== null && row.mfaTotpSecretCiphertext !== null) {
+    const challengeToken = await issueMfaChallenge(db, row.userId, now);
+    return { mfaRequired: true, challengeToken };
+  }
+  const session = await issueIdentitySession(db, row, now);
+  return { mfaRequired: false, ...session };
+}
+
+export async function completeMfaLogin(
+  db: Db,
+  cipher: CredentialCipher,
+  input: { challengeToken: string; code: string },
+  now: Date = new Date(),
+): Promise<{ token: string; identity: AuthenticatedIdentity }> {
+  const challenge = await findMfaChallenge(db, input.challengeToken, now);
+  if (!challenge) {
+    throw new AppError(ErrorCode.MfaChallengeInvalid, 'The verification session expired. Sign in again.');
+  }
+  const rows = await db
+    .select({
+      userId: users.id,
+      email: users.email,
+      displayName: users.displayName,
+      locale: users.locale,
+      isSystemAdmin: users.isSystemAdmin,
+      disabledAt: users.disabledAt,
+      mfaEnabledAt: users.mfaEnabledAt,
+      mfaTotpSecretCiphertext: users.mfaTotpSecretCiphertext,
+    })
+    .from(users)
+    .where(eq(users.id, challenge.userId))
+    .limit(1);
+  const row = rows[0];
+  if (!row || row.disabledAt !== null || row.mfaEnabledAt === null || !row.mfaTotpSecretCiphertext) {
+    throw new AppError(ErrorCode.MfaChallengeInvalid, 'The verification session expired. Sign in again.');
+  }
+  if (!(await verifySecondFactor(db, cipher, row.userId, input.code, now))) {
+    throw new AppError(ErrorCode.InvalidMfaCode, 'That verification code is not valid.');
+  }
+  await revokeMfaChallenge(db, challenge.id, now);
+  return issueIdentitySession(
+    db,
+    { ...row, secretHash: null },
+    now,
+  );
 }
 
 /** Resolves a raw cookie token to a live session, rolling expiry forward. */
@@ -313,7 +408,7 @@ export async function resolveSession(
     })
     .from(authSessions)
     .innerJoin(users, eq(users.id, authSessions.userId))
-    .where(eq(authSessions.tokenHash, tokenHash))
+    .where(and(eq(authSessions.tokenHash, tokenHash), eq(authSessions.purpose, 'browser')))
     .limit(1);
 
   const row = rows[0];

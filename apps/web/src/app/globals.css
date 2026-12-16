@@ -690,6 +690,14 @@ input[type='file']:disabled::file-selector-button { cursor: not-allowed; opacity
 .account-password { grid-column: 1 / -1; padding-top: 1.25rem; border-top: 1px solid var(--border); }
 .account-password form { display: grid; gap: 0.75rem; max-width: 520px; }
 .account-password .form-actions { padding-top: 0; }
+.account-mfa { grid-column: 1 / -1; padding-top: 1.25rem; border-top: 1px solid var(--border); }
+.account-mfa form { display: grid; gap: 0.75rem; max-width: 520px; }
+.account-mfa .form-actions { padding-top: 0; }
+.mfa-setup, .mfa-recovery { display: grid; gap: 0.75rem; max-width: 520px; margin-top: 0.75rem; }
+.mfa-qr { border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 0.5rem; }
+.mfa-recovery-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.35rem 0.75rem; margin: 0; padding-left: 1.25rem; }
+.mfa-recovery-list code { font-size: 0.8rem; }
+.mfa-disable { display: grid; gap: 0.75rem; max-width: 520px; margin-top: 1rem; padding-top: 1rem; border-top: 1px dashed var(--border); }
 .account-api-tokens { grid-column: 1 / -1; padding-top: 1.25rem; border-top: 1px solid var(--border); }
 .account-api-tokens .api-token-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 1rem; max-width: 760px; }
 .account-api-tokens .api-token-form .form-actions { grid-column: 1 / -1; }

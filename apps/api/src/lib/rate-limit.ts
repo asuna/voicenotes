@@ -17,6 +17,8 @@ export const RATE_LIMITS = {
   askQuestion: { name: 'ask_question', limit: 30, windowSeconds: 300 },
   passwordChange: { name: 'password_change', limit: 10, windowSeconds: 900 },
   googleOAuth: { name: 'google_oauth', limit: 30, windowSeconds: 300 },
+  mfaVerify: { name: 'mfa_verify', limit: 10, windowSeconds: 300 },
+  mfaManage: { name: 'mfa_manage', limit: 10, windowSeconds: 900 },
 } satisfies Record<string, RateLimitRule>;
 
 /**

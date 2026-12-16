@@ -147,6 +147,21 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     },
     response: { 200: ok, 401: failure('Wrong email or password.'), 429: failure('Too many attempts.') },
   },
+  'POST /api/auth/login/mfa': {
+    tag: 'Auth',
+    summary: 'Complete MFA sign-in',
+    description:
+      'Verifies a 6-digit TOTP code or a one-time recovery code for the short-lived challenge returned by password sign-in, then sets the `vn_session` cookie.',
+    body: {
+      type: 'object',
+      required: ['challengeToken', 'code'],
+      properties: {
+        challengeToken: { type: 'string' },
+        code: { type: 'string', description: 'TOTP code or recovery code.' },
+      },
+    },
+    response: { 200: ok, 401: failure('Invalid verification code or expired challenge.'), 429: failure('Too many attempts.') },
+  },
   'POST /api/auth/logout': {
     tag: 'Auth',
     summary: 'Sign out',
@@ -1136,6 +1151,36 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     },
     response: { 200: ok, 400: validation, 401: unauthorized },
   },
+  'GET /api/settings/mfa': {
+    tag: 'Settings',
+    summary: 'MFA status',
+    description: 'Whether TOTP MFA is enabled, how many one-time recovery codes remain, and whether the account has a password identity.',
+    response: { 200: ok, 401: unauthorized },
+  },
+  'POST /api/settings/mfa/setup': {
+    tag: 'Settings',
+    summary: 'Start MFA enrollment',
+    description: 'Returns a one-time TOTP secret and otpauth URI for an authenticator app. Confirm with a code before MFA becomes active.',
+    response: { 200: ok, 401: unauthorized, 409: conflict },
+  },
+  'POST /api/settings/mfa/confirm': {
+    tag: 'Settings',
+    summary: 'Confirm MFA enrollment',
+    description: 'Verifies the first TOTP code, activates MFA, and returns the one-time recovery codes shown only once.',
+    body: { type: 'object', required: ['code'], properties: { code: { type: 'string', pattern: '^[0-9]{6}$' } } },
+    response: { 200: ok, 401: failure('Invalid verification code.'), 409: conflict },
+  },
+  'POST /api/settings/mfa/disable': {
+    tag: 'Settings',
+    summary: 'Disable MFA',
+    description: 'Requires the current password and a valid TOTP or recovery code. Keeps the current session and revokes other browser sessions.',
+    body: {
+      type: 'object',
+      required: ['password', 'code'],
+      properties: { password: { type: 'string' }, code: { type: 'string' } },
+    },
+    response: { 200: ok, 401: failure('Invalid password or verification code.'), 409: conflict },
+  },
   'POST /api/settings/rebuild-search': {
     tag: 'Settings',
     summary: 'Rebuild the search projection',
@@ -1305,6 +1350,14 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
       404: notFound,
       409: conflict,
     },
+  },
+  'POST /api/ops/users/:userId/mfa-reset': {
+    tag: 'Ops',
+    summary: 'Reset a user’s MFA',
+    description:
+      'Clears TOTP MFA and recovery codes and revokes every active session for the target user, allowing them to sign in and enroll a new authenticator. A System Administrator cannot reset their own MFA this way.',
+    params: { type: 'object', required: ['userId'], properties: { userId: { type: 'string', format: 'uuid' } } },
+    response: { 200: ok, 403: forbidden, 404: notFound, 409: conflict },
   },
   'GET /api/ops/health': { tag: 'Ops', summary: 'Instance health snapshot', response: { 200: ok, 403: forbidden } },
   'GET /api/ops/processing': { tag: 'Ops', summary: 'Queue depth and failed stages', response: { 200: ok, 403: forbidden } },

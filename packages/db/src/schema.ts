@@ -45,6 +45,13 @@ export const users = pgTable(
     locale: text('locale').notNull().default('zh'),
     isSystemAdmin: boolean('is_system_admin').notNull().default(false),
     disabledAt: timestamp('disabled_at', { withTimezone: true }),
+    /** Non-null once TOTP MFA enrollment is confirmed. */
+    mfaEnabledAt: timestamp('mfa_enabled_at', { withTimezone: true }),
+    /** AES-256-GCM ciphertext of the active TOTP shared secret. */
+    mfaTotpSecretCiphertext: text('mfa_totp_secret_ciphertext'),
+    /** Short-lived enrollment secret until the first valid code confirms it. */
+    mfaPendingSecretCiphertext: text('mfa_pending_secret_ciphertext'),
+    mfaPendingExpiresAt: timestamp('mfa_pending_expires_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -93,6 +100,25 @@ export const authSessions = pgTable(
   (table) => [
     uniqueIndex('auth_sessions_token_hash_key').on(table.tokenHash),
     index('auth_sessions_user_id_idx').on(table.userId),
+  ],
+);
+
+
+/** One-time MFA recovery codes, stored only as SHA-256 hashes. */
+export const mfaRecoveryCodes = pgTable(
+  'mfa_recovery_codes',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('mfa_recovery_codes_user_code_key').on(table.userId, table.codeHash),
+    index('mfa_recovery_codes_user_idx').on(table.userId),
   ],
 );
 

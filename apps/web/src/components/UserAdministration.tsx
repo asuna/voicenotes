@@ -15,6 +15,7 @@ export interface AdminUserDto {
   locale: string;
   isSystemAdmin: boolean;
   disabledAt: string | null;
+  mfaEnabled: boolean;
 }
 
 type Feedback = { scope: string; text: string; error: boolean };
@@ -47,6 +48,8 @@ export function UserAdministration({
   const [resetError, setResetError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const resetDialog = useRef<HTMLDialogElement>(null);
+  const [mfaTarget, setMfaTarget] = useState<AdminUserDto | null>(null);
+  const mfaDialog = useRef<HTMLDialogElement>(null);
   const query = search.trim().toLocaleLowerCase();
   const visibleUsers = users.filter((user) =>
     `${user.displayName} ${user.email}`.toLocaleLowerCase().includes(query)
@@ -157,6 +160,23 @@ export function UserAdministration({
     }
   }
 
+  function openMfaReset(user: AdminUserDto): void {
+    setFeedback(null);
+    setMfaTarget(user);
+    mfaDialog.current?.showModal();
+  }
+
+  async function confirmMfaReset(user: AdminUserDto): Promise<void> {
+    await perform(`mfa:${user.id}`, `/api/ops/users/${user.id}/mfa-reset`, {}, 'POST', () => {
+      setUsers((current) => current.map((item) => item.id === user.id ? { ...item, mfaEnabled: false } : item));
+      mfaDialog.current?.close();
+      setFeedback({
+        scope: 'users',
+        text: `${user.displayName}: ${dict.ops.mfaResetDone}`,
+        error: false,
+      });
+    });
+  }
   async function copyResetPassword(): Promise<void> {
     if (!resetPassword) return;
     try {
@@ -268,9 +288,18 @@ export function UserAdministration({
               <strong>{user.displayName}</strong>
               <span className="user-email">{user.email}</span>
               {user.isSystemAdmin ? <span className="field-hint">{dict.ops.systemAdmin}</span> : null}
+              {user.mfaEnabled ? <span className="field-hint">{dict.ops.mfaEnabled}</span> : null}
             </div>
             <span className={`user-status ${user.disabledAt ? '' : 'is-active'}`}>{user.disabledAt ? dict.ops.disabled : dict.ops.active}</span>
             <div className="user-row-actions">
+              {user.mfaEnabled && user.id !== currentUserId ? (
+                <button type="button" className="btn btn-secondary"
+                  disabled={pending !== null}
+                  aria-label={`${dict.ops.resetMfa} ${user.displayName}`}
+                  onClick={() => openMfaReset(user)}>
+                  {pending === `mfa:${user.id}` ? dict.ops.resettingMfa : dict.ops.resetMfa}
+                </button>
+              ) : null}
               {user.disabledAt === null && user.id !== currentUserId ? (
                 <button type="button" className="btn btn-secondary"
                   disabled={pending !== null}
@@ -347,6 +376,22 @@ export function UserAdministration({
               </button>
             </>
           )}
+        </div>
+      </dialog>
+
+      <dialog ref={mfaDialog} className="user-confirm-dialog" aria-labelledby="reset-mfa-title" aria-describedby="reset-mfa-hint"
+        onCancel={(event) => { if (busy.current) event.preventDefault(); }} onClose={() => setMfaTarget(null)}>
+        <h2 id="reset-mfa-title" className="section-title">{dict.ops.resetMfaTitle}</h2>
+        <p className="confirm-identity"><strong>{mfaTarget?.displayName}</strong><br />{mfaTarget?.email}</p>
+        <p id="reset-mfa-hint" className="page-description">{dict.ops.resetMfaHint}</p>
+        <div className="form-actions">
+          <button type="button" className="btn btn-secondary" autoFocus disabled={pending !== null}
+            onClick={() => mfaDialog.current?.close()}>{dict.ops.cancel}</button>
+          <button type="button" className="btn btn-danger" disabled={pending !== null}
+            data-testid="mfa-reset-confirm"
+            onClick={() => { if (mfaTarget) void confirmMfaReset(mfaTarget); }}>
+            {pending !== null ? dict.ops.resettingMfa : dict.ops.resetMfaConfirm}
+          </button>
         </div>
       </dialog>
     </section>

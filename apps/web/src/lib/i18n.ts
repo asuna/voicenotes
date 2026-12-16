@@ -41,7 +41,22 @@ interface Dict {
     submitting: string;
     alreadyInitialized: string;
   };
-  login: { title: string; email: string; password: string; submit: string; submitting: string; createAccount: string; google: string; divider: string };
+  login: {
+    title: string;
+    email: string;
+    password: string;
+    submit: string;
+    submitting: string;
+    createAccount: string;
+    google: string;
+    divider: string;
+    mfaTitle: string;
+    mfaHint: string;
+    mfaCode: string;
+    mfaSubmit: string;
+    mfaSubmitting: string;
+    mfaBack: string;
+  };
   register: { title: string; description: string; displayName: string; email: string; password: string; passwordHint: string; submit: string; submitting: string; backToLogin: string; closed: string; showPassword: string; hidePassword: string; privacyHint: string };
   identity: { personalWorkspace: string; isolationHint: string; providerHint: string };
   workspaces: {
@@ -89,6 +104,8 @@ interface Dict {
   };
   errors: {
     invalid_credentials: string;
+    invalid_mfa_code: string;
+    mfa_challenge_invalid: string;
     validation_error: string;
     rate_limited: string;
     network: string;
@@ -337,6 +354,34 @@ interface Dict {
     passwordChangedHint: string;
     changePassword: string;
     changingPassword: string;
+    mfa: {
+      title: string;
+      description: string;
+      statusEnabled: string;
+      statusDisabled: string;
+      recoveryRemaining: string;
+      enable: string;
+      setupHint: string;
+      scanHint: string;
+      manualKey: string;
+      codeLabel: string;
+      codeHint: string;
+      confirm: string;
+      confirming: string;
+      cancel: string;
+      recoveryTitle: string;
+      recoveryHint: string;
+      copyCodes: string;
+      copied: string;
+      disableTitle: string;
+      disableHint: string;
+      password: string;
+      disable: string;
+      disabling: string;
+      noPassword: string;
+      successEnabled: string;
+      successDisabled: string;
+    };
     apiTokens: {
       title: string;
       description: string;
@@ -498,6 +543,13 @@ interface Dict {
     resetOnce: string;
     resetSessions: string;
     resetClose: string;
+    mfaEnabled: string;
+    resetMfa: string;
+    resetMfaTitle: string;
+    resetMfaHint: string;
+    resetMfaConfirm: string;
+    resettingMfa: string;
+    mfaResetDone: string;
     system: string;
     google: {
       title: string;
@@ -828,6 +880,12 @@ const zh: Dict = {
     createAccount: '注册用户',
     google: '使用 Google 账号登录',
     divider: '或',
+    mfaTitle: '两步验证',
+    mfaHint: '输入身份验证器中的 6 位验证码，或使用一个恢复码。',
+    mfaCode: '验证码或恢复码',
+    mfaSubmit: '验证并登录',
+    mfaSubmitting: '正在验证…',
+    mfaBack: '返回上一步',
   },
   register: {
     title: '注册用户',
@@ -894,6 +952,8 @@ const zh: Dict = {
   },
   errors: {
     invalid_credentials: '邮箱或密码不正确。',
+    invalid_mfa_code: '验证码或恢复码不正确。',
+    mfa_challenge_invalid: '验证已过期，请重新登录。',
     validation_error: '输入有误，请检查后重试。',
     rate_limited: '尝试过于频繁，请稍后再试。',
     network: '网络错误，请重试。',
@@ -1144,6 +1204,13 @@ const zh: Dict = {
     resetOnce: '此密码只显示一次，关闭后无法再次查看。',
     resetSessions: '该用户的所有登录会话已被撤销。',
     resetClose: '关闭',
+    mfaEnabled: '已启用两步验证',
+    resetMfa: '重置 MFA',
+    resetMfaTitle: '重置该用户的两步验证？',
+    resetMfaHint: '将关闭该用户的两步验证并撤销所有登录会话，用户可重新登录后再绑定新的身份验证器。',
+    resetMfaConfirm: '重置 MFA',
+    resettingMfa: '重置中…',
+    mfaResetDone: '两步验证已重置，该用户的登录会话已退出。',
     system: '系统状态',
     google: {
       title: 'Google 登录',
@@ -1266,6 +1333,9 @@ const zh: Dict = {
       'user.register': '注册用户',
       'user.password_reset': '重置用户密码',
       'user.password_change': '修改密码',
+      'user.mfa_enable': '启用两步验证',
+      'user.mfa_disable': '关闭两步验证',
+      'user.mfa_reset': '重置用户 MFA',
       'api_token.create': '创建 API Token',
       'api_token.rotate': '轮换 API Token',
       'api_token.revoke': '撤销 API Token',
@@ -1383,6 +1453,34 @@ const zh: Dict = {
     passwordChangedHint: '其他设备上的登录会话已退出。',
     changePassword: '保存新密码',
     changingPassword: '保存中…',
+    mfa: {
+      title: '两步验证（MFA）',
+      description: '使用身份验证器应用为密码登录增加一次性验证码。启用后登录还需要输入验证码或恢复码。',
+      statusEnabled: '已启用',
+      statusDisabled: '未启用',
+      recoveryRemaining: '剩余 {count} 个一次性恢复码',
+      enable: '启用两步验证',
+      setupHint: '用身份验证器应用扫描二维码，或手动输入密钥，然后输入生成的 6 位验证码完成启用。',
+      scanHint: '身份验证器二维码',
+      manualKey: '手动密钥',
+      codeLabel: '6 位验证码',
+      codeHint: '输入身份验证器中当前显示的 6 位数字。',
+      confirm: '确认启用',
+      confirming: '正在确认…',
+      cancel: '取消',
+      recoveryTitle: '保存恢复码',
+      recoveryHint: '以下恢复码只显示一次。每个恢复码可在忘记验证器时使用一次，请立即妥善保存。',
+      copyCodes: '复制恢复码',
+      copied: '已复制',
+      disableTitle: '关闭两步验证',
+      disableHint: '需要验证当前密码并输入验证码或一个恢复码。关闭后其他设备上的登录会话会退出。',
+      password: '当前密码',
+      disable: '关闭两步验证',
+      disabling: '正在关闭…',
+      noPassword: '此账号没有密码登录方式，无法启用两步验证。',
+      successEnabled: '两步验证已启用。',
+      successDisabled: '两步验证已关闭。',
+    },
     apiTokens: {
       title: 'API Token',
       description:
@@ -1693,6 +1791,12 @@ const en: Dict = {
     createAccount: 'Register User',
     google: 'Sign in with Google',
     divider: 'or',
+    mfaTitle: 'Two-factor verification',
+    mfaHint: 'Enter the 6-digit code from your authenticator app or use a recovery code.',
+    mfaCode: 'Verification or recovery code',
+    mfaSubmit: 'Verify and sign in',
+    mfaSubmitting: 'Verifying…',
+    mfaBack: 'Back',
   },
   register: {
     title: 'Register User',
@@ -1759,6 +1863,8 @@ const en: Dict = {
   },
   errors: {
     invalid_credentials: 'Email or password is incorrect.',
+    invalid_mfa_code: 'That verification code or recovery code is not valid.',
+    mfa_challenge_invalid: 'The verification session expired. Sign in again.',
     validation_error: 'Some input is invalid. Please check and try again.',
     rate_limited: 'Too many attempts. Try again later.',
     network: 'Network error. Please try again.',
@@ -2009,6 +2115,13 @@ const en: Dict = {
     resetOnce: 'This password is shown only once and cannot be viewed again after closing.',
     resetSessions: 'All sign-in sessions for this User have been revoked.',
     resetClose: 'Close',
+    mfaEnabled: 'MFA enabled',
+    resetMfa: 'Reset MFA',
+    resetMfaTitle: 'Reset this User’s MFA?',
+    resetMfaHint: 'Turns off MFA and signs the user out of every session so they can sign in and enroll a new authenticator.',
+    resetMfaConfirm: 'Reset MFA',
+    resettingMfa: 'Resetting…',
+    mfaResetDone: 'MFA reset and all sign-in sessions for this User have ended.',
     system: 'System status',
     google: {
       title: 'Google sign-in',
@@ -2131,6 +2244,9 @@ const en: Dict = {
       'user.register': 'User registered',
       'user.password_reset': 'User password reset',
       'user.password_change': 'Password changed',
+      'user.mfa_enable': 'MFA enabled',
+      'user.mfa_disable': 'MFA disabled',
+      'user.mfa_reset': 'User MFA reset',
       'api_token.create': 'API token created',
       'api_token.rotate': 'API token rotated',
       'api_token.revoke': 'API token revoked',
@@ -2248,6 +2364,34 @@ const en: Dict = {
     passwordChangedHint: 'Sign-in sessions on other devices have ended.',
     changePassword: 'Save new password',
     changingPassword: 'Saving…',
+    mfa: {
+      title: 'Two-factor authentication (MFA)',
+      description: 'Add a one-time authenticator app code to password sign-in. Once enabled, signing in also requires a code or a recovery code.',
+      statusEnabled: 'Enabled',
+      statusDisabled: 'Not enabled',
+      recoveryRemaining: '{count} one-time recovery codes remaining',
+      enable: 'Enable two-factor authentication',
+      setupHint: 'Scan the QR code with an authenticator app or enter the key manually, then confirm with the 6-digit code it shows.',
+      scanHint: 'Authenticator QR code',
+      manualKey: 'Manual key',
+      codeLabel: '6-digit code',
+      codeHint: 'Enter the current 6-digit number shown by your authenticator.',
+      confirm: 'Confirm and enable',
+      confirming: 'Confirming…',
+      cancel: 'Cancel',
+      recoveryTitle: 'Save recovery codes',
+      recoveryHint: 'These recovery codes are shown only once. Each works once if you lose your authenticator — save them now.',
+      copyCodes: 'Copy recovery codes',
+      copied: 'Copied',
+      disableTitle: 'Disable two-factor authentication',
+      disableHint: 'Confirm your current password and enter a verification code or a recovery code. Other signed-in devices will be signed out.',
+      password: 'Current password',
+      disable: 'Disable two-factor authentication',
+      disabling: 'Disabling…',
+      noPassword: 'This account has no password sign-in, so two-factor authentication cannot be enabled.',
+      successEnabled: 'Two-factor authentication enabled.',
+      successDisabled: 'Two-factor authentication disabled.',
+    },
     apiTokens: {
       title: 'API tokens',
       description:
