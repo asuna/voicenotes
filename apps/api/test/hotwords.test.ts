@@ -193,6 +193,30 @@ describe('workspace hotwords (transcription biasing)', () => {
     expect(candidate).not.toContain('AlphaTerm');
   });
 
+  it('uses the workspace terms with the summary LLM to correct transcription errors', async () => {
+    const owner = await makeUser('hotword-correct@example.com', 'Correct');
+    const admin = await adminClient();
+    for (const [capability, baseUrl] of [
+      ['transcription', `${harness.mockProviders.baseUrl}/openai/v1`],
+      ['summary', `${harness.mockProviders.baseUrl}/correctterms/openai/v1`],
+    ] as const) {
+      const saved = await admin.put('/api/settings/provider-configs', {
+        scope: 'instance',
+        capability,
+        provider: 'openai',
+        model: capability === 'transcription' ? 'whisper-1' : 'gpt-4o-mini',
+        baseUrl,
+        credential: 'good-key',
+      });
+      expect(saved.status).toBe(200);
+    }
+    await owner.client.put('/api/workspace/hotwords', { hotwords: 'AlphaTerm\n张伟' });
+
+    const { text } = await transcribeWith(owner.client, 'correct-terms.wav', {}, { autoNote: false });
+    expect(text).toContain('AlphaTerm');
+    expect(text).toContain('张伟');
+  });
+
   it('is readable by members but writable only by admins/owners', async () => {
     const owner = await makeUser('hot-team-owner@example.com', 'Team Owner');
     const member = await makeUser('hot-team-member@example.com', 'Team Member');
@@ -296,6 +320,7 @@ async function transcribeWith(
   client: ReturnType<ApiHarness['newClient']>,
   filename: string,
   headers: Record<string, string>,
+  options: Record<string, unknown> = {},
 ): Promise<{ voiceSessionId: string; text: string }> {
   const { execFile } = await import('node:child_process');
   const { mkdtemp, readFile, rm } = await import('node:fs/promises');
@@ -314,7 +339,7 @@ async function transcribeWith(
 
   const created = await client.post(
     '/api/uploads/sessions',
-    { filename, sizeBytes: buffer.length, options: {} },
+    { filename, sizeBytes: buffer.length, options },
     headers,
   );
   const { id } = (await created.json()) as { id: string };

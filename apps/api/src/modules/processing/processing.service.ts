@@ -41,6 +41,7 @@ import {
 import type { AppDeps } from '../../app-deps.js';
 import { ProviderStageError, getTranscriptionAdapter } from './transcription-adapters.js';
 import { getSummaryAdapter } from './summary-adapters.js';
+import { correctTranscriptWithLlm } from './transcript-correction.js';
 import { reindexSession } from '../discovery/discovery.routes.js';
 import { createNotification } from '../notifications/notification.routes.js';
 import { captureVersion } from '../versions/version.service.js';
@@ -763,10 +764,12 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
 
     debugLog('calling_adapter', { provider: resolved.meta.provider, model: resolved.meta.model, role });
     let result: TranscriptionResult;
+    let workspaceTerms = '';
     try {
       // Read at execution time: a session retranscribed after the workspace
       // added terms must be biased with the current list.
       const hotwords = await loadWorkspaceTerms(db, stage.workspaceId);
+      workspaceTerms = hotwords ?? '';
       result = await adapter.transcribe({
         audioPath: mediaStore.localPath(storageKey),
         model: resolved.meta.model,
@@ -785,6 +788,23 @@ async function executeTranscriptionJob(deps: StageExecutionDeps, job: Processing
         timeoutMs: providerTimeouts().transcriptionMs,
         signal: cancelController.signal,
       });
+      if (workspaceTerms) {
+        try {
+          result = await correctTranscriptWithLlm(
+            { db, cipher },
+            stage.workspaceId,
+            result,
+            workspaceTerms,
+            cancelController.signal,
+          );
+          debugLog('transcript_correction_done');
+        } catch (error) {
+          if (cancelController.signal.aborted) throw error;
+          debugLog('transcript_correction_skipped', {
+            reason: (error as { stageErrorCode?: string }).stageErrorCode ?? 'internal_error',
+          });
+        }
+      }
     } catch (error) {
       // A cancel request converts an in-flight call into stage_cancelled.
       const stageRowsNow = await db

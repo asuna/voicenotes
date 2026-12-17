@@ -344,6 +344,35 @@ export function startMockProviderServer(): Promise<MockProviderServer> {
         });
         return;
       }
+      // Transcript proofreading scenario: echoes the workspace terms into the
+      // first segment so a test can prove the correction call ran after ASR.
+      if (url.includes('/correctterms/')) {
+        const chunks: Buffer[] = [];
+        request.on('data', (chunk: Buffer) => chunks.push(chunk));
+        request.on('end', () => {
+          let payload: { workspace_terms?: string[]; segments?: Array<{ index?: number; text?: string }> } = {};
+          try {
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+              messages?: Array<{ role?: string; content?: string }>;
+            };
+            const prompt = body.messages?.find((message) => message.role === 'user')?.content ?? '{}';
+            payload = JSON.parse(prompt) as typeof payload;
+          } catch {
+            payload = {};
+          }
+          const terms = Array.isArray(payload.workspace_terms) ? payload.workspace_terms : [];
+          const corrections = (payload.segments ?? [])
+            .filter((segment) => segment.index === 0 && typeof segment.text === 'string')
+            .map((segment) => ({
+              index: 0,
+              text: terms.length > 0 ? `${segment.text} [${terms.join(', ')}]` : segment.text,
+            }));
+          respond(200, {
+            choices: [{ message: { content: JSON.stringify({ corrections }) } }],
+          });
+        });
+        return;
+      }
       // Speaker guesses a real model actually produces: duplicated labels,
       // missing/blank names, junk entries, and the same person twice.
       if (url.includes('/messyspeakers/')) {

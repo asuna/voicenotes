@@ -142,7 +142,7 @@ The second provider an instance or workspace sets aside for transcription or sum
 _Avoid_: Backup Engine, Secondary Key
 
 **Workspace Terms（术语与热词）**:
-A per-workspace list of names, product words, and jargon. It is read at the moment a pipeline stage runs, so it biases later transcriptions and every note generation or regeneration — including sessions transcribed before the terms existed — but it never rewrites an existing transcript on its own.
+A per-workspace list of names, product words, and jargon. It is read at the moment a pipeline stage runs, so it biases later transcriptions, is used by the summary model to proofread recognition mistakes after transcription, and guides every note generation or regeneration — including sessions transcribed before the terms existed — but it never rewrites an existing transcript on its own.
 _Avoid_: Global Dictionary, User Vocabulary
 
 **Summary Provider（摘要供应商）**:

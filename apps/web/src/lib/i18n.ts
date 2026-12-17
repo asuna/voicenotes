@@ -1358,7 +1358,7 @@ const zh: Dict = {
   },
   hotwords: {
     title: '术语与热词',
-    hint: '每行一个术语（产品名、人名、专有名词、易错词）。保存后用于之后的转写（OpenAI 兼容）以及摘要生成与重新生成；已转写的会话需要重新转写才会用上新词。',
+    hint: '每行一个术语（产品名、人名、专有名词、易错词）。保存后用于之后的转写（OpenAI 兼容），转写完成后还会用摘要模型按术语纠正识别错误，并用于摘要生成与重新生成；已转写的会话需要重新转写才会用上新词。',
     placeholder: '例如：\nVoiceNotes\n张伟\n间位麻醉',
     save: '保存',
     saving: '保存中…',
@@ -2269,7 +2269,7 @@ const en: Dict = {
   },
   hotwords: {
     title: 'Terms & hotwords',
-    hint: 'One term per line (product names, people, jargon, easily misheard words). Saved terms bias later transcriptions (OpenAI-compatible) and note generation/regeneration; an already transcribed session needs a retranscription to pick them up in its transcript.',
+    hint: 'One term per line (product names, people, jargon, easily misheard words). Saved terms bias later transcriptions (OpenAI-compatible), are used after transcription by the summary model to correct recognition errors, and guide note generation/regeneration; an already transcribed session needs a retranscription to pick them up in its transcript.',
     placeholder: 'e.g.\nVoiceNotes\nDr. Zhang\nMAI-Transcribe',
     save: 'Save',
     saving: 'Saving…',
